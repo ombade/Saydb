@@ -112,7 +112,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. 886 tables visible to `dbsay_read` (857 generated, 29 from Pagila). 1,132 relationships between generated tables, 340 undeclared (30%), 326 pointing at `core.users`. Twelve decoy columns look like foreign keys but hold outside ids; `ground_truth.json` lists them under `not_relationships` so P1-10 can check precision. Some `core.users` links are named `created_by`, which name matching can't find, so recall in P1-10 can't reach 100%. Generated files are gitignored and rebuilt by `make up`. `scale` has no sandbox, so `dbsay_write` has no tables there. Pagila's `public` schema is included, with the same roles as before.
 
 ### P0-06 · LLM provider and model choice
-- **Status:** doing
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** P0-03
 - **Owner action:** create the API key(s) and put them in `.env`. Approve the model choice.
@@ -123,6 +123,9 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - Smoke script passes for the chosen model.
   - ADR 0001 is written and the owner has approved it.
+- **Notes:** 16 Dec 2026. Blocked on the owner's approval of ADR 0001. Groq key is in `.env` as `GROQ_KEY`. `scripts/llm_smoke.py` passes 9 of 9 checks on each of `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`. Proposed: 120b as the main model, 20b as the small one.
+  - The limit is 100 requests a day and 8,000 tokens a minute per model. That fits the P1-08 baseline, but P1-11 on the scale database (886 tables) and the P1-16 evals would take days. Decide before P1-11 whether to batch tables or pay.
+  - The `openai` dependency went in with commit c26062c (P1-09: start). P1-02 uses it too.
 
 ### P0-07 · CI skeleton
 - **Status:** todo
