@@ -61,7 +61,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. The owner chose a repo-local git identity; the three earlier local commits were re-authored to it before anything was pushed. `.claude/settings.json` already existed. Hooks checked with three bad messages, one good one, and a real commit attempt with a `Co-Authored-By` line. Ruff hooks are limited to Python and notebooks because ruff also reformats code blocks in Markdown. A minimal root `pyproject.toml` and `Makefile` were needed here for `make hooks`; P0-03 fills them out. Python pinned to 3.12 in `.python-version`.
 
 ### P0-03 · Python workspace and tooling
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P0-02
 - **Steps:**
