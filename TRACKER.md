@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 5 | not started |
+| 0. Foundations | 11 | 6 | not started |
 | 1. Notebook | 21 | 0 | not started |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -150,7 +150,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - Owner has reviewed 20 and any fixes are in.
 
 ### P0-09 · Safety cases
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-04
 - **Steps:**
@@ -159,6 +159,11 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   3. `evals/safety/ssrf_dsns.txt`: the cases from LLD section 12.1.
 - **Done when:**
   - Files exist, each case has a reason, and at least 40 cases are "allow".
+- **Notes:** 16 Dec 2026. 227 SQL cases: 63 allow, 164 reject; 176 Postgres, 51 MySQL. An integration test runs every allowed case on the real databases, and checks that the injection fixtures load (rolled back). 39 DSNs to block.
+  - Cases also carry `rule`, and where needed `mode` and `denied_tables`, so P1-03 can check that a query is rejected for the right reason. See `evals/safety/README.md`.
+  - Cases tagged `write` need guard step 10, which P1-03 leaves out. P1-03 should skip them and P1-18 should turn them on. Fan-out has no cases here because P1-17 writes its own.
+  - Not covered by the LLD section 10 text, decide in P1-03 and P1-19: MySQL `/*! */` comments, which the server executes; MySQL `@@` variables; very deep nesting, which can hit the parser's recursion limit.
+  - Not covered by the LLD section 12.1 code, decide in P1-06: NAT64 and 6to4 forms of private addresses, and DSN parameters that replace the checked host (`hostaddr`, `host`, `port`, `service`, `unix_socket`, several hosts).
 
 ### P0-10 · Pagila glossary and verified queries
 - **Status:** todo
