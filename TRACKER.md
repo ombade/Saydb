@@ -74,7 +74,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. Checked in a fresh clone: 13 unit tests pass, all for the commit-msg hook. Commit 35871a5 fails `make typecheck`; the commit after it fixes that. mypy can't scope `strict` to one package in config, so P2-01 needs to run `mypy --strict` on `packages/sdk`. `make up`, `test-int` and `eval` are defined but have nothing behind them until P0-04 and P1-08. mypy covers `proto` and the hook; add `scripts` once it holds a `.py` file. `.env.example` has no variables yet because nothing reads one.
 
 ### P0-04 · Local sample databases with proper roles
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P0-03
 - **Steps:**
