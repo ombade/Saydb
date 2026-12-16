@@ -1,6 +1,6 @@
 # 0001: Use Groq with gpt-oss-120b for development
 
-Date: 16 December 2026. Status: proposed, waiting for the owner's approval.
+Date: 16 December 2026. Status: accepted for development. Approved by the owner on 16 December 2026.
 
 ## Problem
 
