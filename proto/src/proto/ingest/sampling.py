@@ -147,14 +147,16 @@ class PostgresValueReader:
 
     def _run(self, query: str) -> list[tuple[Any, ...]]:
         self._connection.rollback()
-        self._connection.read_only = True
         try:
-            self._connection.execute(f"set local statement_timeout = {SAMPLE_TIMEOUT_MS}".encode())
-            return self._connection.execute(query.encode()).fetchall()
+            # An explicit block, because `set local` does nothing on an autocommit connection.
+            with self._connection.transaction():
+                self._connection.execute("set transaction read only")
+                self._connection.execute(
+                    f"set local statement_timeout = {SAMPLE_TIMEOUT_MS}".encode()
+                )
+                return self._connection.execute(query.encode()).fetchall()
         except psycopg.errors.QueryCanceled:
             return []
-        finally:
-            self._connection.rollback()
 
 
 class MySQLValueReader:
@@ -173,11 +175,15 @@ class MySQLValueReader:
 
     def _run(self, query: str) -> Sequence[tuple[Any, ...]]:
         hint = f"select /*+ MAX_EXECUTION_TIME({SAMPLE_TIMEOUT_MS}) */"
+        self._connection.rollback()
         with self._connection.cursor() as cursor:
             try:
+                cursor.execute("start transaction read only")
                 cursor.execute(query.replace("select", hint, 1))
+                return cursor.fetchall()
             except pymysql.err.OperationalError as error:
                 if error.args[0] in MYSQL_TIMEOUT_ERRORS:
                     return ()
                 raise
-            return cursor.fetchall()
+            finally:
+                self._connection.rollback()

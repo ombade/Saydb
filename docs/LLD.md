@@ -524,11 +524,11 @@ User can override per column, in both directions. `likely` and `confirmed` colum
 
 Run after all tables are introspected.
 
-1. Candidates: columns named `<x>_id`, `<x>id`, `<x>_fk`, `<x>_key`, or exactly matching another table's PK column name, where the column is not that table's own PK.
-2. Target lookup: tables named `x`, `xs`, `xes`, `x` with `ies` plural rules, or `<prefix>_x`, with a single-column PK. Exact and plural matches score higher.
+1. Candidates: columns named `<x>_id`, `<x>id`, `<x>_fk`, `<x>_key`, or exactly matching another table's PK column name (a bare `id` doesn't count), where the column is not that table's own PK and has no declared foreign key. Views are skipped, since checking one runs its whole query.
+2. Target lookup: tables named `x`, `xs`, `xes`, `x` with `ies` plural rules, or `<prefix>_x`, with a single-column PK. Exact and plural matches score 1.0, the rest 0.75. A target in another schema is multiplied by 0.9.
 3. Type check: column type must be compatible with the target PK type (int family, uuid, text family). Incompatible means drop.
-4. Value check (optional, on by default, skipped for tables over a size threshold): take up to 200 distinct non-null values from the candidate and count how many exist in the target PK. Confidence = name score × overlap ratio.
-5. Keep candidates with confidence ≥ 0.6. Store as `inferred` with `confirmed = None`.
+4. Value check (optional, on by default, skipped for tables over 50 million rows): take up to 200 distinct non-null values from the first 10,000 rows of the candidate and count how many exist in the target PK. The count runs inside the database and only two numbers come back, so it is safe on personal columns. Confidence = name score × overlap ratio. With no evidence (empty column, timeout, check off) the ratio counts as 0.7, which keeps full name matches and drops partial ones.
+5. Keep candidates with confidence ≥ 0.6. At most one target per column, and none when two targets tie. Store as `inferred` with `confirmed = None`.
 
 Cardinality: `many_to_one` unless the source column is unique, then `one_to_one`.
 
@@ -625,15 +625,18 @@ Output `RetrievedContext`: tables (with full records), relationships among them,
 ### 9.4 Join paths
 
 Graph: nodes are tables in the active version. Edges from relationships, undirected for search. Edge weight:
-`w = 1.0 (declared) or 1.5 (inferred, unconfirmed) or 1.1 (inferred, confirmed)` plus `hub_penalty × ln(1 + degree(other_end))`.
+`w = 1.0 (declared) or 1.5 (inferred, unconfirmed) or 1.1 (inferred, confirmed)` plus `hub_penalty × ln(1 + degree(table))` for every table on the path that is not in S. Seeds are in the query anyway, and charging only non-seeds makes a path cost the same in both directions. Relationships the user rejected are left out.
 
 Algorithm (approximate Steiner tree):
 1. For each pair in S, compute the shortest weighted path (Dijkstra). Skip pairs with no path.
 2. Build the metric closure graph on S with those path weights. Take its minimum spanning tree.
 3. Expand MST edges back into the original paths. Tables on these paths that are not in S are bridges.
-4. If bridges exceed `max_bridge_tables`, keep the ones on the cheapest MST edges.
+4. If bridges exceed `max_bridge_tables`, keep the ones on the cheapest MST edges. A path that doesn't fit is dropped whole.
+5. If two joined tables have several relationships (film to language has two), return them all: only the question says which is meant.
 
 This adds only tables needed to connect the seeds, so a hub table like `users` is pulled in only when it actually connects two seeds.
+
+Open question: the default `hub_penalty` of 0.5 is weak. Going around a hub through two ordinary tables only pays off once the hub has more than about 65 neighbours. P1-13 tunes it when recall can be measured.
 
 ### 9.5 Completeness
 

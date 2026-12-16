@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 6 | open |
-| 1. Notebook | 21 | 5 | in progress |
+| 1. Notebook | 21 | 6 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -336,7 +336,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Known gap: up to 25 people's names in a column with a neutral name would be sampled (LLD 8.3).
 
 ### P1-10 · Relationship inference
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-09, P0-05
 - **Steps:**
@@ -344,6 +344,18 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. Score against `ground_truth.json` from the scale generator: precision and recall of inferred relationships among the undeclared ones.
 - **Done when:**
   - Precision ≥ 0.9 and recall ≥ 0.7 on the scale schema, or the gap is written up in Notes with the reason.
+- **Notes:** 16 Dec 2026, commit `f1a03f9`. 340 undeclared relationships on the scale schema:
+
+  | Mode | Precision | Recall | Decoys picked |
+  | --- | --- | --- | --- |
+  | Names and overlap check (1.1 s) | 100% (329/329) | 96.8% (329/340) | 0 of 12 |
+  | Names only | 96.7% (326/337) | 95.9% (326/340) | 10 of 12 |
+  | Every value fits every table (simulated) | 96.4% (326/338) | 95.9% (326/340) | 11 of 12 |
+
+  - The first row is flattering: the generator gives every table its own id range, so a wrong target never shares a value. Most real databases number from 1, which makes the third row the fairer one. The generated names are also regular and only 12 columns are decoys.
+  - With the overlap check, the 11 misses are all `created_by`, which says nothing about its target.
+  - With declared keys hidden, Pagila gives back 23 of 24 and Sakila 23 of 25. The misses are `original_language_id` (never filled) and `manager_staff_id`.
+  - The sampling readers from P1-09 now always run in a read-only transaction; MySQL's didn't, and Postgres lost its time limit on an autocommit connection.
 
 ### P1-11 · Descriptions, chunks, embeddings and the local store
 - **Status:** todo
@@ -378,6 +390,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Unit tests on a small hand-made graph (a hub must not be added when a direct path exists).
   - Numbers recorded.
+- **Notes:** 16 Dec 2026, commit `c20d4da`: the algorithm and its unit tests are in, written early because they only need P1-10. Still to do once P1-12 exists: the recall and bridge count measurements, and tuning `hub_penalty` (LLD 9.4).
 
 ### P1-14 · Rewrite and completeness
 - **Status:** todo

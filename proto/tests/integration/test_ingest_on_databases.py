@@ -133,3 +133,29 @@ def test_scale_schema_matches_its_ground_truth():
         if not name.startswith("public.")
     }
     assert found == declared
+
+
+def test_postgres_sampling_is_read_only_and_timed_on_autocommit(monkeypatch: pytest.MonkeyPatch):
+    with connect_postgres(load_settings(), "pagila") as connection:
+        connection.autocommit = True
+        reader = PostgresValueReader(connection)
+
+        def run(query: str) -> list[str]:
+            monkeypatch.setattr("proto.ingest.sampling._first_query", lambda *_: query)
+            return reader.first_values(TableRef(schema="public", name="film"), "title", 1)
+
+        assert run("select current_setting('transaction_read_only')") == ["on"]
+        monkeypatch.setattr("proto.ingest.sampling.SAMPLE_TIMEOUT_MS", 50)
+        assert run("select 'late' from pg_sleep(1)") == []
+
+
+def test_mysql_sampling_is_read_only(monkeypatch: pytest.MonkeyPatch):
+    delete = "delete from sandbox.payment where false"
+    monkeypatch.setattr("proto.ingest.sampling._first_query", lambda *_: delete)
+    with (
+        connect_mysql(load_settings(), "write") as connection,
+        pytest.raises(pymysql.err.MySQLError, match="READ ONLY"),
+    ):
+        MySQLValueReader(connection).first_values(
+            TableRef(schema="sandbox", name="payment"), "x", 1
+        )
