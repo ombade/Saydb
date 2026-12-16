@@ -238,7 +238,8 @@ class EgressConfig(BaseModel):
                                        # or add allow_cidrs for databases on their own network
     allow_cidrs: list[str] = []        # explicit exceptions, e.g. 172.18.0.0/16 for local docker
     allowed_ports: list[int] = [5432, 6543, 3306, 27017]
-    require_tls: bool = True
+    require_tls: bool = True           # dev config turns this off: the local databases have no real certificate
+    ca_file: Path | None = None        # for servers with a private CA, such as Amazon RDS
 
 class DbSayConfig(BaseModel):
     read_dsn: SecretStr
@@ -797,19 +798,19 @@ The idempotency key is checked by the compare-and-set on `approved -> executing`
 
 ```python
 def resolve_and_check(dsn: str, cfg: EgressConfig) -> PinnedTarget:
-    parsed = parse_dsn(dsn)                       # scheme, host, port, params
+    parsed = parse_dsn(dsn)                       # exactly one host; unknown query parameters are refused
     if parsed.port not in cfg.allowed_ports: raise EgressBlocked("port")
     infos = socket.getaddrinfo(parsed.host, parsed.port, type=SOCK_STREAM)
     addrs = {ip_address(i[4][0]) for i in infos}
-    for a in addrs:
+    for a in addrs:                               # every answer has to pass, not just one
+        a = a.ipv4_mapped or a                    # IPv6 only
         if in_any(a, cfg.allow_cidrs): continue
-        if (a.is_private or a.is_loopback or a.is_link_local or a.is_multicast
-            or a.is_reserved or a.is_unspecified or is_cgnat(a) or is_ipv4_mapped_private(a)):
+        if not a.is_global or a.is_multicast or a.is_reserved or is_site_local(a):
             raise EgressBlocked("address")
     return PinnedTarget(host=parsed.host, ip=pick(addrs), port=parsed.port)
 ```
 
-The connection then uses the pinned IP: psycopg `hostaddr=<ip>` with `host=<name>` kept for TLS verification and SNI. For PyMySQL, connect to the IP and set the TLS server hostname to the original name. This closes DNS rebinding (resolve once, connect to what you checked). TLS: `sslmode=verify-full` for Postgres when `require_tls`; PyMySQL with `ssl={"check_hostname": True}`.
+The connection then uses the pinned IP: psycopg `hostaddr=<ip>` with `host=<name>` kept for TLS verification and SNI. PyMySQL can't separate the two, so it gets a socket already connected to the checked IP, and `host=<name>`. DSN parameters such as `hostaddr`, `host`, `service` and `unix_socket` would replace the checked host, so only a short list of harmless parameters is accepted. This closes DNS rebinding (resolve once, connect to what you checked). TLS: `sslmode=verify-full` for Postgres when `require_tls`; PyMySQL with a real `ssl.SSLContext`. Don't pass it `ssl={"check_hostname": True}`: without a CA in the dict, PyMySQL 1.2.4 turns certificate checks off.
 
 Every adapter connection goes through this, including ingestion and writes. Tests cover: 127.0.0.1, ::1, 10/8, 172.16/12, 192.168/16, 169.254.169.254, 100.64/10, `::ffff:10.0.0.1`, decimal and octal IP forms in the DSN, a hostname that resolves to a private address, and an allowed CIDR exception.
 
@@ -1121,7 +1122,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.1 Local (phases 0 to 2)
 
-`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private, so dev config sets `egress.allow_cidrs` to the compose subnet. This is the only place that exception is used.
+`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
 
 ### 21.2 Full stack (phase 3)
 

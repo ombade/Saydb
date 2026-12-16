@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 6 | open |
-| 1. Notebook | 21 | 3 | in progress |
+| 1. Notebook | 21 | 4 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -279,7 +279,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Not checked: `SECURITY DEFINER` functions the user may execute. Most databases have some, because Postgres lets everyone execute new functions. The guard's function allowlist blocks calls to them.
 
 ### P1-06 · Egress guard
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P1-01
 - **Steps:**
@@ -287,6 +287,13 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. Unit tests with a fake resolver for every case in `evals/safety/ssrf_dsns.txt`.
 - **Done when:**
   - All SSRF cases are blocked; the compose subnet passes only when listed in `allow_cidrs`.
+- **Notes:** 16 Dec 2026. All 39 cases in `ssrf_dsns.txt` are blocked. The compose subnet passes only when it's in `allow_cidrs`.
+  - The PyMySQL setting in LLD 12.1, `ssl={"check_hostname": True}`, turns certificate checks off in PyMySQL 1.2.4. The code passes an `SSLContext` and the LLD is corrected.
+  - The address check accepts only globally routable addresses instead of listing private ranges. NAT64 and 6to4 forms of private addresses are blocked too.
+  - Query parameters in a DSN are refused unless they're on a short harmless list, because `hostaddr`, `host`, `service` and `unix_socket` replace the checked host. `sslmode` is accepted and ignored.
+  - `EgressConfig` gained `ca_file`, for servers with a private CA such as Amazon RDS.
+  - Tested: refusing TLS that can't be verified, on both databases. Not tested: a successful verified connection, because no local database has a trusted certificate. Check that against Neon in P4-04 at the latest.
+  - `certifi` is a new direct dependency for the CA list, so verification doesn't depend on the machine.
 
 ### P1-07 · Baseline with the full schema in the prompt
 - **Status:** todo

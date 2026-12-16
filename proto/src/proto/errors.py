@@ -27,3 +27,13 @@ class QueryFailed(DbSayError):
 
 class QueryTimeout(DbSayError):
     code = "query_timeout"
+
+
+class EgressBlocked(DbSayError):
+    """The connection string points somewhere the server must not connect to."""
+
+    code = "egress_blocked"
+
+
+class ConnectionFailed(DbSayError):
+    code = "connection_failed"
