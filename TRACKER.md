@@ -30,7 +30,7 @@ Progress
 Goal: a repo where anyone can run `make up && make test` and get green, three sample databases with proper roles, a chosen LLM, and a first eval set. No product code yet.
 
 ### P0-01 · Name, licence and repo skeleton
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** none
 - **Owner action:** pick the final project name from the options you propose.
