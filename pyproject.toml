@@ -38,16 +38,13 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "ANN"]
 "scripts/**" = ["ANN"]
 "notebooks/**" = ["ANN", "S101"]
 
+# Strict mode can't be set per module here; P2-01 runs `mypy --strict` on packages/sdk instead.
 [tool.mypy]
 python_version = "3.12"
 mypy_path = "proto/src"
 warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true
-
-[[tool.mypy.overrides]]
-module = "dbsay.*"
-strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["proto/tests"]
