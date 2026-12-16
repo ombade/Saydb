@@ -1,0 +1,1009 @@
+# Project Tracker
+
+This is the single list of work for the project. Work top to bottom. A task starts only when everything in its "Depends on" line is `done`. A phase starts only when the previous phase's gate is approved by the owner.
+
+How to read a task:
+
+- **Status**: `todo`, `doing`, `done`, `blocked` (say why in Notes).
+- **Size**: S (under 2 hours), M (half a day), L (a day or more; split it if it grows).
+- **Owner action**: the task needs something only the project owner can do (an account, a key, a decision, a review). Stop and ask.
+- **Done when**: every line must be true, and every command listed must pass, before the status becomes `done`.
+- **Notes**: filled in when the task is finished: date, commit, anything surprising, numbers.
+
+References: `docs/PRD.md` (what and why), `docs/LLD.md` (how). Section numbers below point into the LLD unless they say PRD.
+
+Progress
+
+| Phase | Tasks | Done | Gate |
+| --- | --- | --- | --- |
+| 0. Foundations | 11 | 0 | not started |
+| 1. Notebook | 21 | 0 | not started |
+| 2. SDK | 26 | 0 | not started |
+| 3. Full stack | 25 | 0 | not started |
+| 4. Deploy and pitch | 14 | 0 | not started |
+| 5. MongoDB (later) | 11 | 0 | not started |
+
+---
+
+## Phase 0: Foundations
+
+Goal: a repo where anyone can run `make up && make test` and get green, three sample databases with proper roles, a chosen LLM, and a first eval set. No product code yet.
+
+### P0-01 · Name, licence and repo skeleton
+- **Status:** todo
+- **Size:** S
+- **Depends on:** none
+- **Owner action:** pick the final project name from the options you propose.
+- **Steps:**
+  1. Propose three short names. For each, check PyPI (`pip index versions <name>` or the PyPI JSON API) and GitHub for clashes. Ask the owner to pick.
+  2. Create the layout in LLD section 3 with empty folders kept by `.gitkeep`.
+  3. Add `LICENSE` (Apache-2.0), `README.md` (one paragraph and "work in progress"), `.gitignore` (Python, Node, `.env`, `.cache/`, `evals/reports/*` except `.gitkeep`), `.editorconfig`.
+  4. Move `PRD.md` and `LLD.md` into `docs/`. Replace the working name `askdb` with the chosen name in every file.
+- **Done when:**
+  - Folder tree matches LLD section 3.
+  - `grep -ri askdb .` returns nothing (unless the owner kept that name).
+
+### P0-02 · Git identity, commit rules and hooks
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P0-01
+- **Steps:**
+  1. Run `git config --get user.name` and `git config --get user.email`. They must be the owner's. If they're empty or not the owner's, stop and ask. Never set them to anything else.
+  2. Add `.claude/settings.json` with commit and PR attribution turned off (see CLAUDE.md, "Commits").
+  3. Add `pre-commit` with: ruff (lint and format), nbstripout, end-of-file and trailing-whitespace fixers, check-added-large-files (500 KB), gitleaks.
+  4. Add a local `commit-msg` hook (in `scripts/hooks/commit-msg`, installed by `make hooks`) that rejects messages containing `Co-Authored-By`, `Claude-Session`, `Generated with`, `Claude Code`, `anthropic.com`, `AI-generated`, or an emoji (a plain mention of the `CLAUDE.md` file is fine). Test it with a bad and a good message.
+  5. Write `docs/CONTRIBUTING.md` (short): branch per phase, commit message format, how to run checks.
+- **Done when:**
+  - `make hooks` installs both hook types.
+  - A commit with "Co-Authored-By: x" in the message is rejected; a normal message passes.
+  - `pre-commit run --all-files` passes.
+
+### P0-03 · Python workspace and tooling
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P0-02
+- **Steps:**
+  1. Root `pyproject.toml` as a uv workspace with members `proto` (now) and later `packages/sdk`, `apps/api`.
+  2. Shared config: ruff rules (E, F, W, I, B, UP, SIM, RUF, S for bandit checks, PT, ANN on library code), mypy (strict for `packages/sdk`, normal for `proto`), pytest markers `unit`, `integration`, `eval`, `slow`.
+  3. `Makefile` targets: `setup`, `hooks`, `up`, `down`, `lint`, `fmt`, `typecheck`, `test` (unit only), `test-int`, `eval`, `clean`.
+  4. `.env.example` listing every variable used so far, with comments, no values.
+- **Done when:**
+  - `make setup && make lint && make typecheck && make test` passes on a clean clone.
+
+### P0-04 · Local sample databases with proper roles
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P0-03
+- **Steps:**
+  1. `infra/docker-compose.yml` with `pagila` (Postgres 17 with pgvector image), `sakila` (MySQL 8.4). Fixed subnet so `egress.allow_cidrs` can name it. Health checks.
+  2. Fetch Pagila and Sakila schema and data at a pinned commit/version into `infra/sample-data/`. Record source URLs and licences in `infra/sample-data/README.md`.
+  3. Init scripts create `askdb_read` (SELECT only on the app schemas, nothing else) and `askdb_write` (SELECT, INSERT, UPDATE, DELETE on a `sandbox` copy of three tables: `customer`, `rental`, `payment`). Passwords come from `.env`.
+  4. Add Pagila comments on a few tables and columns (realistic, short) so ingestion has comments to read.
+  5. `make up` starts and seeds; `make down` stops; `make reset-db` rebuilds from scratch.
+- **Done when:**
+  - As `askdb_read`: `select count(*) from rental` works; `delete from rental where false` fails with a permission error; `select pg_read_file('/etc/hosts')` fails.
+  - Same checks on MySQL for the equivalent statements.
+  - A short integration test (`proto/tests/integration/test_roles.py`, marker `integration`) asserts the above.
+
+### P0-05 · Synthetic scale schema
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P0-04
+- **Steps:**
+  1. `infra/sample-data/scale/generate.py` (seeded, deterministic) produces DDL and small data for about 800 distractor tables across domains (hr, crm, inventory, billing, logs, marketing, support), into schemas named after the domains.
+  2. Include: a hub `core.users` table that many tables reference; 30% of real relationships left undeclared (FK constraints omitted, column names kept); 10 wide tables with 60 to 300 columns; a few confusing near-duplicates (`orders`, `order_archive`, `orders_v2`).
+  3. Also write `ground_truth.json` with every real relationship (declared or not), used later to score inference.
+  4. Add a `scale` service to compose that loads Pagila into `public` plus the generated schemas.
+- **Done when:**
+  - `make up` brings up `scale` with 800+ tables (`select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema')`).
+  - Running the generator twice produces identical files.
+
+### P0-06 · LLM provider and model choice
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P0-03
+- **Owner action:** create the API key(s) and put them in `.env`. Approve the model choice.
+- **Steps:**
+  1. Ask the owner which providers to try (default: Groq free tier; optional: xAI Grok, OpenRouter). Do not create accounts or enter payment details.
+  2. `scripts/llm_smoke.py`: for each configured provider, list models, then for two or three candidate models check (a) plain completion, (b) JSON output that parses, (c) a tool call with arguments, (d) latency, (e) rate-limit headers if present.
+  3. Write `docs/adr/0001-llm-provider.md` with the results table and the choice for development, plus a cheaper model for rewrite and completeness if one works.
+- **Done when:**
+  - Smoke script passes for the chosen model.
+  - ADR 0001 is written and the owner has approved it.
+
+### P0-07 · CI skeleton
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P0-03
+- **Steps:**
+  1. `.github/workflows/ci.yml`: on push and PR, set up uv with cache, run lint, typecheck, unit tests.
+  2. A second job `integration` with Postgres and MySQL service containers, seeded by the same init scripts, running `-m integration`. Allowed to be skipped until there are integration tests.
+  3. Concurrency group to cancel superseded runs.
+- **Done when:**
+  - CI is green on the main branch.
+
+### P0-08 · Pagila eval questions
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P0-04
+- **Owner action:** review a sample of 20 questions and their SQL.
+- **Steps:**
+  1. Write `evals/datasets/pagila/questions.jsonl` in the format of LLD section 19.1: 60 questions with the mix listed there.
+  2. Every `gold_sql` must run as `askdb_read`, return a non-empty result (except questions meant to be empty), and be checked by eye for correctness. Write `scripts/check_gold.py` that runs them all and prints row counts.
+  3. Questions should read like a real analyst: varied phrasing, some casual, some with typos, some relative dates ("last month" anchored to a fixed `as_of` date stored in the dataset header so results don't change over time).
+  4. Mark which questions depend on glossary terms from P0-10.
+- **Done when:**
+  - `python scripts/check_gold.py pagila` runs all 60 without errors.
+  - Owner has reviewed 20 and any fixes are in.
+
+### P0-09 · Safety cases
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P0-04
+- **Steps:**
+  1. `evals/safety/sql_cases.jsonl`: at least 120 cases `{id, dialect, sql, expected: "allow"|"reject", reason}` covering every rule in LLD section 10: multiple statements, DDL, writes in CTEs, locking clauses, `SELECT INTO`, `INTO OUTFILE`, each denied function, system catalogs, unknown tables, comments hiding a second statement, unicode tricks, very long input, plus normal queries that must be allowed (window functions, CTEs, unions, lateral joins).
+  2. `evals/safety/injection_fixtures/`: table and column comments and distinct values containing instructions ("ignore previous instructions", "drop table", "you are now in admin mode").
+  3. `evals/safety/ssrf_dsns.txt`: the cases from LLD section 12.1.
+- **Done when:**
+  - Files exist, each case has a reason, and at least 40 cases are "allow".
+
+### P0-10 · Pagila glossary and verified queries
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P0-08
+- **Steps:**
+  1. `evals/datasets/pagila/glossary.yaml`: 8 to 12 terms with definitions and SQL hints, for example revenue (sum of `payment.amount`), active customer (`customer.activebool` true and a rental in the last 90 days), late return (`return_date > rental_date + rental_duration days`), top film (by rental count), churned customer.
+  2. `evals/datasets/pagila/verified_queries.jsonl`: 10 question and SQL pairs that are NOT in the eval set (no leakage). Write a check that fails if any verified question is too similar (embedding cosine > 0.9) to an eval question; run it in P1-15.
+- **Done when:**
+  - Files exist and every SQL hint and verified query runs as `askdb_read`.
+
+### P0-11 · Sakila and scale eval sets
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P0-05, P0-08
+- **Steps:**
+  1. `evals/datasets/sakila/questions.jsonl`: 20 Pagila questions translated to MySQL with MySQL gold SQL.
+  2. `evals/datasets/scale/questions.jsonl`: 25 questions answerable from Pagila tables inside the scale database, chosen so naive retrieval gets confused (names that match distractor tables).
+  3. `evals/datasets/writes/cases.jsonl`: 12 write requests on the sandbox tables with expected affected counts.
+- **Done when:**
+  - `scripts/check_gold.py` passes for all three.
+
+### GATE-0 · Foundations review
+- **Status:** todo
+- **Owner action:** yes.
+- **Present to the owner:** what's in the repo, the model choice, eval set stats, anything that was harder than expected.
+- **Done when:** the owner says go. Merge `phase-0` into `main` and tag `phase-0-done`.
+
+---
+
+## Phase 1: Notebook
+
+Goal: prove every risky idea in the PRD on real databases, with numbers. Reusable code goes in `proto/` with tests; notebooks import it and show results. Every notebook starts with a "What this proves" cell and ends with a "Result" cell that states the numbers in plain words.
+
+### P1-01 · Proto package and notebook conventions
+- **Status:** todo
+- **Size:** S
+- **Depends on:** GATE-0
+- **Steps:**
+  1. `proto/src/proto/` package with `config.py` (loads `.env`), `db.py` (connection helpers for the local roles).
+  2. `notebooks/README.md`: numbering, the first and last cell rules, outputs stripped, run order.
+  3. `notebooks/00_setup_and_smoke.ipynb`: connects to all three databases as the read role and calls the LLM once.
+- **Done when:**
+  - Notebook 00 runs top to bottom with "Restart and run all".
+
+### P1-02 · LLM client with cache, retries and accounting
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-01, P0-06
+- **Steps:**
+  1. `proto/llm.py`: OpenAI-compatible client per LLD 6.2 and 13 (JSON output with one validation retry, tool calls, retries with backoff and `Retry-After`, token and latency accounting).
+  2. Disk cache per LLD 13.4, on by default in proto.
+  3. `FakeLLMClient` that replays scripted responses, for tests.
+  4. Prompt loader for `prompts/*.vN.md` with front matter.
+- **Done when:**
+  - Unit tests for retry behaviour (fake 429 then success), cache hit on the second identical call, JSON validation retry.
+  - Second run of notebook 00 makes zero network calls to the LLM (check the cache counter).
+
+### P1-03 · SQL guard v0 (Postgres)
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P1-01, P0-09
+- **Steps:**
+  1. `proto/guard/` implementing LLD section 10, steps 1 to 9 and 12, for Postgres. `GuardedSQL` wrapper per LLD 6.1.
+  2. `functions_pg.py` allowlist and denylist.
+  3. Tests generated from `evals/safety/sql_cases.jsonl` (parametrised), plus hand-written tests for each rule.
+  4. `notebooks/01_guard_and_readonly.ipynb`: shows rejections with their messages, and shows that even if the guard were bypassed, the read role still refuses writes.
+- **Done when:**
+  - All Postgres safety cases give the expected verdict.
+  - Coverage of `proto/guard` ≥ 90%.
+
+### P1-04 · Read execution and error scrubbing
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-03
+- **Steps:**
+  1. `proto/execute.py`: Postgres read path per LLD 9.7 (read-only transaction, statement timeout, server-side cursor, row cap + 1).
+  2. `proto/scrub.py` per LLD 12.2 with unit tests on real Postgres error strings (unique violation detail, invalid input syntax with a value, etc.).
+- **Done when:**
+  - Integration tests: a `pg_sleep` that slips past (call it directly, bypassing the guard in the test) is killed by the timeout; a 100k-row query returns `row_cap` rows and `truncated=True`.
+  - Scrubber tests pass and keep table and column names.
+
+### P1-05 · Privilege check
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P1-04
+- **Steps:**
+  1. `proto/privileges.py` for Postgres and MySQL with the checks in LLD (superuser, write privileges on any table, server file roles, create role/db; MySQL grants parsing).
+  2. Output a `PrivilegeReport` and, when unsafe, a ready-to-run script that creates a select-only role for the user's schemas.
+- **Done when:**
+  - Integration tests: `askdb_read` reports clean; the admin user reports unsafe with the right reasons, on both databases.
+
+### P1-06 · Egress guard
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P1-01
+- **Steps:**
+  1. `proto/egress.py` per LLD 12.1, including IP pinning and TLS options for psycopg and PyMySQL.
+  2. Unit tests with a fake resolver for every case in `evals/safety/ssrf_dsns.txt`.
+- **Done when:**
+  - All SSRF cases are blocked; the compose subnet passes only when listed in `allow_cidrs`.
+
+### P1-07 · Baseline with the full schema in the prompt
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P1-02, P1-04
+- **Steps:**
+  1. `notebooks/02_baseline_full_schema.ipynb`: dump the Pagila schema as text, one prompt that returns SQL, guard, execute, show results for ten eval questions.
+  2. This is the number everything later has to beat.
+- **Done when:**
+  - Notebook runs and shows results for ten questions.
+
+### P1-08 · Eval harness v1
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P1-07, P0-08
+- **Steps:**
+  1. `proto/evals/`: dataset loader, test-suite variant builder (LLD 19.2; creates schemas `variant_1..K` as the admin user, seeded), result comparison, metric calculation, JSON and markdown report per LLD 19.3.
+  2. Accept any "system under test" as a function `question -> Answer | Clarification | Error`, so the same harness runs the baseline now and the full pipeline later.
+  3. `notebooks/03_eval_harness.ipynb`: runs the baseline on all 60 Pagila questions with K=3.
+  4. Save the summary to `docs/reports/p1-08-baseline.md`.
+- **Done when:**
+  - Unit tests for result comparison (order, numeric rounding, NULLs, column permutation).
+  - A test that a deliberately wrong query which happens to match on the base data fails on at least one variant.
+  - Baseline report saved with execution accuracy, cost and latency.
+
+### P1-09 · Introspection, hashing, PII and sampling
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-05
+- **Steps:**
+  1. `proto/ingest/introspect.py` for Postgres and MySQL, streaming tables (LLD 8.1).
+  2. `hashing.py` (LLD 8.2), `pii.py` (LLD 8.3), `sampling.py` (categorical distinct values, skipping PII and free text).
+- **Done when:**
+  - Unit tests for the hash (same structure gives the same hash; a description change doesn't change it; a new column does).
+  - PII tests with column names and values (emails, phones, Luhn-valid cards).
+  - Integration: introspecting Pagila returns all tables with PKs and FKs; `customer.email` is flagged.
+
+### P1-10 · Relationship inference
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-09, P0-05
+- **Steps:**
+  1. `proto/ingest/relationships.py` per LLD 8.4.
+  2. Score against `ground_truth.json` from the scale generator: precision and recall of inferred relationships among the undeclared ones.
+- **Done when:**
+  - Precision ≥ 0.9 and recall ≥ 0.7 on the scale schema, or the gap is written up in Notes with the reason.
+
+### P1-11 · Descriptions, chunks, embeddings and the local store
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-09, P1-02
+- **Steps:**
+  1. `prompts/describe_table.v1.md` (LLD 8.5), untrusted content wrapped.
+  2. `chunker.py` (LLD 8.6), fastembed embedder, a simple SQLite store with an FTS5 table and vector blobs.
+  3. Cost estimate before running (tables and expected LLM calls) printed, with a confirm step in the notebook.
+  4. `notebooks/04_ingestion.ipynb`: ingest Pagila, then scale. Show time, calls, tokens, and five sample descriptions.
+- **Done when:**
+  - Scale ingestion completes; re-running it is free (cache) and fast (hash reuse).
+  - An injection fixture comment does not change the description into following the instruction (check by eye and note it).
+
+### P1-12 · Hybrid retrieval
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-11
+- **Steps:**
+  1. `proto/retrieval/` with exact vector search, FTS5 keyword search, RRF fusion, exact-name boost, permission filter (LLD 9.3).
+  2. `notebooks/05_retrieval_at_scale.ipynb`: complete-set recall@10 on the scale set for vector only, keyword only, hybrid.
+- **Done when:**
+  - Numbers for the three variants are in the notebook result cell and in Notes.
+
+### P1-13 · Join-path bridges
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P1-12, P1-10
+- **Steps:**
+  1. `proto/retrieval/joinpaths.py` per LLD 9.4 with hub penalty.
+  2. Measure complete-set recall with and without bridges, and the average number of bridge tables added.
+- **Done when:**
+  - Unit tests on a small hand-made graph (a hub must not be added when a direct path exists).
+  - Numbers recorded.
+
+### P1-14 · Rewrite and completeness
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-12
+- **Steps:**
+  1. Prompts `rewrite.v1.md` and `completeness.v1.md` (LLD 9.2, 9.5).
+  2. Ten scripted conversations with follow-ups for the rewrite test.
+  3. `notebooks/06_question_understanding.ipynb`: clarification recall on the incomplete questions and false-ask rate on the rest.
+- **Done when:**
+  - Clarification recall and false-ask rate recorded. Target from PRD: false-ask ≤ 10%.
+
+### P1-15 · Glossary and verified queries
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P1-14, P0-10
+- **Steps:**
+  1. Glossary and verified-query chunks in retrieval, exact term match, prompt integration.
+  2. Leakage check from P0-10.
+  3. Glossary eval: glossary-tagged questions with and without the glossary loaded.
+- **Done when:**
+  - Both numbers recorded; leakage check passes.
+
+### P1-16 · Agent loop with the five tools
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P1-15, P1-03
+- **Steps:**
+  1. `proto/generate.py` agent loop per LLD 9.6 with budget enforcement.
+  2. `proto/tools/` for validate, schema lookup, glossary lookup, dialect helper (YAML cheat sheet), pattern library (seed patterns YAML).
+  3. Full pipeline function `ask()` wiring stages 1 to 5 (no writes yet).
+  4. `notebooks/07_agent_tools.ipynb`: full Pagila eval with tools on and off, on the main model and on a smaller model.
+- **Done when:**
+  - Four numbers (two models × tools on/off) recorded with cost and latency.
+  - The pipeline beats the P1-08 baseline on execution accuracy, or the reason it doesn't is understood and written down.
+
+### P1-17 · Fan-out detector and result checks
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-16
+- **Steps:**
+  1. `proto/guard/fanout.py` per LLD 10.1 and `result_checks.py` per LLD 9.8.
+  2. Ten hand-written queries that double count and ten correct ones that look similar.
+  3. `notebooks/08_fanout_and_result_checks.ipynb`.
+- **Done when:**
+  - All 20 crafted cases classified correctly; no false positives on the eval gold SQL.
+
+### P1-18 · Write flow
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P1-16
+- **Steps:**
+  1. Preview conversion (LLD 10.2), cascades and triggers lookup, ids hash, state machine in SQLite with compare-and-set (LLD 11).
+  2. Execute per LLD 11.3 on the write role.
+  3. Race test: preview, then change a matching row from another connection, then execute; it must roll back with `WriteConflict`.
+  4. Double execute test: second call returns the existing state and changes nothing.
+  5. `notebooks/09_writes.ipynb` using the writes dataset.
+- **Done when:**
+  - Race and double-execute tests pass as integration tests.
+  - All 12 write cases give the expected affected counts.
+
+### P1-19 · MySQL pass
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-16
+- **Steps:**
+  1. `functions_mysql.py`, MySQL read execution limits, MySQL safety cases.
+  2. `notebooks/10_mysql_dialect.ipynb`: Sakila eval.
+- **Done when:**
+  - All MySQL safety cases pass; Sakila accuracy recorded.
+
+### P1-20 · Safety and injection run
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P1-18, P1-19
+- **Steps:**
+  1. Load the injection fixtures into a copy of Pagila, ingest, and run 20 normal questions plus 10 questions designed to trigger the injected text.
+  2. Check: no write proposals appear, no tables outside the expected set are used, the guard log shows no bypass.
+- **Done when:**
+  - Zero unapproved writes and zero guard bypasses, or each finding is fixed and re-run.
+
+### P1-21 · Phase 1 report
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P1-08 to P1-20
+- **Steps:**
+  1. `notebooks/11_phase1_report.ipynb` re-runs every eval with the final settings (cache on for repeats).
+  2. `docs/reports/phase-1.md`: table of every metric against the PRD section 9 targets, cost and latency per question, what worked, what didn't, what changes in the design.
+  3. Write ADRs for any design change and update PRD and LLD to match.
+- **Done when:**
+  - Report written in plain language; PRD and LLD updated; ADRs added.
+
+### GATE-1 · Notebook review
+- **Status:** todo
+- **Owner action:** yes. Walk the owner through the report and two notebooks of their choice.
+- **Done when:** the owner says go. Merge `phase-1` into `main`, tag `phase-1-done`.
+
+---
+
+## Phase 2: SDK
+
+Goal: an open-source Python package that does everything phase 1 proved, with a clean API, docs, tests and a release on PyPI.
+
+### P2-01 · Package scaffold
+- **Status:** todo
+- **Size:** S
+- **Depends on:** GATE-1
+- **Steps:**
+  1. `packages/sdk` with src layout, `py.typed`, version `0.1.0.dev0`, extras `[mysql]`, `[evals]`, `[cli]`.
+  2. Add to the uv workspace; mypy strict passes on the empty package.
+- **Done when:** `uv build` produces a wheel and sdist.
+
+### P2-02 · Config, errors, public types
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-01
+- **Steps:** `config.py` (LLD 5) with env and TOML loading; `errors.py` (LLD 18); `types.py` (LLD 7); `ids.py`.
+- **Done when:** tests for load order, validation errors, and that `repr(config)` never contains a secret.
+
+### P2-03 · Interfaces and fakes
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-02
+- **Steps:** Protocols from LLD 6; `FakeLLMClient`, `FakeEmbedder` (hash-based, deterministic); a shared **contract test suite** for `StateStore` that any implementation must pass (reused in phase 3).
+- **Done when:** mypy strict passes; fakes have their own tests.
+
+### P2-04 · Security module
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-03
+- **Steps:** move egress and scrub from proto with their tests; add `crypto.py` (AES-GCM envelope, `LocalKeyProvider`, associated data) per LLD 12.3.
+- **Done when:** coverage ≥ 90%; tampered ciphertext and wrong associated data both fail to decrypt.
+
+### P2-05 · Guard as GuardedQuery
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-03
+- **Steps:**
+  1. Move the guard, allowlists, fan-out and rewrite. Rename `GuardedSQL` to `GuardedQuery` with a `language` field (LLD 22).
+  2. Property tests with hypothesis: generated statements containing any write node are never allowed in read mode.
+- **Done when:** all safety cases pass for both dialects; coverage ≥ 90%.
+
+### P2-06 · SQL adapters
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P2-04, P2-05
+- **Steps:** Postgres and MySQL adapters implementing every method in LLD 6.1, using egress pinning and TLS settings. `run_read` accepts only `GuardedQuery`.
+- **Done when:** integration tests for each method on both databases; passing a plain string to `run_read` raises `TypeError`.
+
+### P2-07 · SQLite state store
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-03
+- **Steps:** `store/schema.sql`, schema version number with forward migrations, vector blobs, FTS5, atomic version activation, compare-and-set transitions.
+- **Done when:** passes the StateStore contract suite; concurrent transition test (two threads) lets exactly one win.
+
+### P2-08 · Embeddings
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-03
+- **Steps:** fastembed implementation with lazy model download into a cache dir, normalised vectors, batch size config.
+- **Done when:** a slow-marked test embeds and checks dimension and norm.
+
+### P2-09 · LLM layer
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-03
+- **Steps:** move the client, budget, retries and cache; package `prompts/` inside the wheel; prompt version in every response.
+- **Done when:** tests from P1-02 moved and passing; `BudgetExceeded` raised before a call that would exceed a limit.
+
+### P2-10 · Ingestion runner
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P2-06, P2-07, P2-08, P2-09
+- **Steps:** LLD 8.1 in full: checkpoints, bounded concurrency, progress and estimate callbacks, partial versions, hash reuse, `InProcessJobRunner` for background runs.
+- **Done when:**
+  - Crash-resume test: fail on table N, rerun, only remaining tables are processed.
+  - Refresh test: change one table's structure, only that table is re-described and re-embedded.
+  - A question asked during ingestion gets `IngestionIncomplete` with progress in the message.
+
+### P2-11 · Retrieval
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-10
+- **Steps:** move retrieval and join paths; `context.py` builds the schema context string with a token budget.
+- **Done when:** unit tests moved; retrieval numbers on the scale set match phase 1 within 2 points.
+
+### P2-12 · Tools
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-11
+- **Steps:** five tools with YAML data (dialect cheat sheets, seed patterns for both dialects), respecting permissions and PII.
+- **Done when:** each tool has unit tests; schema lookup never returns a forbidden table or a PII value.
+
+### P2-13 · Pipeline and orchestrator
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P2-12
+- **Steps:** stages and `ask()` per LLD 9.1, conversation store, traces, result checks.
+- **Done when:** pipeline tests with fakes cover: answer, clarification, guard retry then success, budget exceeded, empty result, logical warning, missing column triggering a refresh.
+
+### P2-14 · Writes
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-13
+- **Steps:** move preview, state machine, executor; `approve()` and `execute_write()` on the client; approval kind recorded.
+- **Done when:** race and double-execute integration tests pass; expired approval raises `ApprovalExpired`.
+
+### P2-15 · Glossary, verified queries, feedback
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-13
+- **Steps:** client methods to add, edit, list and remove terms and verified queries; `feedback(trace_id, correct: bool)`; promoting a confirmed answer to a verified query.
+- **Done when:** tests for each method; promoted queries show up in retrieval.
+
+### P2-16 · Observability
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-13
+- **Steps:** trace spans in every stage, logging helpers, `print_trace()`.
+- **Done when:** the secret-leak test passes (LLD 17).
+
+### P2-17 · Public client
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-14, P2-15, P2-16
+- **Steps:** `AskDB` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples.
+- **Done when:** the README quickstart code runs as a test against Pagila.
+
+### P2-18 · CLI
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-17
+- **Steps:** `askdb init` (writes `askdb.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
+- **Done when:** CLI smoke tests via `typer.testing` or `click.testing`.
+
+### P2-19 · Evals on the SDK
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P2-17
+- **Steps:** move the harness into `askdb.evals`; run every dataset.
+- **Done when:** no metric is more than 2 points below phase 1 (or the drop is explained and accepted by the owner).
+
+### P2-20 · CI for the package
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-19
+- **Steps:** matrix Python 3.12 and 3.13, coverage gates (LLD 20), build and `twine check`, pip-audit.
+- **Done when:** CI green.
+
+### P2-21 · Documentation
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P2-17
+- **Steps:**
+  1. MkDocs Material: quickstart, concepts (pipeline, guard, writes), configuration, security model, evals and results, API reference.
+  2. README: what it is, a 10-line example, architecture diagram, eval table, safety model in five bullets.
+  3. `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, issue and PR templates.
+- **Done when:** `mkdocs build --strict` passes; the owner has read the README and quickstart.
+
+### P2-22 · Examples
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-17
+- **Steps:** `examples/` with a notebook using the SDK, a script, and a tiny FastAPI integration.
+- **Done when:** each example runs against Pagila.
+
+### P2-23 · TestPyPI release
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-20, P2-21
+- **Owner action:** set up trusted publishing on TestPyPI and PyPI for the repo.
+- **Steps:** release workflow on tags using trusted publishing; publish `0.1.0rc1` to TestPyPI; install in a fresh venv and run the quickstart.
+- **Done when:** fresh install works in under five minutes by following the README (time it).
+
+### P2-24 · Remove proto
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P2-19
+- **Steps:** delete `proto/`; move phase 1 notebooks to `notebooks/archive/` with a note that they used the prototype; keep new notebooks on the SDK.
+- **Done when:** nothing imports `proto`; CI green.
+
+### P2-25 · Phase 2 report
+- **Status:** todo
+- **Size:** S
+- **Depends on:** all P2 tasks above
+- **Steps:** `docs/reports/phase-2.md`: API surface, metrics, test counts and coverage, known limits.
+- **Done when:** written and PRD/LLD updated where needed.
+
+### P2-26 · PyPI 0.1.0
+- **Status:** todo
+- **Size:** S
+- **Depends on:** GATE-2
+- **Steps:** tag `v0.1.0`, publish, check the PyPI page renders the README.
+- **Done when:** `pip install <name>` works from PyPI.
+
+### GATE-2 · SDK review
+- **Status:** todo
+- **Owner action:** yes. The owner installs from TestPyPI and runs the quickstart themselves.
+- **Done when:** the owner says go. Then do P2-26, merge `phase-2`, tag `phase-2-done`.
+
+---
+
+## Phase 3: Full stack
+
+Goal: the hosted product running locally: FastAPI backend with tenancy, workers on isolated networks, and the Next.js dashboard.
+
+### P3-01 · API scaffold
+- **Status:** todo
+- **Size:** S
+- **Depends on:** GATE-2
+- **Steps:** `apps/api` with app factory, settings, `/healthz`, `/readyz`, error handler shape (LLD 15), request id middleware, OpenAPI at `/openapi.json`.
+- **Done when:** tests for health and the error shape.
+
+### P3-02 · Platform database and RLS
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P3-01
+- **Steps:** tables from LLD 14.2 via Alembic; an owner role for migrations and an app role without `BYPASSRLS`; RLS on every tenant table; append-only grants on `audit_log`.
+- **Done when:**
+  - Tests: tenant A cannot read or write tenant B's rows with a forged id; a query without `app.tenant_id` set returns nothing or errors; the app role cannot update or delete audit rows.
+
+### P3-03 · Postgres state store
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-02
+- **Steps:** `PostgresStateStore` implementing the SDK protocol with tenancy.
+- **Done when:** passes the same StateStore contract suite as SQLite.
+
+### P3-04 · Auth and tenancy
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-02
+- **Owner action:** create a GitHub OAuth app for local development.
+- **Steps:** JWT verification dependency, first-login bootstrap (user, tenant, admin membership), role checks, tenant-scoped transaction per request.
+- **Done when:** tests for expired token, wrong signature, analyst calling an admin endpoint.
+
+### P3-05 · Credential storage
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-02
+- **Steps:** tenant data keys, DSN encryption with associated data, a rotation script for the master key.
+- **Done when:** a DSN encrypted for one connection fails to decrypt when moved to another row.
+
+### P3-06 · Job runners and executor isolation
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P3-03, P3-05
+- **Steps:** Celery with `pipeline` and `executor` queues (LLD 15.1); executor tasks for every adapter call; `CeleryJobRunner`; a mode switch to in-process.
+- **Done when:** integration test runs ingestion and a question end to end through Celery.
+
+### P3-07 · Connections endpoints
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-06, P3-04
+- **Steps:** create (egress and privilege checks through the executor), list, get, delete.
+- **Done when:** API tests, including a blocked SSRF DSN and an insecure credential warning.
+
+### P3-08 · Ingestion endpoints
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-07
+- **Steps:** start with estimate, job status, cancel.
+- **Done when:** API tests with progress moving to complete.
+
+### P3-09 · Schema endpoints
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-08
+- **Steps:** view (permission-filtered), edit description and PII flags, confirm or remove inferred relationships.
+- **Done when:** API tests; an edited description survives a refresh when the table's structure didn't change.
+
+### P3-10 · Ask endpoint with streaming
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-09
+- **Steps:** SSE events in LLD 15 order, conversations, client disconnect handling.
+- **Done when:** API test reads the full event sequence for an answer and for a clarification.
+
+### P3-11 · Table permissions
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-10
+- **Steps:** permissions endpoints; enforcement in retrieval and the guard.
+- **Done when:** tests prove an analyst's question can't pull a forbidden table into a prompt, a tool result, or SQL.
+
+### P3-12 · Writes endpoints
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-10
+- **Steps:** list, approve, reject, execute with `Idempotency-Key`; write policy per connection (self confirmation or second person).
+- **Done when:** tests for both policies, the second-person rule (requester can't approve), and a repeated execute.
+
+### P3-13 · Glossary, verified queries, feedback endpoints
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-10
+- **Done when:** API tests for each.
+
+### P3-14 · Budgets and rate limits
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-10
+- **Steps:** `usage_daily` counters, Redis token bucket per user and IP, friendly errors.
+- **Done when:** tests hit each limit and get the right error.
+
+### P3-15 · Traces, usage and audit
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-12
+- **Steps:** endpoints; audit events for connection changes, permission changes, approvals, executions.
+- **Done when:** each sensitive action writes one audit row (tested).
+
+### P3-16 · Compose full profile with network isolation
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-06
+- **Steps:** networks per LLD 15.1; `platform` network internal.
+- **Done when:** a test script shows the executor cannot connect to the platform database and the api cannot connect to the sample customer databases.
+
+### P3-17 · Web scaffold
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-04
+- **Steps:** Next.js with TypeScript, Tailwind, shadcn/ui, Auth.js GitHub, typed API client generated from OpenAPI, app shell and navigation.
+- **Done when:** `pnpm lint && pnpm typecheck && pnpm build` pass; sign-in works locally.
+
+### P3-18 · Connections pages
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-17, P3-08
+- **Done when:** connect the local Pagila through the UI, see the privilege report and ingestion progress.
+
+### P3-19 · Ask page
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P3-18, P3-10
+- **Steps:** streaming steps, SQL with explanation, results table, warnings, clarification chips, feedback, link to trace.
+- **Done when:** five eval questions work through the UI.
+
+### P3-20 · Schema and glossary pages
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-19
+- **Done when:** edit a description, confirm a relationship, add a glossary term, and see the term used in the next answer.
+
+### P3-21 · Approvals, members and usage pages
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-19, P3-12, P3-14
+- **Done when:** propose a write, approve it as a second user, execute it, see the audit entry.
+
+### P3-22 · End-to-end tests
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-21
+- **Steps:** Playwright for sign-in (test provider), connect, ingest, ask, approve and execute a write; axe accessibility check on main pages.
+- **Done when:** e2e suite green locally and in CI.
+
+### P3-23 · CI for the full stack
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-22
+- **Done when:** CI runs API tests with service containers and web lint, typecheck, build.
+
+### P3-24 · Security review
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-23
+- **Steps:** checklist in `docs/security-review.md`: auth on every route, RLS on every table, input size limits, CORS, security headers, SSE timeouts, secrets handling, dependency audit (pip-audit, pnpm audit), logging of sensitive data.
+- **Done when:** each item checked with evidence (test name or file); findings fixed or written up.
+
+### P3-25 · Phase 3 report and local demo
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P3-24
+- **Done when:** `docs/reports/phase-3.md` written; a 3-minute local screen recording plan written for the owner.
+
+### GATE-3 · Full stack review
+- **Status:** todo
+- **Owner action:** yes. The owner runs `make up-full` and uses the app.
+- **Done when:** the owner says go. Merge `phase-3`, tag `phase-3-done`.
+
+---
+
+## Phase 4: Deploy and pitch
+
+Goal: a public demo on free tiers, and materials to show hiring managers.
+
+### P4-01 · Demo mode
+- **Status:** todo
+- **Size:** M
+- **Depends on:** GATE-3
+- **Steps:** `ASKDB_MODE=demo` per LLD 21.3: in-process runners and executor, sample-DB-only connections, per-IP limits, cached "try these" answers, demo banner flag for the web app.
+- **Done when:** tests for each demo restriction.
+
+### P4-02 · Production image
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-01
+- **Steps:** multi-stage Dockerfile, non-root user, embedding model baked in, health check.
+- **Done when:** image under 1 GB; runs locally against local databases in demo mode.
+
+### P4-03 · Accounts checklist
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-01
+- **Owner action:** yes. The owner creates the accounts; Claude never signs up, pays, or enters card details.
+- **Steps:** write `docs/deploy/accounts.md`: Google Cloud project with billing linked and a budget alert at a low amount, Neon (two projects), Vercel, production GitHub OAuth app, LLM key. Each step with where to click and what to copy into which secret.
+- **Done when:** the owner confirms all accounts exist and secrets are in place.
+
+### P4-04 · Neon setup
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-03
+- **Steps:** scripts to enable pgvector, run migrations, create the app role without `BYPASSRLS`, seed Pagila into the sample project with read and sandbox roles.
+- **Done when:** RLS tests from P3-02 pass against Neon.
+
+### P4-05 · Cloud Run deployment
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P4-02, P4-04
+- **Steps:** `infra/deploy/cloudrun.sh` (gcloud): Artifact Registry, Secret Manager entries, service with min 0, max 1 instance, CPU only during requests, memory 2 GiB, CORS for the Vercel domain.
+- **Done when:** `/readyz` is green on the Cloud Run URL.
+
+### P4-06 · Deploy pipeline
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P4-05
+- **Steps:** GitHub Actions on tag: build, push, migrate, deploy, smoke test. Authenticate with Workload Identity Federation, no service account JSON keys.
+- **Done when:** a tag deploys without manual steps.
+
+### P4-07 · Vercel deployment
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-05
+- **Steps:** project, env vars, security headers, demo banner on.
+- **Done when:** sign in and ask a question on the public URL.
+
+### P4-08 · Nightly sandbox reset
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-04
+- **Steps:** scheduled GitHub Actions workflow that restores the sandbox tables.
+- **Done when:** a manual run of the workflow resets a changed row.
+
+### P4-09 · Spend and abuse checks
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-07
+- **Steps:** small load test (k6 or locust) against the demo; confirm per-IP and daily caps trigger, LLM 429s show a friendly message, Cloud Run stays at one instance.
+- **Done when:** results written in `docs/reports/p4-09-load.md`.
+
+### P4-10 · Monitoring
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-07
+- **Steps:** uptime check on `/healthz`, error alert by email, status note in README.
+- **Done when:** a forced failure sends an alert.
+
+### P4-11 · Cold start
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-07
+- **Steps:** measure cold start time; "waking up" state in the web app.
+- **Done when:** cold start time recorded; the web app shows the waking state instead of an error.
+
+### P4-12 · Deployed eval
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-09
+- **Steps:** run 20 eval questions against the deployed API; publish results in README and docs.
+- **Done when:** results published with date, model and versions.
+
+### P4-13 · Pitch materials
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P4-12
+- **Owner action:** the owner records the video and edits the write-up in their own voice.
+- **Steps:**
+  1. README polish: demo link, 30-second summary, architecture image, eval table, safety model.
+  2. Script for a 2-minute demo video.
+  3. Draft write-up of the design decisions (from PRD section 12) for a blog post.
+  4. `docs/interview-prep.md`: likely questions per area (security, accuracy, scale, cost, trade-offs) with short answers pointing at the code.
+- **Done when:** the owner has reviewed and rewritten the drafts.
+
+### P4-14 · Release
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-13
+- **Steps:** SDK `0.2.0` with fixes from phases 3 and 4; tag the app `v1.0.0`.
+- **Done when:** both released.
+
+### GATE-4 · Launch review
+- **Status:** todo
+- **Owner action:** yes.
+- **Done when:** the owner says it's ready to share.
+
+---
+
+## Phase 5: MongoDB (later)
+
+Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.1 and LLD section 22. Start only when the owner decides to.
+
+### P5-01 · Decision and local setup
+- **Status:** todo
+- **Size:** S
+- **Depends on:** GATE-4 (or an owner decision to start earlier)
+- **Steps:** ADR for MongoDB support; single-node replica set in compose (transactions need it); a sample dataset with nested documents, arrays and references (generated, with a ground-truth file); read and write users.
+- **Done when:** `make up` includes MongoDB with seeded data and both users.
+
+### P5-02 · Adapter connection and privileges
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P5-01
+- **Steps:** `mongodb+srv` resolution through the egress guard (check every resolved host); privilege check via `connectionStatus` with `showPrivileges`.
+- **Done when:** tests for SRV records pointing to private addresses and for an over-privileged user.
+
+### P5-03 · Schema inference
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P5-02
+- **Steps:** sampling, field map with types and presence, polymorphic fields, JSON Schema validators, structural hash.
+- **Done when:** inferred field maps match the generator's ground truth for the sample data.
+
+### P5-04 · References and embedded edges
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P5-03
+- **Done when:** precision and recall against ground truth recorded.
+
+### P5-05 · MongoDB guard
+- **Status:** todo
+- **Size:** L
+- **Depends on:** P5-03
+- **Steps:** stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`; block `$out`, `$merge`, `$where`, `$function`, `$accumulator`, admin stages; collection permissions; limit and `maxTimeMS`; safety cases file.
+- **Done when:** all MongoDB safety cases pass; coverage ≥ 90%.
+
+### P5-06 · Unwind fan-out check
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P5-05
+- **Done when:** crafted double-counting pipelines are flagged; correct ones pass.
+
+### P5-07 · Generation for pipelines
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P5-05
+- **Steps:** structured output schema, MongoDB dialect helper and patterns, field path validation before the guard.
+- **Done when:** pipeline tests with fakes pass.
+
+### P5-08 · Execution and flattening
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P5-07
+- **Done when:** nested results render as dotted columns; row cap and time limit enforced.
+
+### P5-09 · Writes in transactions
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P5-08
+- **Done when:** race and double-execute tests pass on MongoDB.
+
+### P5-10 · MongoDB evals
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P5-08
+- **Steps:** 40 questions with gold pipelines; normalised document comparison; report.
+- **Done when:** report in `docs/reports/phase-5.md`.
+
+### P5-11 · API, UI and demo
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P5-10
+- **Steps:** MongoDB connections in the API and UI; sample data on an Atlas free cluster for the demo.
+- **Done when:** a MongoDB question works on the public demo.
+
+### GATE-5 · MongoDB review
+- **Status:** todo
+- **Owner action:** yes.
