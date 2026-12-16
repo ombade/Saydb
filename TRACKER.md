@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 0 | not started |
+| 0. Foundations | 11 | 1 | not started |
 | 1. Notebook | 21 | 0 | not started |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -30,7 +30,7 @@ Progress
 Goal: a repo where anyone can run `make up && make test` and get green, three sample databases with proper roles, a chosen LLM, and a first eval set. No product code yet.
 
 ### P0-01 · Name, licence and repo skeleton
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** none
 - **Owner action:** pick the final project name from the options you propose.
@@ -38,10 +38,11 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   1. Propose three short names. For each, check PyPI (`pip index versions <name>` or the PyPI JSON API) and GitHub for clashes. Ask the owner to pick.
   2. Create the layout in LLD section 3 with empty folders kept by `.gitkeep`.
   3. Add `LICENSE` (Apache-2.0), `README.md` (one paragraph and "work in progress"), `.gitignore` (Python, Node, `.env`, `.cache/`, `evals/reports/*` except `.gitkeep`), `.editorconfig`.
-  4. Move `PRD.md` and `LLD.md` into `docs/`. Replace the working name `askdb` with the chosen name in every file.
+  4. Move `PRD.md` and `LLD.md` into `docs/`. Replace the working name with the chosen name in every file.
 - **Done when:**
   - Folder tree matches LLD section 3.
-  - `grep -ri askdb .` returns nothing (unless the owner kept that name).
+  - A case-insensitive grep for the old working name returns nothing.
+- **Notes:** 16 Dec 2026. Owner picked `dbsay` (free on PyPI, 3 GitHub repos with the name). The working name was taken on PyPI; the owner asked for a name that isn't SQL-specific since MongoDB is planned. Renamed classes to `DbSay`, `DbSayConfig`, `DbSayError`, roles to `dbsay_read`/`dbsay_write`, env prefix to `DBSAY_`. Added `scripts/` to the LLD section 3 layout because the tracker puts hooks and check scripts there. PRD and LLD were already in `docs/`. The checkout folder on disk is still named after the old working name; renaming it is the owner's call and doesn't affect the repo.
 
 ### P0-02 · Git identity, commit rules and hooks
 - **Status:** todo
@@ -77,11 +78,11 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Steps:**
   1. `infra/docker-compose.yml` with `pagila` (Postgres 17 with pgvector image), `sakila` (MySQL 8.4). Fixed subnet so `egress.allow_cidrs` can name it. Health checks.
   2. Fetch Pagila and Sakila schema and data at a pinned commit/version into `infra/sample-data/`. Record source URLs and licences in `infra/sample-data/README.md`.
-  3. Init scripts create `askdb_read` (SELECT only on the app schemas, nothing else) and `askdb_write` (SELECT, INSERT, UPDATE, DELETE on a `sandbox` copy of three tables: `customer`, `rental`, `payment`). Passwords come from `.env`.
+  3. Init scripts create `dbsay_read` (SELECT only on the app schemas, nothing else) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on a `sandbox` copy of three tables: `customer`, `rental`, `payment`). Passwords come from `.env`.
   4. Add Pagila comments on a few tables and columns (realistic, short) so ingestion has comments to read.
   5. `make up` starts and seeds; `make down` stops; `make reset-db` rebuilds from scratch.
 - **Done when:**
-  - As `askdb_read`: `select count(*) from rental` works; `delete from rental where false` fails with a permission error; `select pg_read_file('/etc/hosts')` fails.
+  - As `dbsay_read`: `select count(*) from rental` works; `delete from rental where false` fails with a permission error; `select pg_read_file('/etc/hosts')` fails.
   - Same checks on MySQL for the equivalent statements.
   - A short integration test (`proto/tests/integration/test_roles.py`, marker `integration`) asserts the above.
 
@@ -129,7 +130,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Owner action:** review a sample of 20 questions and their SQL.
 - **Steps:**
   1. Write `evals/datasets/pagila/questions.jsonl` in the format of LLD section 19.1: 60 questions with the mix listed there.
-  2. Every `gold_sql` must run as `askdb_read`, return a non-empty result (except questions meant to be empty), and be checked by eye for correctness. Write `scripts/check_gold.py` that runs them all and prints row counts.
+  2. Every `gold_sql` must run as `dbsay_read`, return a non-empty result (except questions meant to be empty), and be checked by eye for correctness. Write `scripts/check_gold.py` that runs them all and prints row counts.
   3. Questions should read like a real analyst: varied phrasing, some casual, some with typos, some relative dates ("last month" anchored to a fixed `as_of` date stored in the dataset header so results don't change over time).
   4. Mark which questions depend on glossary terms from P0-10.
 - **Done when:**
@@ -155,7 +156,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   1. `evals/datasets/pagila/glossary.yaml`: 8 to 12 terms with definitions and SQL hints, for example revenue (sum of `payment.amount`), active customer (`customer.activebool` true and a rental in the last 90 days), late return (`return_date > rental_date + rental_duration days`), top film (by rental count), churned customer.
   2. `evals/datasets/pagila/verified_queries.jsonl`: 10 question and SQL pairs that are NOT in the eval set (no leakage). Write a check that fails if any verified question is too similar (embedding cosine > 0.9) to an eval question; run it in P1-15.
 - **Done when:**
-  - Files exist and every SQL hint and verified query runs as `askdb_read`.
+  - Files exist and every SQL hint and verified query runs as `dbsay_read`.
 
 ### P0-11 · Sakila and scale eval sets
 - **Status:** todo
@@ -236,7 +237,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   1. `proto/privileges.py` for Postgres and MySQL with the checks in LLD (superuser, write privileges on any table, server file roles, create role/db; MySQL grants parsing).
   2. Output a `PrivilegeReport` and, when unsafe, a ready-to-run script that creates a select-only role for the user's schemas.
 - **Done when:**
-  - Integration tests: `askdb_read` reports clean; the admin user reports unsafe with the right reasons, on both databases.
+  - Integration tests: `dbsay_read` reports clean; the admin user reports unsafe with the right reasons, on both databases.
 
 ### P1-06 · Egress guard
 - **Status:** todo
@@ -553,21 +554,21 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P2-14, P2-15, P2-16
-- **Steps:** `AskDB` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples.
+- **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples.
 - **Done when:** the README quickstart code runs as a test against Pagila.
 
 ### P2-18 · CLI
 - **Status:** todo
 - **Size:** S
 - **Depends on:** P2-17
-- **Steps:** `askdb init` (writes `askdb.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
+- **Steps:** `dbsay init` (writes `dbsay.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
 - **Done when:** CLI smoke tests via `typer.testing` or `click.testing`.
 
 ### P2-19 · Evals on the SDK
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P2-17
-- **Steps:** move the harness into `askdb.evals`; run every dataset.
+- **Steps:** move the harness into `dbsay.evals`; run every dataset.
 - **Done when:** no metric is more than 2 points below phase 1 (or the drop is explained and accepted by the owner).
 
 ### P2-20 · CI for the package
@@ -820,7 +821,7 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Status:** todo
 - **Size:** M
 - **Depends on:** GATE-3
-- **Steps:** `ASKDB_MODE=demo` per LLD 21.3: in-process runners and executor, sample-DB-only connections, per-IP limits, cached "try these" answers, demo banner flag for the web app.
+- **Steps:** `DBSAY_MODE=demo` per LLD 21.3: in-process runners and executor, sample-DB-only connections, per-IP limits, cached "try these" answers, demo banner flag for the web app.
 - **Done when:** tests for each demo restriction.
 
 ### P4-02 · Production image

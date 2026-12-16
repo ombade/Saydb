@@ -1,7 +1,7 @@
 # Text-to-SQL Platform: Low-Level Design
 
 Status: draft v1, written against PRD v2.
-Working name: `askdb` (package, CLI and repo). Task P0-01 picks the final name and checks that it's free on PyPI and GitHub. Rename everywhere in that task, then never again.
+Name: `dbsay` (package, CLI and repo), chosen in P0-01 on 16 Dec 2026 after checking PyPI and GitHub. The name is not SQL-specific because MongoDB support is planned (section 22).
 
 This document says how the system is built: modules, interfaces, data shapes, algorithms, and the order things happen in. The PRD says what and why. When the two disagree, raise it before writing code, and fix whichever one is wrong.
 
@@ -56,7 +56,7 @@ Pin exact versions in the lock files. These are the intended choices.
 ## 3. Repository layout
 
 ```
-askdb/
+dbsay/
 ├── CLAUDE.md                  # rules for Claude Code in this repo
 ├── TRACKER.md                 # the task list, updated as work happens
 ├── README.md
@@ -78,12 +78,13 @@ askdb/
 │   ├── datasets/              # questions.jsonl per dataset
 │   ├── safety/                # red-team SQL and injection fixtures
 │   └── reports/               # generated, gitignored except summaries
+├── scripts/                   # dev scripts: git hooks, gold-SQL checks, LLM smoke test
 ├── notebooks/                 # phase 1, numbered, one idea each
 ├── proto/                     # phase 1 helper code imported by notebooks, with tests
 │   ├── src/proto/
 │   └── tests/
 ├── packages/sdk/              # phase 2, the open-source library
-│   ├── src/askdb/
+│   ├── src/dbsay/
 │   └── tests/
 └── apps/                      # phase 3
     ├── api/                   # FastAPI service and Celery workers
@@ -97,10 +98,10 @@ Rule: phase 1 code lives in `proto/` and `notebooks/`. Phase 2 moves the proven 
 ## 4. SDK package layout
 
 ```
-src/askdb/
-├── __init__.py            # exports AskDB, AskDBConfig, public types, errors
-├── client.py              # AskDB: the public entry point
-├── config.py              # AskDBConfig and sub-configs
+src/dbsay/
+├── __init__.py            # exports DbSay, DbSayConfig, public types, errors
+├── client.py              # DbSay: the public entry point
+├── config.py              # DbSayConfig and sub-configs
 ├── errors.py              # error classes (section 18)
 ├── types.py               # public result types: Answer, Clarification, WritePreview ...
 ├── ids.py                 # uuid7 helper
@@ -181,7 +182,7 @@ src/askdb/
 │   ├── trace.py           # Trace, Span
 │   └── logging.py
 ├── prompts.py             # loads templates from the packaged prompts/
-└── cli.py                 # `askdb` command line
+└── cli.py                 # `dbsay` command line
 ```
 
 ---
@@ -239,12 +240,12 @@ class EgressConfig(BaseModel):
     allowed_ports: list[int] = [5432, 6543, 3306, 27017]
     require_tls: bool = True
 
-class AskDBConfig(BaseModel):
+class DbSayConfig(BaseModel):
     read_dsn: SecretStr
     write_dsn: SecretStr | None = None   # None means writes are disabled
     llm: LLMConfig
     embedding_model: str = "BAAI/bge-small-en-v1.5"
-    state_path: Path = Path("~/.askdb").expanduser()
+    state_path: Path = Path("~/.dbsay").expanduser()
     budget: BudgetConfig = BudgetConfig()
     execution: ExecutionConfig = ExecutionConfig()
     ingestion: IngestionConfig = IngestionConfig()
@@ -254,7 +255,7 @@ class AskDBConfig(BaseModel):
     dev_llm_cache: bool = False
 ```
 
-Loading order: explicit arguments, then `ASKDB_*` environment variables, then `askdb.toml`. Secrets never appear in `repr` or logs (`SecretStr`).
+Loading order: explicit arguments, then `DBSAY_*` environment variables, then `dbsay.toml`. Secrets never appear in `repr` or logs (`SecretStr`).
 
 ---
 
@@ -465,7 +466,7 @@ class WriteProposal(BaseModel):
     trace_id: str
 ```
 
-`AskDB.ask()` returns `Answer | Clarification | WriteProposal`.
+`DbSay.ask()` returns `Answer | Clarification | WriteProposal`.
 
 ---
 
@@ -1021,7 +1022,7 @@ Demo extras (phase 4): a banner explaining it's a demo, a "try these" list of sa
 
 ## 17. Observability
 
-`Trace`: id, created_at, caller, question, standalone question, spans. `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`askdb trace <id>`).
+`Trace`: id, created_at, caller, question, standalone question, spans. `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`dbsay trace <id>`).
 
 Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3), `stage`. Never log DSNs, keys, rows, or unscrubbed errors. A unit test greps captured logs from a full fake run for known secret values.
 
@@ -1029,7 +1030,7 @@ Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3)
 
 ## 18. Errors
 
-All inherit from `AskDBError(code: str, message: str, hint: str | None)`. The message says what failed and what to do.
+All inherit from `DbSayError(code: str, message: str, hint: str | None)`. The message says what failed and what to do.
 
 | Class | Code | When |
 | --- | --- | --- |
@@ -1090,7 +1091,7 @@ Datasets:
 
 ### 19.3 Runner
 
-`askdb eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. `docs/reports/` keeps the summaries that matter (one per phase gate).
+`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. `docs/reports/` keeps the summaries that matter (one per phase gate).
 
 ---
 
@@ -1114,7 +1115,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.1 Local (phases 0 to 2)
 
-`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `askdb_read` (SELECT only) and `askdb_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private, so dev config sets `egress.allow_cidrs` to the compose subnet. This is the only place that exception is used.
+`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private, so dev config sets `egress.allow_cidrs` to the compose subnet. This is the only place that exception is used.
 
 ### 21.2 Full stack (phase 3)
 
@@ -1130,7 +1131,7 @@ Compose profile `full` adds `platform-db`, `redis`, `api`, `pipeline-worker`, `e
 | sample DB | Neon free, project 2 | Pagila with read and sandbox-write roles; reset nightly |
 | LLM | Groq free tier by default, Grok via config | |
 
-Demo mode flags: `ASKDB_MODE=demo` turns on in-process runners, restricts connections to the configured sample DBs (bring-your-own off unless `ALLOW_BYODB=true`), applies per-IP limits, and caches answers to the "try these" questions.
+Demo mode flags: `DBSAY_MODE=demo` turns on in-process runners, restricts connections to the configured sample DBs (bring-your-own off unless `ALLOW_BYODB=true`), applies per-IP limits, and caches answers to the "try these" questions.
 
 ---
 
