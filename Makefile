@@ -14,6 +14,7 @@ hooks: ## install the pre-commit and commit-msg hooks
 
 up: ## start the local databases, seeding them on first run
 	infra/sample-data/fetch.sh
+	uv run python infra/sample-data/scale/generate.py
 	$(COMPOSE) up -d --wait
 
 down: ## stop the local databases
@@ -32,7 +33,7 @@ fmt:
 	uv run ruff format .
 
 typecheck:
-	uv run mypy proto scripts scripts/hooks/commit-msg
+	uv run mypy proto scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
 
 test: ## unit tests only
 	uv run pytest -m "not integration and not eval and not slow"

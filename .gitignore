@@ -34,3 +34,4 @@ site/
 .vscode/
 .DS_Store
 infra/sample-data/downloads/
+infra/sample-data/scale/generated/

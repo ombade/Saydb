@@ -15,14 +15,17 @@ select format('grant connect on database %I to dbsay_read, dbsay_write', current
 -- A SECURITY DEFINER function runs as its owner, which would let the read role write.
 select format('revoke execute on function %s from public', p.oid::regprocedure)
 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-where p.prosecdef and n.nspname in ('public', 'sandbox') \gexec
+where p.prosecdef and n.nspname !~ '^pg_' \gexec
 
-grant usage on schema public, sandbox to dbsay_read;
-grant select on all tables in schema public, sandbox to dbsay_read;
+-- Every schema the sample has: public and sandbox in pagila, public plus the generated ones in scale.
+select format('grant usage on schema %1$I to dbsay_read; grant select on all tables in schema %1$I to dbsay_read', nspname)
+from pg_namespace
+where nspname !~ '^pg_' and nspname <> 'information_schema' \gexec
 
-grant usage on schema sandbox to dbsay_write;
-grant select, insert, update, delete on all tables in schema sandbox to dbsay_write;
-grant usage on all sequences in schema sandbox to dbsay_write;
+-- scale has no sandbox, so dbsay_write can log in there but has no tables.
+select format('grant usage on schema %1$I to dbsay_write; grant select, insert, update, delete on all tables in schema %1$I to dbsay_write; grant usage on all sequences in schema %1$I to dbsay_write', nspname)
+from pg_namespace
+where nspname = 'sandbox' \gexec
 
 analyze;
 SQL

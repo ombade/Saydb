@@ -27,6 +27,27 @@ services:
       retries: 10
       start_period: 180s
 
+  scale:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      <<: *role-passwords
+      POSTGRES_DB: scale
+      POSTGRES_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
+    ports: ["127.0.0.1:${DBSAY_SCALE_PORT:-55433}:5432"]
+    volumes:
+      - scale-data:/var/lib/postgresql/data
+      - ./sample-data/scale/generated:/scale:ro
+      - ./sample-data/downloads/pagila-schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./sample-data/downloads/pagila-data.sql:/docker-entrypoint-initdb.d/20-data.sql:ro
+      - ./sample-data/pagila/30-comments.sql:/docker-entrypoint-initdb.d/30-comments.sql:ro
+      - ./sample-data/scale/35-load.sql:/docker-entrypoint-initdb.d/35-load.sql:ro
+      - ./sample-data/pagila/50-roles.sh:/docker-entrypoint-initdb.d/50-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "scale"]
+      interval: 2s
+      retries: 10
+      start_period: 180s
+
   sakila:
     image: mysql:8.4
     environment:
@@ -54,4 +75,5 @@ networks:
 
 volumes:
   pagila-data:
+  scale-data:
   sakila-data:

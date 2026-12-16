@@ -38,6 +38,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "ANN"]
 "**/tests/**" = ["ANN", "S101"]
 "scripts/**" = ["ANN"]
 "notebooks/**" = ["ANN", "S101"]
+"infra/sample-data/scale/generate.py" = ["S311", "S608"] # seeded test data, fixed identifiers
 
 # Strict mode can't be set per module here; P2-01 runs `mypy --strict` on packages/sdk instead.
 [tool.mypy]

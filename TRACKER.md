@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 4 | not started |
+| 0. Foundations | 11 | 5 | not started |
 | 1. Notebook | 21 | 0 | not started |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -98,7 +98,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - `make setup` writes random local passwords to `.env`. The compose subnet is 172.30.240.0/24.
 
 ### P0-05 · Synthetic scale schema
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-04
 - **Steps:**
@@ -109,6 +109,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - `make up` brings up `scale` with 800+ tables (`select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema')`).
   - Running the generator twice produces identical files.
+- **Notes:** 16 Dec 2026. 886 tables visible to `dbsay_read` (857 generated, 29 from Pagila). 1,132 relationships between generated tables, 340 undeclared (30%), 326 pointing at `core.users`. Twelve decoy columns look like foreign keys but hold outside ids; `ground_truth.json` lists them under `not_relationships` so P1-10 can check precision. Some `core.users` links are named `created_by`, which name matching can't find, so recall in P1-10 can't reach 100%. Generated files are gitignored and rebuilt by `make up`. `scale` has no sandbox, so `dbsay_write` has no tables there. Pagila's `public` schema is included, with the same roles as before.
 
 ### P0-06 · LLM provider and model choice
 - **Status:** todo
