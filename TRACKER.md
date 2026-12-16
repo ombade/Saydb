@@ -265,7 +265,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - `scrub.py` is for Postgres messages only. MySQL puts names in single quotes, so P1-19 needs its own rules.
 
 ### P1-05 · Privilege check
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-04
 - **Steps:**
