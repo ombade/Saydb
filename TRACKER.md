@@ -45,7 +45,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. Owner picked `dbsay` (free on PyPI, 3 GitHub repos with the name). The working name was taken on PyPI; the owner asked for a name that isn't SQL-specific since MongoDB is planned. Renamed classes to `DbSay`, `DbSayConfig`, `DbSayError`, roles to `dbsay_read`/`dbsay_write`, env prefix to `DBSAY_`. Added `scripts/` to the LLD section 3 layout because the tracker puts hooks and check scripts there. PRD and LLD were already in `docs/`. The checkout folder on disk is still named after the old working name; renaming it is the owner's call and doesn't affect the repo.
 
 ### P0-02 · Git identity, commit rules and hooks
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P0-01
 - **Steps:**
