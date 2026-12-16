@@ -2,7 +2,7 @@
 
 ## Setup
 
-You need `uv`, Docker and `make`. Run `make hooks` once after cloning.
+You need `uv`, Docker and `make`. Run `make setup` once after cloning.
 
 ## Branches
 
@@ -23,4 +23,4 @@ The `commit-msg` hook rejects attribution lines and emojis. Don't bypass it with
 
 ## Checks
 
-`uv run pre-commit run --all-files` runs the linters, the notebook output stripper and the secret scan. They also run on every commit.
+`make lint typecheck test` must pass before a task is done. `uv run pre-commit run --all-files` runs the linters, the notebook output stripper and the secret scan. They also run on every commit.

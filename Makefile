@@ -1,4 +1,42 @@
-.PHONY: hooks
+COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
+DATASET ?= pagila
+ARGS ?=
+
+.PHONY: setup hooks up down lint fmt typecheck test test-int eval clean
+
+setup: ## install Python dependencies and git hooks
+	uv sync --locked
+	$(MAKE) hooks
 
 hooks: ## install the pre-commit and commit-msg hooks
 	uv run pre-commit install
+
+up: ## start and seed the local databases (from P0-04)
+	$(COMPOSE) up -d --wait
+
+down: ## stop the local databases
+	$(COMPOSE) down
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
+
+fmt:
+	uv run ruff check --fix .
+	uv run ruff format .
+
+typecheck:
+	uv run mypy proto scripts/hooks/commit-msg
+
+test: ## unit tests only
+	uv run pytest -m "not integration and not eval and not slow"
+
+test-int: ## integration tests (needs make up)
+	uv run pytest -m integration
+
+eval: ## run an eval dataset (from P1-08)
+	uv run python -m proto.evals --dataset $(DATASET) $(ARGS)
+
+clean: ## remove caches and build output, not the LLM cache in .cache
+	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage dist build
+	find . -name __pycache__ -type d -not -path './.venv/*' -prune -exec rm -rf {} +
