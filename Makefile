@@ -2,20 +2,26 @@ COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
 DATASET ?= pagila
 ARGS ?=
 
-.PHONY: setup hooks up down lint fmt typecheck test test-int eval clean
+.PHONY: setup hooks up down reset-db lint fmt typecheck test test-int eval clean
 
 setup: ## install Python dependencies and git hooks
 	uv sync --locked
+	uv run python scripts/init_env.py
 	$(MAKE) hooks
 
 hooks: ## install the pre-commit and commit-msg hooks
 	uv run pre-commit install
 
-up: ## start and seed the local databases (from P0-04)
+up: ## start the local databases, seeding them on first run
+	infra/sample-data/fetch.sh
 	$(COMPOSE) up -d --wait
 
 down: ## stop the local databases
 	$(COMPOSE) down
+
+reset-db: ## delete the local database volumes and rebuild from scratch
+	$(COMPOSE) down --volumes
+	$(MAKE) up
 
 lint:
 	uv run ruff check .
@@ -26,7 +32,7 @@ fmt:
 	uv run ruff format .
 
 typecheck:
-	uv run mypy proto scripts/hooks/commit-msg
+	uv run mypy proto scripts scripts/hooks/commit-msg
 
 test: ## unit tests only
 	uv run pytest -m "not integration and not eval and not slow"

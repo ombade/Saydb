@@ -3,7 +3,11 @@ name = "proto"
 version = "0.0.0"
 description = "Phase 1 prototype code. Moves into packages/sdk in phase 2, then goes away."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+  "psycopg[binary]>=3.2",
+  "pymysql[rsa]>=1.1", # rsa: MySQL 8 password login without TLS
+  "python-dotenv>=1.1",
+]
 
 [build-system]
 requires = ["hatchling"]

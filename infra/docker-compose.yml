@@ -1,0 +1,57 @@
+# Local sample databases for phases 0 to 2. Ports are bound to localhost only.
+name: dbsay
+
+x-role-passwords: &role-passwords
+  DBSAY_READ_PASSWORD: ${DBSAY_READ_PASSWORD:?run make setup}
+  DBSAY_WRITE_PASSWORD: ${DBSAY_WRITE_PASSWORD:?run make setup}
+
+services:
+  pagila:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      <<: *role-passwords
+      POSTGRES_DB: pagila
+      POSTGRES_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
+    ports: ["127.0.0.1:${DBSAY_PAGILA_PORT:-55432}:5432"]
+    volumes:
+      - pagila-data:/var/lib/postgresql/data
+      - ./sample-data/downloads/pagila-schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./sample-data/downloads/pagila-data.sql:/docker-entrypoint-initdb.d/20-data.sql:ro
+      - ./sample-data/pagila/30-comments.sql:/docker-entrypoint-initdb.d/30-comments.sql:ro
+      - ./sample-data/pagila/40-sandbox.sql:/docker-entrypoint-initdb.d/40-sandbox.sql:ro
+      - ./sample-data/pagila/50-roles.sh:/docker-entrypoint-initdb.d/50-roles.sh:ro
+    healthcheck:
+      # Over TCP: while the init scripts run, the server only listens on its socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "pagila"]
+      interval: 2s
+      retries: 10
+      start_period: 180s
+
+  sakila:
+    image: mysql:8.4
+    environment:
+      <<: *role-passwords
+      MYSQL_ROOT_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
+    ports: ["127.0.0.1:${DBSAY_SAKILA_PORT:-53306}:3306"]
+    volumes:
+      - sakila-data:/var/lib/mysql
+      - ./sample-data/downloads/sakila-schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./sample-data/downloads/sakila-data.sql:/docker-entrypoint-initdb.d/20-data.sql:ro
+      - ./sample-data/sakila/40-sandbox.sql:/docker-entrypoint-initdb.d/40-sandbox.sql:ro
+      - ./sample-data/sakila/50-roles.sh:/docker-entrypoint-initdb.d/50-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--protocol=tcp", "--silent"]
+      interval: 2s
+      retries: 10
+      start_period: 600s
+
+networks:
+  default:
+    ipam:
+      config:
+        # Fixed so egress.allow_cidrs can name it.
+        - subnet: 172.30.240.0/24
+
+volumes:
+  pagila-data:
+  sakila-data:

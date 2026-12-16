@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 3 | not started |
+| 0. Foundations | 11 | 4 | not started |
 | 1. Notebook | 21 | 0 | not started |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -74,7 +74,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. Checked in a fresh clone: 13 unit tests pass, all for the commit-msg hook. Commit 35871a5 fails `make typecheck`; the commit after it fixes that. mypy can't scope `strict` to one package in config, so P2-01 needs to run `mypy --strict` on `packages/sdk`. `make up`, `test-int` and `eval` are defined but have nothing behind them until P0-04 and P1-08. mypy covers `proto` and the hook; add `scripts` once it holds a `.py` file. `.env.example` has no variables yet because nothing reads one.
 
 ### P0-04 · Local sample databases with proper roles
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-03
 - **Steps:**
@@ -87,6 +87,15 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - As `dbsay_read`: `select count(*) from rental` works; `delete from rental where false` fails with a permission error; `select pg_read_file('/etc/hosts')` fails.
   - Same checks on MySQL for the equivalent statements.
   - A short integration test (`proto/tests/integration/test_roles.py`, marker `integration`) asserts the above.
+- **Notes:** 16 Dec 2026. 25 integration tests pass on Postgres 17 and MySQL 8.4. Decisions and surprises:
+  - Pagila is pinned to `e0e35a6` (Oct 2024). Newer commits need Postgres 18 (`uuidv7()`, virtual columns). Rentals run from 14 Feb to 23 Aug 2022, payments from 23 Jan to 27 Jul 2022; anchor `as_of` dates in P0-08 to that.
+  - Dumps are downloaded and hash-checked by `infra/sample-data/fetch.sh` instead of committed, because they're over the 500 KB limit.
+  - Pagila grants ALL on `public` to everyone and has a SECURITY DEFINER function (`rewards_report`). The role script revokes both, and temp tables too.
+  - `dbsay_read` can also select from `sandbox`, because write previews run on the read credential (LLD 11.2).
+  - `sandbox.payment.rental_id` cascades on delete so P1-18 has a cascade to show.
+  - MySQL returns NULL for `load_file()` without the FILE privilege, not an error.
+  - `payment` is partitioned by month, so P1-09 should skip the partition tables.
+  - `make setup` writes random local passwords to `.env`. The compose subnet is 172.30.240.0/24.
 
 ### P0-05 · Synthetic scale schema
 - **Status:** todo

@@ -33,3 +33,4 @@ site/
 .idea/
 .vscode/
 .DS_Store
+infra/sample-data/downloads/
