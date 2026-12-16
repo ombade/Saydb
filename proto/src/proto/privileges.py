@@ -10,6 +10,8 @@ from dataclasses import dataclass
 import psycopg
 import pymysql
 
+from proto.quoting import quote_identifier
+
 NEW_ROLE = "dbsay_read"
 EXAMPLES = 3
 
@@ -120,13 +122,13 @@ def _listed(connection: psycopg.Connection, query: str, verb: str, noun: str) ->
 
 def postgres_fix_script(database: str, schemas: list[str], role: str = NEW_ROLE) -> str:
     """Return SQL that creates a select-only role. The password is left for the user to fill in."""
-    name = _quote(role, '"')
+    name = quote_identifier(role, "postgres")
     lines = [
         "-- Run as an administrator, then use this role as the read credential.",
         f"create role {name} login password '<choose a password>';",
-        f"grant connect on database {_quote(database, '"')} to {name};",
+        f"grant connect on database {quote_identifier(database, 'postgres')} to {name};",
     ]
-    for schema in (_quote(schema, '"') for schema in schemas):
+    for schema in (quote_identifier(schema, "postgres") for schema in schemas):
         lines += [
             f"grant usage on schema {schema} to {name};",
             f"grant select on all tables in schema {schema} to {name};",
@@ -192,18 +194,13 @@ def parse_mysql_grant(line: str) -> list[str]:
 
 def mysql_fix_script(schemas: list[str], role: str = NEW_ROLE) -> str:
     """Return SQL that creates a select-only user. The password is left for the user to fill in."""
-    user = f"{_quote(role, '`')}@'%'"
+    user = f"{quote_identifier(role, 'mysql')}@'%'"
     lines = [
         "-- Run as an administrator, then use this user as the read credential.",
         f"create user {user} identified by '<choose a password>';",
     ]
     # _ and % are wildcards in a database-level grant, so an unescaped my_app also matches myXapp.
-    lines += [
-        f"grant select, show view on {_quote(re.sub(r'([_%])', r'\\\1', schema), '`')}.* to {user};"
-        for schema in schemas
-    ]
+    for schema in schemas:
+        pattern = quote_identifier(re.sub(r"([_%])", r"\\\1", schema), "mysql")
+        lines.append(f"grant select, show view on {pattern}.* to {user};")
     return "\n".join(lines) + "\n"
-
-
-def _quote(name: str, quote: str) -> str:
-    return f"{quote}{name.replace(quote, quote * 2)}{quote}"
