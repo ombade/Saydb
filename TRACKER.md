@@ -279,7 +279,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Not checked: `SECURITY DEFINER` functions the user may execute. Most databases have some, because Postgres lets everyone execute new functions. The guard's function allowlist blocks calls to them.
 
 ### P1-06 · Egress guard
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-01
 - **Steps:**
