@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 6 | open |
-| 1. Notebook | 21 | 2 | in progress |
+| 1. Notebook | 21 | 3 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -265,7 +265,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - `scrub.py` is for Postgres messages only. MySQL puts names in single quotes, so P1-19 needs its own rules.
 
 ### P1-05 · Privilege check
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P1-04
 - **Steps:**
@@ -273,6 +273,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. Output a `PrivilegeReport` and, when unsafe, a ready-to-run script that creates a select-only role for the user's schemas.
 - **Done when:**
   - Integration tests: `dbsay_read` reports clean; the admin user reports unsafe with the right reasons, on both databases.
+- **Notes:** 16 Dec 2026. `dbsay_read` is clean on Pagila, scale and Sakila. The admin and write users are reported with the right reasons. Tests run both fix scripts and check that the role they create is clean (Postgres in a rolled-back transaction, MySQL with a user that is dropped again).
+  - Postgres membership checks use `MEMBER`, so a powerful role the user would first have to `SET ROLE` to is also found.
+  - On MySQL, `SELECT` on `*.*` counts as unsafe because it includes the password hashes in `mysql.user`. Privileges granted through a MySQL role are reported as "can't be checked".
+  - Not checked: `SECURITY DEFINER` functions the user may execute. Most databases have some, because Postgres lets everyone execute new functions. The guard's function allowlist blocks calls to them.
 
 ### P1-06 · Egress guard
 - **Status:** todo
