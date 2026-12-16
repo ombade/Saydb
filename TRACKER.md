@@ -229,7 +229,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Second run of notebook 00 makes zero network calls to the LLM (check the cache counter).
 
 ### P1-03 · SQL guard v0 (Postgres)
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P1-01, P0-09
 - **Steps:**
