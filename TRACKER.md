@@ -320,7 +320,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Baseline report saved with execution accuracy, cost and latency.
 
 ### P1-09 · Introspection, hashing, PII and sampling
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-05
 - **Steps:**
