@@ -136,7 +136,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - CI is green on the main branch.
 
 ### P0-08 · Pagila eval questions
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P0-04
 - **Owner action:** review a sample of 20 questions and their SQL.
