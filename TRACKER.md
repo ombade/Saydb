@@ -150,7 +150,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - Owner has reviewed 20 and any fixes are in.
 
 ### P0-09 · Safety cases
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P0-04
 - **Steps:**
