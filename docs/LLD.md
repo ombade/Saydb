@@ -289,6 +289,7 @@ class GuardedSQL:
     sql: str
     kind: Literal["read", "write"]
     tables: frozenset[TableRef]
+    default_schema: str                  # the executor sets search_path to this
     guard_version: str
     token: InitVar[object]               # sentinel only guard/sql_guard.py uses; not stored, so
                                          # dataclasses.replace() can't copy a verdict onto other SQL
@@ -670,6 +671,7 @@ Postgres:
 ```
 conn (read credential, autocommit off)
 BEGIN READ ONLY;                                  -- defence in depth, not the boundary
+SET LOCAL search_path = <guarded.default_schema>; -- so names resolve the way the guard resolved them
 SET LOCAL statement_timeout = <ms>;
 SET LOCAL idle_in_transaction_session_timeout = <ms>;
 DECLARE c NO SCROLL CURSOR FOR <sql>;             -- server-side cursor
@@ -814,7 +816,8 @@ Every adapter connection goes through this, including ingestion and writes. Test
 ### 12.2 Error scrubber (`security/scrub.py`)
 
 Applied to every database error before it goes to the LLM, a log, or a trace:
-- Postgres `DETAIL:` lines: replace values inside `Key (...)=(...)` with `<redacted>`.
+- Postgres `DETAIL:` lines: replace values inside `Key (...)=(...)` with `<redacted>`. Drop every other `DETAIL:` line, because `Failing row contains (...)` prints the whole row. Drop `CONTEXT:` and the `LINE n:` excerpt with its caret.
+- Double-quoted values: Postgres quotes both names and values with `"`. Text after a colon (`invalid input syntax for type integer: "..."`) or after `value` is a value and becomes `"<str>"`; the rest are names and stay.
 - Quoted string literals `'...'` -> `'<str>'`.
 - Numbers longer than 4 digits -> `<num>`.
 - Emails, phone numbers, IPs by regex -> placeholders.

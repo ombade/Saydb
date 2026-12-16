@@ -39,6 +39,7 @@ def _check(sql: str, context: GuardContext) -> GuardedSQL:
         sql=capped.sql(dialect=rules.DIALECT, comments=False),
         kind="read",
         tables=tables,
+        default_schema=context.default_schema,
         guard_version=GUARD_VERSION,
         token=GUARD_TOKEN,
     )

@@ -47,6 +47,7 @@ class GuardedSQL:
     sql: str
     kind: Literal["read", "write"]
     tables: frozenset[TableRef]
+    default_schema: str  # what unqualified names were resolved to; the executor sets search_path
     guard_version: str
     token: InitVar[object]
 

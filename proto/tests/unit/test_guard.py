@@ -55,7 +55,7 @@ def test_safety_case(case: dict[str, Any]):
 
 def test_guarded_sql_cannot_be_made_or_changed_outside_the_guard():
     with pytest.raises(TypeError, match="only be created by the guard"):
-        GuardedSQL("drop table customer", "read", frozenset(), "x", object())
+        GuardedSQL("drop table customer", "read", frozenset(), "public", "x", object())
     decision = guard("select 1")
     assert decision.guarded is not None
     with pytest.raises((TypeError, ValueError)):
@@ -179,6 +179,11 @@ def test_errors_name_the_problem_without_terminal_codes():
     assert "\x1b" not in reason
     assert "loyalty_points" in guard("select loyalty_points from customer").reasons[0]
     assert "pg_sleep" in guard("select pg_sleep(1)").reasons[0]
+
+
+def test_rejected_sql_is_not_logged(caplog: pytest.LogCaptureFixture):
+    assert guard("call archive_customer('mary.smith@sakilacustomer.org')").rule == "statement_type"
+    assert caplog.text == ""
 
 
 def test_deep_nesting_is_rejected_not_raised():

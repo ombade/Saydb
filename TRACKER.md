@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 6 | open |
-| 1. Notebook | 21 | 1 | in progress |
+| 1. Notebook | 21 | 2 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -243,11 +243,12 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Notes:** 16 Dec 2026, guard 0.1.0, sqlglot 30.40.0 (pinned). 173 of 173 Postgres cases right: 46 allowed, 127 rejected, each by the rule named in the case. 3 allowed write cases are skipped until P1-18; for now every write is rejected. Coverage of `proto/guard` is 97%. The owner asked to start phase 1 without an LLM key, so this ran while P1-01 is blocked only on its LLM call.
   - The guard runs SQL it generated from the checked tree, not the original text (ADR 0002). 100 allowed and gold queries return the same rows both ways on Pagila.
   - LLD section 10 changed in three places: one message for unknown and forbidden tables, `LIMIT` added in place instead of by wrapping, and new rejections for whole-row references, schema-qualified functions, `OPERATOR()` and `reg*` casts.
+  - The work is in commit 3a1902f, which is mislabelled "P1-04: start": a hook stopped the first commit and the next one picked up the staged files.
   - CTE names are resolved by scope. Skipping every name that is also a CTE would let `with staff as (select * from staff) ...` read a forbidden table.
   - sqlglot logs a warning with the raw SQL when it meets a statement it doesn't know. That breaks the rule on unscrubbed text in logs, so P1-04 has to silence it.
 
 ### P1-04 · Read execution and error scrubbing
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-03
 - **Steps:**
@@ -256,6 +257,12 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Integration tests: a `pg_sleep` that slips past (call it directly, bypassing the guard in the test) is killed by the timeout; a 100k-row query returns `row_cap` rows and `truncated=True`.
   - Scrubber tests pass and keep table and column names.
+- **Notes:** 16 Dec 2026. A slow query stops at 200 ms with `QueryTimeout` and the connection stays usable. 100,000 rows come back as 1,000 with `truncated=True`.
+  - The timeout test uses a slow triple cross join that the guard allows, not `pg_sleep`, so no test needs a way around the guard.
+  - The scrubber goes further than LLD 12.2 did, which is updated: Postgres also puts values in double quotes, and `Failing row contains (...)` prints a whole row.
+  - The scrubbed error is raised without the original as its context, or a traceback would print the raw text.
+  - `GuardedSQL` now carries `default_schema`, and the executor sets `search_path` from it.
+  - `scrub.py` is for Postgres messages only. MySQL puts names in single quotes, so P1-19 needs its own rules.
 
 ### P1-05 · Privilege check
 - **Status:** todo

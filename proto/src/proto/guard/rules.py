@@ -1,5 +1,6 @@
 """The individual guard rules. Each raises Rejected or returns what the next one needs."""
 
+import logging
 import re
 from collections.abc import Iterator
 
@@ -10,6 +11,10 @@ from sqlglot.optimizer.qualify import qualify
 
 from proto.guard.functions_pg import ALLOWED_CLASSES, ALLOWED_NAMES, DENIED_PREFIXES
 from proto.guard.models import GuardContext, Rejected, TableRef
+
+# sqlglot warns with the full statement text when it meets one it doesn't know. Statements can hold
+# personal data, so they must not reach the logs.
+logging.getLogger("sqlglot").setLevel(logging.ERROR)
 
 DIALECT = "postgres"
 MAX_BYTES = 20 * 1024
