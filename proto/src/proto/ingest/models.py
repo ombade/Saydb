@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from proto.guard.models import TableRef
 
@@ -50,3 +50,24 @@ class RawTable(Frozen):
         return self.primary_key == (column,) or any(
             index.unique and index.columns == (column,) for index in self.indexes
         )
+
+    def has_key_within(self, columns: tuple[str, ...]) -> bool:
+        """True when a primary or unique key uses only these columns, so they never repeat."""
+        keys = [self.primary_key, *(index.columns for index in self.indexes if index.unique)]
+        return any(key and set(key) <= set(columns) for key in keys)
+
+
+class Relationship(Frozen):
+    """A foreign key, declared in the database or inferred from names and values.
+
+    `confirmed` is the user's decision on an inferred one: None until they make it.
+    """
+
+    source: TableRef
+    source_columns: tuple[str, ...]
+    target: TableRef
+    target_columns: tuple[str, ...]
+    kind: Literal["declared", "inferred"]
+    confidence: float = Field(default=1.0, ge=0, le=1)
+    confirmed: bool | None = None
+    cardinality: Literal["many_to_one", "one_to_one"] = "many_to_one"
