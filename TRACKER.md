@@ -112,7 +112,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. 886 tables visible to `dbsay_read` (857 generated, 29 from Pagila). 1,132 relationships between generated tables, 340 undeclared (30%), 326 pointing at `core.users`. Twelve decoy columns look like foreign keys but hold outside ids; `ground_truth.json` lists them under `not_relationships` so P1-10 can check precision. Some `core.users` links are named `created_by`, which name matching can't find, so recall in P1-10 can't reach 100%. Generated files are gitignored and rebuilt by `make up`. `scale` has no sandbox, so `dbsay_write` has no tables there. Pagila's `public` schema is included, with the same roles as before.
 
 ### P0-06 · LLM provider and model choice
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P0-03
 - **Owner action:** create the API key(s) and put them in `.env`. Approve the model choice.
