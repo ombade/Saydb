@@ -16,8 +16,8 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 6 | not started |
-| 1. Notebook | 21 | 0 | not started |
+| 0. Foundations | 11 | 6 | open |
+| 1. Notebook | 21 | 0 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -195,6 +195,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Owner action:** yes.
 - **Present to the owner:** what's in the repo, the model choice, eval set stats, anything that was harder than expected.
 - **Done when:** the owner says go. Merge `phase-0` into `main` and tag `phase-0-done`.
+- **Notes:** 16 Dec 2026. The owner said to start phase 1 while P0-06, P0-07, P0-08, P0-10 and P0-11 are still open. `phase-1` branches from `phase-0`. Nothing is merged or tagged until those are finished and the owner approves this gate. Until there is an LLM key, phase 1 work is limited to tasks that don't call a model.
 
 ---
 
@@ -203,7 +204,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 Goal: prove every risky idea in the PRD on real databases, with numbers. Reusable code goes in `proto/` with tests; notebooks import it and show results. Every notebook starts with a "What this proves" cell and ends with a "Result" cell that states the numbers in plain words.
 
 ### P1-01 · Proto package and notebook conventions
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** GATE-0
 - **Steps:**
