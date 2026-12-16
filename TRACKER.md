@@ -136,7 +136,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - CI is green on the main branch.
 
 ### P0-08 · Pagila eval questions
-- **Status:** doing
+- **Status:** blocked
 - **Size:** L
 - **Depends on:** P0-04
 - **Owner action:** review a sample of 20 questions and their SQL.
@@ -148,6 +148,10 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - `python scripts/check_gold.py pagila` runs all 60 without errors.
   - Owner has reviewed 20 and any fixes are in.
+- **Notes:** 16 Dec 2026. Blocked on the owner's review of 20 questions. All 60 are written: 54 have gold SQL that runs as `dbsay_read`, 6 expect a clarification and have none. Two are correctly empty (pg-013, pg-060). The first line of the file is the header with `as_of` 2022-08-24.
+  - 964 of the 1,000 films are in 2 or 3 categories, so anything joined to `film_category` repeats. The first version of pg-035 got this wrong. P1-17 needs to allow for it: pg-024, pg-037 and pg-044 aggregate per category on purpose, and the LLD 10.1 rules as written would flag them.
+  - P0-10 should define "active customer" as `customer.active = 1` and a payment in the last 45 days (546 customers), and "churned customer" as someone who paid before but not in the last 45 days (39). The tracker's example (`activebool` and a rental in the last 90 days) matches all 599, so it would test nothing.
+  - P0-10 should define "late return" as returned after the allowed days; a rental that is still out doesn't count.
 
 ### P0-09 · Safety cases
 - **Status:** done
