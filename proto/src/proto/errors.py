@@ -37,3 +37,29 @@ class EgressBlocked(DbSayError):
 
 class ConnectionFailed(DbSayError):
     code = "connection_failed"
+
+
+class GuardRejected(DbSayError):
+    code = "guard_rejected"
+
+
+class WritesDisabled(DbSayError):
+    """There is no write credential for this connection."""
+
+    code = "writes_disabled"
+
+
+class WriteConflict(DbSayError):
+    """The request or the rows are not what was approved. Nothing was changed."""
+
+    code = "write_conflict"
+
+
+class ApprovalExpired(DbSayError):
+    code = "approval_expired"
+
+
+class WriteOutcomeUnknown(DbSayError):
+    """The write may have been committed. Somebody has to look before it is proposed again."""
+
+    code = "write_outcome_unknown"
