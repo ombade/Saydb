@@ -1,0 +1,260 @@
+{
+ "public.actor": {
+  "actor_id": "integer",
+  "first_name": "text",
+  "last_name": "text",
+  "last_update": "timestamp with time zone"
+ },
+ "public.actor_info": {
+  "actor_id": "integer",
+  "first_name": "text",
+  "last_name": "text",
+  "film_info": "text"
+ },
+ "public.address": {
+  "address_id": "integer",
+  "address": "text",
+  "address2": "text",
+  "district": "text",
+  "city_id": "integer",
+  "postal_code": "text",
+  "phone": "text",
+  "last_update": "timestamp with time zone"
+ },
+ "public.category": {
+  "category_id": "integer",
+  "name": "text",
+  "last_update": "timestamp with time zone"
+ },
+ "public.city": {
+  "city_id": "integer",
+  "city": "text",
+  "country_id": "integer",
+  "last_update": "timestamp with time zone"
+ },
+ "public.country": {
+  "country_id": "integer",
+  "country": "text",
+  "last_update": "timestamp with time zone"
+ },
+ "public.customer": {
+  "customer_id": "integer",
+  "store_id": "integer",
+  "first_name": "text",
+  "last_name": "text",
+  "email": "text",
+  "address_id": "integer",
+  "activebool": "boolean",
+  "create_date": "date",
+  "last_update": "timestamp with time zone",
+  "active": "integer"
+ },
+ "public.customer_list": {
+  "id": "integer",
+  "name": "text",
+  "address": "text",
+  "zip code": "text",
+  "phone": "text",
+  "city": "text",
+  "country": "text",
+  "notes": "text",
+  "sid": "integer"
+ },
+ "public.film": {
+  "film_id": "integer",
+  "title": "text",
+  "description": "text",
+  "release_year": "integer",
+  "language_id": "integer",
+  "original_language_id": "integer",
+  "rental_duration": "smallint",
+  "rental_rate": "numeric",
+  "length": "smallint",
+  "replacement_cost": "numeric",
+  "rating": "USER-DEFINED",
+  "last_update": "timestamp with time zone",
+  "special_features": "ARRAY",
+  "fulltext": "tsvector"
+ },
+ "public.film_actor": {
+  "actor_id": "integer",
+  "film_id": "integer",
+  "last_update": "timestamp with time zone"
+ },
+ "public.film_category": {
+  "film_id": "integer",
+  "category_id": "integer",
+  "last_update": "timestamp with time zone"
+ },
+ "public.film_list": {
+  "fid": "integer",
+  "title": "text",
+  "description": "text",
+  "category": "text",
+  "price": "numeric",
+  "length": "smallint",
+  "rating": "USER-DEFINED",
+  "actors": "text"
+ },
+ "public.inventory": {
+  "inventory_id": "integer",
+  "film_id": "integer",
+  "store_id": "integer",
+  "last_update": "timestamp with time zone"
+ },
+ "public.language": {
+  "language_id": "integer",
+  "name": "character",
+  "last_update": "timestamp with time zone"
+ },
+ "public.nicer_but_slower_film_list": {
+  "fid": "integer",
+  "title": "text",
+  "description": "text",
+  "category": "text",
+  "price": "numeric",
+  "length": "smallint",
+  "rating": "USER-DEFINED",
+  "actors": "text"
+ },
+ "public.payment": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.payment_p2022_01": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.payment_p2022_02": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.payment_p2022_03": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.payment_p2022_04": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.payment_p2022_05": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.payment_p2022_06": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.payment_p2022_07": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "public.rental": {
+  "rental_id": "integer",
+  "rental_date": "timestamp with time zone",
+  "inventory_id": "integer",
+  "customer_id": "integer",
+  "return_date": "timestamp with time zone",
+  "staff_id": "integer",
+  "last_update": "timestamp with time zone"
+ },
+ "public.sales_by_film_category": {
+  "category": "text",
+  "total_sales": "numeric"
+ },
+ "public.sales_by_store": {
+  "store": "text",
+  "manager": "text",
+  "total_sales": "numeric"
+ },
+ "public.staff": {
+  "staff_id": "integer",
+  "first_name": "text",
+  "last_name": "text",
+  "address_id": "integer",
+  "email": "text",
+  "store_id": "integer",
+  "active": "boolean",
+  "username": "text",
+  "password": "text",
+  "last_update": "timestamp with time zone",
+  "picture": "bytea"
+ },
+ "public.staff_list": {
+  "id": "integer",
+  "name": "text",
+  "address": "text",
+  "zip code": "text",
+  "phone": "text",
+  "city": "text",
+  "country": "text",
+  "sid": "integer"
+ },
+ "public.store": {
+  "store_id": "integer",
+  "manager_staff_id": "integer",
+  "address_id": "integer",
+  "last_update": "timestamp with time zone"
+ },
+ "sandbox.customer": {
+  "customer_id": "integer",
+  "store_id": "integer",
+  "first_name": "text",
+  "last_name": "text",
+  "email": "text",
+  "address_id": "integer",
+  "activebool": "boolean",
+  "create_date": "date",
+  "last_update": "timestamp with time zone",
+  "active": "integer"
+ },
+ "sandbox.payment": {
+  "payment_id": "integer",
+  "customer_id": "integer",
+  "staff_id": "integer",
+  "rental_id": "integer",
+  "amount": "numeric",
+  "payment_date": "timestamp with time zone"
+ },
+ "sandbox.rental": {
+  "rental_id": "integer",
+  "rental_date": "timestamp with time zone",
+  "inventory_id": "integer",
+  "customer_id": "integer",
+  "return_date": "timestamp with time zone",
+  "staff_id": "integer",
+  "last_update": "timestamp with time zone"
+ }
+}

@@ -5,8 +5,10 @@ description = "Phase 1 prototype code. Moves into packages/sdk in phase 2, then 
 requires-python = ">=3.12"
 dependencies = [
   "psycopg[binary]>=3.2",
+  "pydantic>=2.11",
   "pymysql[rsa]>=1.1", # rsa: MySQL 8 password login without TLS
   "python-dotenv>=1.1",
+  "sqlglot==30.40.0",
 ]
 
 [build-system]

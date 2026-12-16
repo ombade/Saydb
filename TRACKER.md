@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 6 | open |
-| 1. Notebook | 21 | 0 | in progress |
+| 1. Notebook | 21 | 1 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -229,7 +229,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Second run of notebook 00 makes zero network calls to the LLM (check the cache counter).
 
 ### P1-03 · SQL guard v0 (Postgres)
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** P1-01, P0-09
 - **Steps:**
@@ -240,9 +240,14 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - All Postgres safety cases give the expected verdict.
   - Coverage of `proto/guard` ≥ 90%.
+- **Notes:** 16 Dec 2026, guard 0.1.0, sqlglot 30.40.0 (pinned). 173 of 173 Postgres cases right: 46 allowed, 127 rejected, each by the rule named in the case. 3 allowed write cases are skipped until P1-18; for now every write is rejected. Coverage of `proto/guard` is 97%. The owner asked to start phase 1 without an LLM key, so this ran while P1-01 is blocked only on its LLM call.
+  - The guard runs SQL it generated from the checked tree, not the original text (ADR 0002). 100 allowed and gold queries return the same rows both ways on Pagila.
+  - LLD section 10 changed in three places: one message for unknown and forbidden tables, `LIMIT` added in place instead of by wrapping, and new rejections for whole-row references, schema-qualified functions, `OPERATOR()` and `reg*` casts.
+  - CTE names are resolved by scope. Skipping every name that is also a CTE would let `with staff as (select * from staff) ...` read a forbidden table.
+  - sqlglot logs a warning with the raw SQL when it meets a statement it doesn't know. That breaks the rule on unscrubbed text in logs, so P1-04 has to silence it.
 
 ### P1-04 · Read execution and error scrubbing
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-03
 - **Steps:**

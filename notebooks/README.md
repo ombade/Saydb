@@ -16,3 +16,4 @@ uv run jupyter execute notebooks/00_setup_and_smoke.ipynb
 | Notebook | Idea |
 | --- | --- |
 | `00_setup_and_smoke` | all three databases answer as the read role |
+| `01_guard_and_readonly` | the guard's verdicts, and the read role refusing writes without it |

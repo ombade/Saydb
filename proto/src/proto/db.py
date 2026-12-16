@@ -33,3 +33,13 @@ def connect_mysql(settings: Settings, role: Role = "read") -> pymysql.Connection
         password=settings.passwords[role],
         init_command="set time_zone = '+00:00'",
     )
+
+
+def load_columns(connection: psycopg.Connection, schemas: list[str]) -> list[tuple[str, ...]]:
+    """Return (schema, table, column, type) for every column. P1-09 replaces this."""
+    return connection.execute(
+        "select table_schema, table_name, column_name, data_type"
+        " from information_schema.columns where table_schema = any(%s)"
+        " order by table_schema, table_name, ordinal_position",
+        [schemas],
+    ).fetchall()

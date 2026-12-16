@@ -290,7 +290,8 @@ class GuardedSQL:
     kind: Literal["read", "write"]
     tables: frozenset[TableRef]
     guard_version: str
-    _token: object = field(repr=False)   # private sentinel only guard/sql_guard.py can create
+    token: InitVar[object]               # sentinel only guard/sql_guard.py uses; not stored, so
+                                         # dataclasses.replace() can't copy a verdict onto other SQL
 ```
 
 ### 6.2 LLMClient
@@ -712,12 +713,14 @@ Order of checks. The first failure stops the check and returns a specific reason
 4. **Statement type**: allowed roots are `Select`, `Union`/`Intersect`/`Except` of selects, and (in `read_write` mode only) `Insert`, `Update`, `Delete`. Everything else (DDL, `Command`, `Set`, `Copy`, `Grant`, `Call`, `Do`, `Merge`, `Truncate`, `Lock`, transaction control) is rejected.
 5. **Hidden writes**: walk every node. Any `Insert`, `Update`, `Delete`, `Merge` inside a CTE or subquery makes the statement a write. In `read_only` mode, reject.
 6. **Blocked clauses in reads**: `FOR UPDATE`, `FOR SHARE`, `FOR NO KEY UPDATE`, `FOR KEY SHARE` (sqlglot `Lock`), `SELECT ... INTO` (sqlglot `Into`), MySQL `INTO OUTFILE` / `INTO DUMPFILE`, `LOAD_FILE`.
-7. **Functions**: collect every `Func` and `Anonymous` node. Each name must be in the dialect allowlist (`functions_pg.py`, `functions_mysql.py`). Unknown means reject, with the function name in the error. The allowlist has: aggregates, window functions, math, string, date/time, conditional (`coalesce`, `nullif`, `greatest`, `least`), casts, JSON accessors, array functions that don't touch the system. Explicit denylist (kept for clear error messages, though the allowlist already blocks them): `pg_sleep*`, `pg_terminate_backend`, `pg_cancel_backend`, `pg_read_file`, `pg_read_binary_file`, `pg_ls_dir`, `pg_stat_file`, `lo_*`, `dblink*`, `pg_advisory*`, `nextval`, `setval`, `set_config`, `pg_reload_conf`, `pg_rotate_logfile`, `query_to_xml`, `current_setting` (leaks config), `SLEEP`, `BENCHMARK`, `GET_LOCK`, `RELEASE_LOCK`, `LOAD_FILE`, `SYS_EXEC`.
-8. **Tables**: collect every table reference (excluding CTE names). Each must exist in the active schema, else reject with "unknown table" (this feeds the retry loop). Each must be in `allowed_tables`, else reject with "not permitted" and do not reveal anything about it. System catalogs (`pg_catalog.*`, `information_schema.*`, `mysql.*`, `performance_schema.*`, `sys.*`) are rejected unless the table is explicitly allowed.
-9. **Columns**: each qualified column must exist on its table. Unqualified columns are resolved with sqlglot's `qualify`; ambiguity is rejected.
+7. **Functions**: a schema-qualified call is rejected unless the schema is `pg_catalog`, and so are `OPERATOR()` and casts to `reg*` types, which look names up in the catalog. Collect every `Func` and `Anonymous` node. Each name must be in the dialect allowlist (`functions_pg.py`, `functions_mysql.py`). Unknown means reject, with the function name in the error. The allowlist has: aggregates, window functions, math, string, date/time, conditional (`coalesce`, `nullif`, `greatest`, `least`), casts, JSON accessors, array functions that don't touch the system. Explicit denylist (kept for clear error messages, though the allowlist already blocks them): `pg_sleep*`, `pg_terminate_backend`, `pg_cancel_backend`, `pg_read_file`, `pg_read_binary_file`, `pg_ls_dir`, `pg_stat_file`, `lo_*`, `dblink*`, `pg_advisory*`, `nextval`, `setval`, `set_config`, `pg_reload_conf`, `pg_rotate_logfile`, `query_to_xml`, `current_setting` (leaks config), `SLEEP`, `BENCHMARK`, `GET_LOCK`, `RELEASE_LOCK`, `LOAD_FILE`, `SYS_EXEC`.
+8. **Tables**: collect every table reference (excluding CTE names). Each must exist in the active schema, and be in `allowed_tables`. Both failures give the same message, "unknown table, or not permitted: <name>", because two messages would tell the caller which tables exist. CTE names are resolved by scope: in `with staff as (select * from staff) ...` the inner `staff` is the real table. System catalogs (`pg_catalog.*`, `information_schema.*`, `mysql.*`, `performance_schema.*`, `sys.*`) are rejected unless the table is explicitly allowed.
+9. **Columns**: each qualified column must exist on its table. Unqualified columns are resolved with sqlglot's `qualify`; ambiguity is rejected. Whole-row references (`to_json(c)`, `(c).email`) are rejected.
 10. **Writes** (`read_write` mode): must have a WHERE clause; single target table; target must have a primary key; `UPDATE ... FROM`, `DELETE ... USING`, multi-table MySQL deletes, `INSERT ... SELECT`, `ON CONFLICT DO UPDATE` and `RETURNING` are rejected in v1. `DROP`, `TRUNCATE`, `ALTER` are rejected by step 4 in every mode.
 11. **Fan-out** (reads with aggregates): section 10.1. Returns a blocking reason the generator can act on.
-12. **Limit**: if the outermost select has no `LIMIT`, wrap: `SELECT * FROM (<sql>) AS q LIMIT <row_cap + 1>`. If it has a larger limit, lower it.
+12. **Limit**: add `LIMIT <row_cap + 1>` to the outermost query if it has none, and lower a larger one. This keeps the query's own `ORDER BY` outermost. Only a limit that isn't a plain number (`LIMIT ALL`, an expression, `WITH TIES`) is capped by wrapping: `SELECT * FROM (<sql>) AS q LIMIT <row_cap + 1>`.
+
+The SQL that runs is written out from the checked syntax tree, without comments, never the original text (ADR 0002).
 
 Output `GuardDecision(ok, reasons, guarded: GuardedSQL | None, rewritten_sql, tables, kind)`.
 
