@@ -98,7 +98,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - `make setup` writes random local passwords to `.env`. The compose subnet is 172.30.240.0/24.
 
 ### P0-05 · Synthetic scale schema
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P0-04
 - **Steps:**
