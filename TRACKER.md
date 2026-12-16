@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 2 | not started |
+| 0. Foundations | 11 | 3 | not started |
 | 1. Notebook | 21 | 0 | not started |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -61,7 +61,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. The owner chose a repo-local git identity; the three earlier local commits were re-authored to it before anything was pushed. `.claude/settings.json` already existed. Hooks checked with three bad messages, one good one, and a real commit attempt with a `Co-Authored-By` line. Ruff hooks are limited to Python and notebooks because ruff also reformats code blocks in Markdown. A minimal root `pyproject.toml` and `Makefile` were needed here for `make hooks`; P0-03 fills them out. Python pinned to 3.12 in `.python-version`.
 
 ### P0-03 · Python workspace and tooling
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-02
 - **Steps:**
@@ -71,6 +71,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   4. `.env.example` listing every variable used so far, with comments, no values.
 - **Done when:**
   - `make setup && make lint && make typecheck && make test` passes on a clean clone.
+- **Notes:** 16 Dec 2026. Checked in a fresh clone: 13 unit tests pass, all for the commit-msg hook. Commit 35871a5 fails `make typecheck`; the commit after it fixes that. mypy can't scope `strict` to one package in config, so P2-01 needs to run `mypy --strict` on `packages/sdk`. `make up`, `test-int` and `eval` are defined but have nothing behind them until P0-04 and P1-08. mypy covers `proto` and the hook; add `scripts` once it holds a `.py` file. `.env.example` has no variables yet because nothing reads one.
 
 ### P0-04 · Local sample databases with proper roles
 - **Status:** todo
