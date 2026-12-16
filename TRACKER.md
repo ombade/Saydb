@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 1 | not started |
+| 0. Foundations | 11 | 2 | not started |
 | 1. Notebook | 21 | 0 | not started |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -45,7 +45,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. Owner picked `dbsay` (free on PyPI, 3 GitHub repos with the name). The working name was taken on PyPI; the owner asked for a name that isn't SQL-specific since MongoDB is planned. Renamed classes to `DbSay`, `DbSayConfig`, `DbSayError`, roles to `dbsay_read`/`dbsay_write`, env prefix to `DBSAY_`. Added `scripts/` to the LLD section 3 layout because the tracker puts hooks and check scripts there. PRD and LLD were already in `docs/`. The checkout folder on disk is still named after the old working name; renaming it is the owner's call and doesn't affect the repo.
 
 ### P0-02 · Git identity, commit rules and hooks
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-01
 - **Steps:**
@@ -58,6 +58,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - `make hooks` installs both hook types.
   - A commit with "Co-Authored-By: x" in the message is rejected; a normal message passes.
   - `pre-commit run --all-files` passes.
+- **Notes:** 16 Dec 2026. The owner chose a repo-local git identity; the three earlier local commits were re-authored to it before anything was pushed. `.claude/settings.json` already existed. Hooks checked with three bad messages, one good one, and a real commit attempt with a `Co-Authored-By` line. Ruff hooks are limited to Python and notebooks because ruff also reformats code blocks in Markdown. A minimal root `pyproject.toml` and `Makefile` were needed here for `make hooks`; P0-03 fills them out. Python pinned to 3.12 in `.python-version`.
 
 ### P0-03 · Python workspace and tooling
 - **Status:** todo
