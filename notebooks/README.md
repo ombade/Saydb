@@ -1,0 +1,18 @@
+# Notebooks
+
+One notebook per idea, numbered in run order. They import reusable code from `proto/`, so a notebook holds only the demonstration and its numbers.
+
+- The first cell is Markdown titled "What this proves".
+- The last cell is Markdown titled "Result" and states the numbers in plain words, with the date. Outputs are stripped on commit, so this cell is the record.
+- A notebook has to run top to bottom with "Restart and run all".
+- Never print a password, a key or a connection string.
+
+Run `make up` first, then `uv run jupyter lab`. To run one without opening it:
+
+```
+uv run jupyter execute notebooks/00_setup_and_smoke.ipynb
+```
+
+| Notebook | Idea |
+| --- | --- |
+| `00_setup_and_smoke` | all three databases answer as the read role |

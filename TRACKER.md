@@ -204,7 +204,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 Goal: prove every risky idea in the PRD on real databases, with numbers. Reusable code goes in `proto/` with tests; notebooks import it and show results. Every notebook starts with a "What this proves" cell and ends with a "Result" cell that states the numbers in plain words.
 
 ### P1-01 · Proto package and notebook conventions
-- **Status:** doing
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** GATE-0
 - **Steps:**
@@ -213,6 +213,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. `notebooks/00_setup_and_smoke.ipynb`: connects to all three databases as the read role and calls the LLM once.
 - **Done when:**
   - Notebook 00 runs top to bottom with "Restart and run all".
+- **Notes:** 16 Dec 2026. Blocked on P0-06: notebook 00 runs top to bottom against all three databases, but its one LLM call needs a provider and key. Everything else is in. pytest now uses its default import mode, because `importlib` mode treated the `proto/` folder as the `proto` package; test file names must therefore be unique.
 
 ### P1-02 · LLM client with cache, retries and accounting
 - **Status:** todo

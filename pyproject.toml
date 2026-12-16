@@ -13,6 +13,8 @@ dev = [
   "pytest-cov>=6.2",
   "types-pymysql>=1.1",
   "ruff==0.17.7", # same version as .pre-commit-config.yaml
+  "jupyterlab>=4.7.0",
+  "nbconvert>=7.18.0",
 ]
 
 [tool.uv]
@@ -50,7 +52,7 @@ check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["proto/tests"]
-addopts = "--strict-markers --strict-config --import-mode=importlib"
+addopts = "--strict-markers --strict-config"
 markers = [
   "unit: fast, no network, no Docker",
   "integration: needs the local databases (make up)",
