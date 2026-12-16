@@ -500,19 +500,25 @@ connect
 
 Progress callback signature: `on_progress(done: int, total: int, current: TableRef | None, failed: int)`.
 
+Introspection reads only tables the credential can select from. Partitions are left out, and foreign keys declared on every partition are reported on the partitioned table (Pagila's `payment` is built this way). Materialized views that were never populated are skipped, because reading one is an error.
+
 ### 8.2 Structural hash
 
-`sha256` over a canonical JSON of: schema, name, kind, columns sorted by ordinal (name, type, nullable, default expression), primary key, unique constraints, outgoing foreign keys, column comments, table comment. Descriptions and samples are not included. Comments are included because they feed descriptions.
+`sha256` over a canonical JSON of: schema, name, kind, columns sorted by ordinal (name, type, nullable, default expression), primary key, the columns of unique constraints and indexes, outgoing foreign keys, column comments, table comment. Descriptions, samples, row estimates, non-unique indexes and constraint names are not included. Comments are included because they feed descriptions.
 
 ### 8.3 Personal-data classifier
 
 Local, rule-based, no LLM. A column is `likely` PII when any of these hold:
 
-- Name matches a pattern list: email, phone, mobile, ssn, aadhaar, pan, passport, dob, birth, address, street, zip, postcode, ip_address, first_name, last_name, full_name, salary, card, iban, account_number, password, token, secret.
+- A whole word of the name is on a pattern list (`pan` must not match `company`): email, phone, mobile, ssn, aadhaar, pan, passport, dob, birth, address, street, zip, postcode, ip_address, first_name, last_name, full_name, salary, card, iban, account_number, password, token, secret, and a few close variants. An integer `<x>_id` is a key, so `address_id` is not flagged, but `passport_id` is. A bare `name` is flagged only in a table about people, such as `staff_list`.
 - Type is free text (`text`, `varchar` over 255, `json`, `jsonb`) and the name suggests free text (notes, comment, description, message, body, payload, data, metadata). These are excluded from sampling, not flagged as PII.
-- A sample of 200 non-null values matches value regexes above a threshold: emails, phone numbers, card numbers (Luhn check), IPv4/IPv6.
+- A sample of 200 non-null values matches value regexes in at least 20% of the values: emails, phone numbers, card numbers (Luhn check), IPv4/IPv6.
 
-User can override per column. `likely` and `confirmed` columns never get distinct values sampled and never have values sent anywhere.
+The name is checked before any value is read, so a column flagged by name is never queried. Distinct values are read from at most 10,000 rows with a 5 second limit, and kept only if there are 25 or fewer and none is longer than 100 characters. `complete` records whether the whole table was read; a partial list must not be used to say a value doesn't exist.
+
+Known gap: names of people in a column that nothing identifies (say `label` in `assignments`) pass these rules if there are 25 or fewer of them. The per-column override is the answer to that.
+
+User can override per column, in both directions. `likely` and `confirmed` columns never get distinct values sampled and never have values sent anywhere.
 
 ### 8.4 Relationship inference
 

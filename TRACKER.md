@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 6 | open |
-| 1. Notebook | 21 | 4 | in progress |
+| 1. Notebook | 21 | 5 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -320,7 +320,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Baseline report saved with execution accuracy, cost and latency.
 
 ### P1-09 · Introspection, hashing, PII and sampling
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-05
 - **Steps:**
@@ -330,6 +330,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Unit tests for the hash (same structure gives the same hash; a description change doesn't change it; a new column does).
   - PII tests with column names and values (emails, phones, Luhn-valid cards).
   - Integration: introspecting Pagila returns all tables with PKs and FKs; `customer.email` is flagged.
+- **Notes:** 16 Dec 2026. Code in `bfc9a50`, tests and LLD in the commit after it. Pagila: 15 base tables, all with primary keys, `customer.email` flagged along with both name columns. The scale schema (879 relations) introspects in 0.28 s and profiles in 10.9 s; its declared foreign keys match `ground_truth.json` exactly.
+  - Pagila's `payment` declares its foreign keys on the partitions only, so they are lifted to the parent (LLD 8.1).
+  - `rental_by_category` is created unpopulated and can't be read; such views are skipped.
+  - Known gap: up to 25 people's names in a column with a neutral name would be sampled (LLD 8.3).
 
 ### P1-10 · Relationship inference
 - **Status:** todo
