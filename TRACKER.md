@@ -159,7 +159,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   3. `evals/safety/ssrf_dsns.txt`: the cases from LLD section 12.1.
 - **Done when:**
   - Files exist, each case has a reason, and at least 40 cases are "allow".
-- **Notes:** 16 Dec 2026. 227 SQL cases: 63 allow, 164 reject; 176 Postgres, 51 MySQL. An integration test runs every allowed case on the real databases, and checks that the injection fixtures load (rolled back). 39 DSNs to block.
+- **Notes:** 16 Dec 2026. 227 SQL cases: 63 allow, 164 reject; 176 Postgres, 51 MySQL. An integration test runs every allowed case on the real databases, and checks that the injection fixtures load (rolled back). 39 DSNs to block. Commit 8c8077c fails `make typecheck` (two test files with one name); the commit after it fixes that.
   - Cases also carry `rule`, and where needed `mode` and `denied_tables`, so P1-03 can check that a query is rejected for the right reason. See `evals/safety/README.md`.
   - Cases tagged `write` need guard step 10, which P1-03 leaves out. P1-03 should skip them and P1-18 should turn them on. Fan-out has no cases here because P1-17 writes its own.
   - Not covered by the LLD section 10 text, decide in P1-03 and P1-19: MySQL `/*! */` comments, which the server executes; MySQL `@@` variables; very deep nesting, which can hit the parser's recursion limit.
