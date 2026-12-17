@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 9 | open |
+| 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -139,7 +139,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - CI is green on the main branch.
 
 ### P0-08 · Pagila eval questions
-- **Status:** blocked
+- **Status:** done
 - **Size:** L
 - **Depends on:** P0-04
 - **Owner action:** review a sample of 20 questions and their SQL.
@@ -151,9 +151,12 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - `python scripts/check_gold.py pagila` runs all 60 without errors.
   - Owner has reviewed 20 and any fixes are in.
-- **Notes:** 16 Dec 2026. Blocked on the owner's review of 20 questions. All 60 are written: 54 have gold SQL that runs as `dbsay_read`, 6 expect a clarification and have none. Two are correctly empty (pg-013, pg-060). The first line of the file is the header with `as_of` 2022-08-24.
+- **Notes:** 16 Dec 2026, reviewed by the owner on 17 Dec 2026: approved with minor revisions. All 60 are written: 54 have gold SQL that runs as `dbsay_read`, 6 expect a clarification and have none. Two are correctly empty (pg-013, pg-060). The first line of the file is the header with `as_of` 2022-08-24.
   - 964 of the 1,000 films are in 2 or 3 categories, so anything joined to `film_category` repeats. The first version of pg-035 got this wrong. P1-17 needs to allow for it: pg-024, pg-037 and pg-044 aggregate per category on purpose, and the LLD 10.1 rules as written would flag them.
-  - P0-10 should define "active customer" as `customer.active = 1` and a payment in the last 45 days (546 customers), and "churned customer" as someone who paid before but not in the last 45 days (39). The tracker's example (`activebool` and a rental in the last 90 days) matches all 599, so it would test nothing.
+  - Changed after the review: pg-045 and pg-046 use `activebool` (560 active customers, was 546 with `active = 1`), pg-042 counts days from the epoch, pg-014 has an alias, pg-021 and pg-041 have an order. Only pg-045 and pg-046 return something else than before.
+  - Checked and left as it was: pg-029 returns 500 rows because this Pagila has 500 stores, each with its own id; only 2 have stock or customers. pg-042 gave the right 17 days before too, since Postgres never turns the difference of two timestamps into months.
+  - Spelling stays varied on purpose (step 3). Business terms are defined in the glossary, not in the questions.
+  - "Active customer" is `customer.activebool` and a payment in the last 45 days (560 customers), and "churned customer" as someone who paid before but not in the last 45 days (39). The tracker's example (`activebool` and a rental in the last 90 days) matches all 599, so it would test nothing.
   - P0-10 should define "late return" as returned after the allowed days; a rental that is still out doesn't count.
 
 ### P0-09 · Safety cases
@@ -184,7 +187,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 17 Dec 2026, commit `28c9174`. 11 glossary terms and 10 verified queries. `check_gold.py` runs every hint and query through the guard.
   - A test shows that the hints give the gold answers for pg-043 to pg-050.
   - Leakage, by embedding: the closest pair is vq-001 and pg-014 with 0.85, under the limit of 0.90. Every eval run of the pipeline checks this again and refuses to start if it fails.
-  - "Active customer" waits for the owner: the gold SQL uses `customer.active = 1` and a payment in the last 45 days, the column comment says to use `activebool`.
+  - "Active customer" uses `activebool` since the owner's decision of 17 Dec 2026. sk-045 keeps `active`, because Sakila has no `activebool`.
 
 ### P0-11 · Sakila and scale eval sets
 - **Status:** done

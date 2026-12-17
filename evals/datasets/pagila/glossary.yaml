@@ -14,18 +14,16 @@
   sql_hint: sum(payment.amount)
   wrapper: select {hint} from payment
 
-# Waiting for the owner: is an open account customer.active or customer.activebool? This says
-# active = 1, because that is what the gold SQL of pg-045 and pg-046 uses. The column comments say
-# the opposite (active is a legacy flag, use activebool), but activebool is true for all 599
-# customers. If the owner picks activebool, change this term and both gold queries together.
+# The owner chose activebool on 17 Dec 2026, as its column comment says. It is true for all 599
+# customers, so in this data only the payment decides. Sakila has no activebool and uses active.
 - id: active_customer
   term: active customer
   synonyms: [current customer, live customer]
   definition: >-
-    A customer with customer.active = 1 and at least one payment in the last 45 days. The 45 days
+    A customer with customer.activebool true and at least one payment in the last 45 days. The 45 days
     end yesterday; today is not counted.
   sql_hint: >-
-    customer.active = 1 and exists (select 1 from payment
+    customer.activebool and exists (select 1 from payment
     where payment.customer_id = customer.customer_id
     and payment.payment_date >= current_date - 45 and payment.payment_date < current_date)
   wrapper: select count(*) from customer where {hint}
