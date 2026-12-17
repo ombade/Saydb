@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+
+# Node
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Caches and generated output
+.cache/
+evals/reports/*
+!evals/reports/.gitkeep
+site/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+infra/sample-data/downloads/
+infra/sample-data/scale/generated/

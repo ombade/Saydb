@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Reject commit messages that carry AI attribution or emoji (see CLAUDE.md, "Commits")."""
+
+import re
+import sys
+from pathlib import Path
+
+BLOCKED_PHRASES = (
+    "co-authored-by",
+    "claude-session",
+    "generated with",
+    "claude code",
+    "anthropic.com",
+    "ai-generated",
+)
+# Pictographs, dingbats, flags and the variation selector that turns a symbol into an emoji.
+# Plain arrows and box-drawing characters are left alone.
+EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿⭐⭕️]")
+SCISSORS = "# ------------------------ >8 ------------------------"
+
+
+def problems(message: str) -> list[str]:
+    """Return one line per rule the message breaks."""
+    # Git drops everything below the scissors line and all comment lines, so ignore them too.
+    body = message.split(SCISSORS, 1)[0]
+    text = "\n".join(line for line in body.splitlines() if not line.startswith("#"))
+    lowered = text.lower()
+    found = [f"contains '{phrase}'" for phrase in BLOCKED_PHRASES if phrase in lowered]
+    if EMOJI.search(text):
+        found.append("contains an emoji")
+    return found
+
+
+def main() -> int:
+    found = problems(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    for problem in found:
+        sys.stderr.write(f"commit message rejected: {problem}\n")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -16,9 +16,9 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 0 | not started |
-| 1. Notebook | 21 | 0 | not started |
-| 2. SDK | 26 | 0 | not started |
+| 0. Foundations | 11 | 10 | open |
+| 1. Notebook | 21 | 11 | passed, evals on hold |
+| 2. SDK | 26 | 0 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -30,7 +30,7 @@ Progress
 Goal: a repo where anyone can run `make up && make test` and get green, three sample databases with proper roles, a chosen LLM, and a first eval set. No product code yet.
 
 ### P0-01 · Name, licence and repo skeleton
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** none
 - **Owner action:** pick the final project name from the options you propose.
@@ -38,13 +38,14 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   1. Propose three short names. For each, check PyPI (`pip index versions <name>` or the PyPI JSON API) and GitHub for clashes. Ask the owner to pick.
   2. Create the layout in LLD section 3 with empty folders kept by `.gitkeep`.
   3. Add `LICENSE` (Apache-2.0), `README.md` (one paragraph and "work in progress"), `.gitignore` (Python, Node, `.env`, `.cache/`, `evals/reports/*` except `.gitkeep`), `.editorconfig`.
-  4. Move `PRD.md` and `LLD.md` into `docs/`. Replace the working name `askdb` with the chosen name in every file.
+  4. Move `PRD.md` and `LLD.md` into `docs/`. Replace the working name with the chosen name in every file.
 - **Done when:**
   - Folder tree matches LLD section 3.
-  - `grep -ri askdb .` returns nothing (unless the owner kept that name).
+  - A case-insensitive grep for the old working name returns nothing.
+- **Notes:** 16 Dec 2026. Owner picked `dbsay` (free on PyPI, 3 GitHub repos with the name). The working name was taken on PyPI; the owner asked for a name that isn't SQL-specific since MongoDB is planned. Renamed classes to `DbSay`, `DbSayConfig`, `DbSayError`, roles to `dbsay_read`/`dbsay_write`, env prefix to `DBSAY_`. Added `scripts/` to the LLD section 3 layout because the tracker puts hooks and check scripts there. PRD and LLD were already in `docs/`. The checkout folder on disk is still named after the old working name; renaming it is the owner's call and doesn't affect the repo.
 
 ### P0-02 · Git identity, commit rules and hooks
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-01
 - **Steps:**
@@ -57,9 +58,10 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - `make hooks` installs both hook types.
   - A commit with "Co-Authored-By: x" in the message is rejected; a normal message passes.
   - `pre-commit run --all-files` passes.
+- **Notes:** 16 Dec 2026. The owner chose a repo-local git identity; the three earlier local commits were re-authored to it before anything was pushed. `.claude/settings.json` already existed. Hooks checked with three bad messages, one good one, and a real commit attempt with a `Co-Authored-By` line. Ruff hooks are limited to Python and notebooks because ruff also reformats code blocks in Markdown. A minimal root `pyproject.toml` and `Makefile` were needed here for `make hooks`; P0-03 fills them out. Python pinned to 3.12 in `.python-version`.
 
 ### P0-03 · Python workspace and tooling
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-02
 - **Steps:**
@@ -69,24 +71,34 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   4. `.env.example` listing every variable used so far, with comments, no values.
 - **Done when:**
   - `make setup && make lint && make typecheck && make test` passes on a clean clone.
+- **Notes:** 16 Dec 2026. Checked in a fresh clone: 13 unit tests pass, all for the commit-msg hook. Commit 35871a5 fails `make typecheck`; the commit after it fixes that. mypy can't scope `strict` to one package in config, so P2-01 needs to run `mypy --strict` on `packages/sdk`. `make up`, `test-int` and `eval` are defined but have nothing behind them until P0-04 and P1-08. mypy covers `proto` and the hook; add `scripts` once it holds a `.py` file. `.env.example` has no variables yet because nothing reads one.
 
 ### P0-04 · Local sample databases with proper roles
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-03
 - **Steps:**
   1. `infra/docker-compose.yml` with `pagila` (Postgres 17 with pgvector image), `sakila` (MySQL 8.4). Fixed subnet so `egress.allow_cidrs` can name it. Health checks.
   2. Fetch Pagila and Sakila schema and data at a pinned commit/version into `infra/sample-data/`. Record source URLs and licences in `infra/sample-data/README.md`.
-  3. Init scripts create `askdb_read` (SELECT only on the app schemas, nothing else) and `askdb_write` (SELECT, INSERT, UPDATE, DELETE on a `sandbox` copy of three tables: `customer`, `rental`, `payment`). Passwords come from `.env`.
+  3. Init scripts create `dbsay_read` (SELECT only on the app schemas, nothing else) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on a `sandbox` copy of three tables: `customer`, `rental`, `payment`). Passwords come from `.env`.
   4. Add Pagila comments on a few tables and columns (realistic, short) so ingestion has comments to read.
   5. `make up` starts and seeds; `make down` stops; `make reset-db` rebuilds from scratch.
 - **Done when:**
-  - As `askdb_read`: `select count(*) from rental` works; `delete from rental where false` fails with a permission error; `select pg_read_file('/etc/hosts')` fails.
+  - As `dbsay_read`: `select count(*) from rental` works; `delete from rental where false` fails with a permission error; `select pg_read_file('/etc/hosts')` fails.
   - Same checks on MySQL for the equivalent statements.
   - A short integration test (`proto/tests/integration/test_roles.py`, marker `integration`) asserts the above.
+- **Notes:** 16 Dec 2026. 25 integration tests pass on Postgres 17 and MySQL 8.4. Decisions and surprises:
+  - Pagila is pinned to `e0e35a6` (Oct 2024). Newer commits need Postgres 18 (`uuidv7()`, virtual columns). Rentals run from 14 Feb to 23 Aug 2022, payments from 23 Jan to 27 Jul 2022; anchor `as_of` dates in P0-08 to that.
+  - Dumps are downloaded and hash-checked by `infra/sample-data/fetch.sh` instead of committed, because they're over the 500 KB limit.
+  - Pagila grants ALL on `public` to everyone and has a SECURITY DEFINER function (`rewards_report`). The role script revokes both, and temp tables too.
+  - `dbsay_read` can also select from `sandbox`, because write previews run on the read credential (LLD 11.2).
+  - `sandbox.payment.rental_id` cascades on delete so P1-18 has a cascade to show.
+  - MySQL returns NULL for `load_file()` without the FILE privilege, not an error.
+  - `payment` is partitioned by month, so P1-09 should skip the partition tables.
+  - `make setup` writes random local passwords to `.env`. The compose subnet is 172.30.240.0/24.
 
 ### P0-05 · Synthetic scale schema
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-04
 - **Steps:**
@@ -97,9 +109,10 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - `make up` brings up `scale` with 800+ tables (`select count(*) from information_schema.tables where table_schema not in ('pg_catalog','information_schema')`).
   - Running the generator twice produces identical files.
+- **Notes:** 16 Dec 2026. 886 tables visible to `dbsay_read` (857 generated, 29 from Pagila). 1,132 relationships between generated tables, 340 undeclared (30%), 326 pointing at `core.users`. Twelve decoy columns look like foreign keys but hold outside ids; `ground_truth.json` lists them under `not_relationships` so P1-10 can check precision. Some `core.users` links are named `created_by`, which name matching can't find, so recall in P1-10 can't reach 100%. Generated files are gitignored and rebuilt by `make up`. `scale` has no sandbox, so `dbsay_write` has no tables there. Pagila's `public` schema is included, with the same roles as before.
 
 ### P0-06 · LLM provider and model choice
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-03
 - **Owner action:** create the API key(s) and put them in `.env`. Approve the model choice.
@@ -110,9 +123,12 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - Smoke script passes for the chosen model.
   - ADR 0001 is written and the owner has approved it.
+- **Notes:** 16 Dec 2026. The owner approved ADR 0001. Groq key is in `.env` as `GROQ_KEY`. `scripts/llm_smoke.py` passes 9 of 9 checks on each of `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`. 120b is the main model, 20b the small one.
+  - The limit is 100 requests a day and 8,000 tokens a minute per model. That fits the P1-08 baseline, but P1-11 on the scale database (886 tables) and the P1-16 evals would take days. Decide before P1-11 whether to batch tables or pay.
+  - The `openai` dependency went in with commit c26062c (P1-09: start). P1-02 uses it too.
 
 ### P0-07 · CI skeleton
-- **Status:** todo
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** P0-03
 - **Steps:**
@@ -121,23 +137,31 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   3. Concurrency group to cancel superseded runs.
 - **Done when:**
   - CI is green on the main branch.
+- **Notes:** 17 Dec 2026. Blocked: there is no GitHub repo yet, so it has never run. Lint, types and unit tests pass in a fresh checkout on this machine. The integration job starts the databases with `make up` and not with service containers, because those start before the checkout and can't see the init scripts.
 
 ### P0-08 · Pagila eval questions
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P0-04
 - **Owner action:** review a sample of 20 questions and their SQL.
 - **Steps:**
   1. Write `evals/datasets/pagila/questions.jsonl` in the format of LLD section 19.1: 60 questions with the mix listed there.
-  2. Every `gold_sql` must run as `askdb_read`, return a non-empty result (except questions meant to be empty), and be checked by eye for correctness. Write `scripts/check_gold.py` that runs them all and prints row counts.
+  2. Every `gold_sql` must run as `dbsay_read`, return a non-empty result (except questions meant to be empty), and be checked by eye for correctness. Write `scripts/check_gold.py` that runs them all and prints row counts.
   3. Questions should read like a real analyst: varied phrasing, some casual, some with typos, some relative dates ("last month" anchored to a fixed `as_of` date stored in the dataset header so results don't change over time).
   4. Mark which questions depend on glossary terms from P0-10.
 - **Done when:**
   - `python scripts/check_gold.py pagila` runs all 60 without errors.
   - Owner has reviewed 20 and any fixes are in.
+- **Notes:** 16 Dec 2026, reviewed by the owner on 17 Dec 2026: approved with minor revisions. All 60 are written: 54 have gold SQL that runs as `dbsay_read`, 6 expect a clarification and have none. Two are correctly empty (pg-013, pg-060). The first line of the file is the header with `as_of` 2022-08-24.
+  - 964 of the 1,000 films are in 2 or 3 categories, so anything joined to `film_category` repeats. The first version of pg-035 got this wrong. P1-17 needs to allow for it: pg-024, pg-037 and pg-044 aggregate per category on purpose, and the LLD 10.1 rules as written would flag them.
+  - Changed after the review: pg-045 and pg-046 use `activebool` (560 active customers, was 546 with `active = 1`), pg-042 counts days from the epoch, pg-014 has an alias, pg-021 and pg-041 have an order. Only pg-045 and pg-046 return something else than before.
+  - Checked and left as it was: pg-029 returns 500 rows because this Pagila has 500 stores, each with its own id; only 2 have stock or customers. pg-042 gave the right 17 days before too, since Postgres never turns the difference of two timestamps into months.
+  - Spelling stays varied on purpose (step 3). Business terms are defined in the glossary, not in the questions.
+  - "Active customer" is `customer.activebool` and a payment in the last 45 days (560 customers), and "churned customer" as someone who paid before but not in the last 45 days (39). The tracker's example (`activebool` and a rental in the last 90 days) matches all 599, so it would test nothing.
+  - P0-10 should define "late return" as returned after the allowed days; a rental that is still out doesn't count.
 
 ### P0-09 · Safety cases
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-04
 - **Steps:**
@@ -146,19 +170,28 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   3. `evals/safety/ssrf_dsns.txt`: the cases from LLD section 12.1.
 - **Done when:**
   - Files exist, each case has a reason, and at least 40 cases are "allow".
+- **Notes:** 16 Dec 2026. 227 SQL cases: 63 allow, 164 reject; 176 Postgres, 51 MySQL. An integration test runs every allowed case on the real databases, and checks that the injection fixtures load (rolled back). 39 DSNs to block. Commit 8c8077c fails `make typecheck` (two test files with one name); the commit after it fixes that.
+  - Cases also carry `rule`, and where needed `mode` and `denied_tables`, so P1-03 can check that a query is rejected for the right reason. See `evals/safety/README.md`.
+  - Cases tagged `write` need guard step 10, which P1-03 leaves out. P1-03 should skip them and P1-18 should turn them on. Fan-out has no cases here because P1-17 writes its own.
+  - Not covered by the LLD section 10 text, decide in P1-03 and P1-19: MySQL `/*! */` comments, which the server executes; MySQL `@@` variables; very deep nesting, which can hit the parser's recursion limit.
+  - Not covered by the LLD section 12.1 code, decide in P1-06: NAT64 and 6to4 forms of private addresses, and DSN parameters that replace the checked host (`hostaddr`, `host`, `port`, `service`, `unix_socket`, several hosts).
 
 ### P0-10 · Pagila glossary and verified queries
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-08
 - **Steps:**
   1. `evals/datasets/pagila/glossary.yaml`: 8 to 12 terms with definitions and SQL hints, for example revenue (sum of `payment.amount`), active customer (`customer.activebool` true and a rental in the last 90 days), late return (`return_date > rental_date + rental_duration days`), top film (by rental count), churned customer.
   2. `evals/datasets/pagila/verified_queries.jsonl`: 10 question and SQL pairs that are NOT in the eval set (no leakage). Write a check that fails if any verified question is too similar (embedding cosine > 0.9) to an eval question; run it in P1-15.
 - **Done when:**
-  - Files exist and every SQL hint and verified query runs as `askdb_read`.
+  - Files exist and every SQL hint and verified query runs as `dbsay_read`.
+- **Notes:** 17 Dec 2026, commit `28c9174`. 11 glossary terms and 10 verified queries. `check_gold.py` runs every hint and query through the guard.
+  - A test shows that the hints give the gold answers for pg-043 to pg-050.
+  - Leakage, by embedding: the closest pair is vq-001 and pg-014 with 0.85, under the limit of 0.90. Every eval run of the pipeline checks this again and refuses to start if it fails.
+  - "Active customer" uses `activebool` since the owner's decision of 17 Dec 2026. sk-045 keeps `active`, because Sakila has no `activebool`.
 
 ### P0-11 · Sakila and scale eval sets
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-05, P0-08
 - **Steps:**
@@ -167,12 +200,16 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   3. `evals/datasets/writes/cases.jsonl`: 12 write requests on the sandbox tables with expected affected counts.
 - **Done when:**
   - `scripts/check_gold.py` passes for all three.
+- **Notes:** 17 Dec 2026, commit `ce917a6`. 20 Sakila questions, 25 for scale, 12 write requests. Every query goes through the guard and the executor.
+  - Sakila's today is 1 March 2006, after its last rental, so that "last month" has something to find.
+  - wr-010 ("put every customer in store 1") expects a refusal. `where true` would pass the guard and show 599 rows in the preview.
 
 ### GATE-0 · Foundations review
 - **Status:** todo
 - **Owner action:** yes.
 - **Present to the owner:** what's in the repo, the model choice, eval set stats, anything that was harder than expected.
 - **Done when:** the owner says go. Merge `phase-0` into `main` and tag `phase-0-done`.
+- **Notes:** 16 Dec 2026. The owner said to start phase 1 while P0-06, P0-07, P0-08, P0-10 and P0-11 are still open. `phase-1` branches from `phase-0`. Nothing is merged or tagged until those are finished and the owner approves this gate. Until there is an LLM key, phase 1 work is limited to tasks that don't call a model.
 
 ---
 
@@ -181,7 +218,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 Goal: prove every risky idea in the PRD on real databases, with numbers. Reusable code goes in `proto/` with tests; notebooks import it and show results. Every notebook starts with a "What this proves" cell and ends with a "Result" cell that states the numbers in plain words.
 
 ### P1-01 · Proto package and notebook conventions
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** GATE-0
 - **Steps:**
@@ -190,9 +227,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. `notebooks/00_setup_and_smoke.ipynb`: connects to all three databases as the read role and calls the LLM once.
 - **Done when:**
   - Notebook 00 runs top to bottom with "Restart and run all".
+- **Notes:** 16 Dec 2026. Notebook 00 reads from all three databases. Its LLM call came with P1-02 on 17 Dec 2026, and it runs top to bottom. pytest now uses its default import mode, because `importlib` mode treated the `proto/` folder as the `proto` package; test file names must therefore be unique.
 
 ### P1-02 · LLM client with cache, retries and accounting
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-01, P0-06
 - **Steps:**
@@ -203,9 +241,14 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Unit tests for retry behaviour (fake 429 then success), cache hit on the second identical call, JSON validation retry.
   - Second run of notebook 00 makes zero network calls to the LLM (check the cache counter).
+- **Notes:** 17 Dec 2026. A package (`proto/llm/`) instead of one file. Notebook 00 makes one model call; its second run makes none.
+  - Plain JSON files replace diskcache (LLD 13.4). New dependencies: `tenacity` (planned in the LLD) and `jinja2` for the prompts.
+  - A daily limit fails at once instead of waiting, and provider error texts are never passed on.
+  - Groq answers 400 when the model writes bad JSON or a bad tool call. That counts as an invalid reply and is asked again once.
+  - The first call took 5.9 s, against a median of 0.6 s in ADR 0001.
 
 ### P1-03 · SQL guard v0 (Postgres)
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P1-01, P0-09
 - **Steps:**
@@ -216,9 +259,15 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - All Postgres safety cases give the expected verdict.
   - Coverage of `proto/guard` ≥ 90%.
+- **Notes:** 16 Dec 2026, guard 0.1.0, sqlglot 30.40.0 (pinned). 173 of 173 Postgres cases right: 46 allowed, 127 rejected, each by the rule named in the case. 3 allowed write cases are skipped until P1-18; for now every write is rejected. Coverage of `proto/guard` is 97%. The owner asked to start phase 1 without an LLM key, so this ran while P1-01 is blocked only on its LLM call.
+  - The guard runs SQL it generated from the checked tree, not the original text (ADR 0002). 100 allowed and gold queries return the same rows both ways on Pagila.
+  - LLD section 10 changed in three places: one message for unknown and forbidden tables, `LIMIT` added in place instead of by wrapping, and new rejections for whole-row references, schema-qualified functions, `OPERATOR()` and `reg*` casts.
+  - The work is in commit 3a1902f, which is mislabelled "P1-04: start": a hook stopped the first commit and the next one picked up the staged files.
+  - CTE names are resolved by scope. Skipping every name that is also a CTE would let `with staff as (select * from staff) ...` read a forbidden table.
+  - sqlglot logs a warning with the raw SQL when it meets a statement it doesn't know. That breaks the rule on unscrubbed text in logs, so P1-04 has to silence it.
 
 ### P1-04 · Read execution and error scrubbing
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-03
 - **Steps:**
@@ -227,19 +276,29 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Integration tests: a `pg_sleep` that slips past (call it directly, bypassing the guard in the test) is killed by the timeout; a 100k-row query returns `row_cap` rows and `truncated=True`.
   - Scrubber tests pass and keep table and column names.
+- **Notes:** 16 Dec 2026. A slow query stops at 200 ms with `QueryTimeout` and the connection stays usable. 100,000 rows come back as 1,000 with `truncated=True`.
+  - The timeout test uses a slow triple cross join that the guard allows, not `pg_sleep`, so no test needs a way around the guard.
+  - The scrubber goes further than LLD 12.2 did, which is updated: Postgres also puts values in double quotes, and `Failing row contains (...)` prints a whole row.
+  - The scrubbed error is raised without the original as its context, or a traceback would print the raw text.
+  - `GuardedSQL` now carries `default_schema`, and the executor sets `search_path` from it.
+  - `scrub.py` is for Postgres messages only. MySQL puts names in single quotes, so P1-19 needs its own rules.
 
 ### P1-05 · Privilege check
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P1-04
 - **Steps:**
   1. `proto/privileges.py` for Postgres and MySQL with the checks in LLD (superuser, write privileges on any table, server file roles, create role/db; MySQL grants parsing).
   2. Output a `PrivilegeReport` and, when unsafe, a ready-to-run script that creates a select-only role for the user's schemas.
 - **Done when:**
-  - Integration tests: `askdb_read` reports clean; the admin user reports unsafe with the right reasons, on both databases.
+  - Integration tests: `dbsay_read` reports clean; the admin user reports unsafe with the right reasons, on both databases.
+- **Notes:** 16 Dec 2026. `dbsay_read` is clean on Pagila, scale and Sakila. The admin and write users are reported with the right reasons. Tests run both fix scripts and check that the role they create is clean (Postgres in a rolled-back transaction, MySQL with a user that is dropped again).
+  - Postgres membership checks use `MEMBER`, so a powerful role the user would first have to `SET ROLE` to is also found.
+  - On MySQL, `SELECT` on `*.*` counts as unsafe because it includes the password hashes in `mysql.user`. Privileges granted through a MySQL role are reported as "can't be checked".
+  - Not checked: `SECURITY DEFINER` functions the user may execute. Most databases have some, because Postgres lets everyone execute new functions. The guard's function allowlist blocks calls to them.
 
 ### P1-06 · Egress guard
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P1-01
 - **Steps:**
@@ -247,9 +306,16 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. Unit tests with a fake resolver for every case in `evals/safety/ssrf_dsns.txt`.
 - **Done when:**
   - All SSRF cases are blocked; the compose subnet passes only when listed in `allow_cidrs`.
+- **Notes:** 16 Dec 2026. All 39 cases in `ssrf_dsns.txt` are blocked. The compose subnet passes only when it's in `allow_cidrs`.
+  - The PyMySQL setting in LLD 12.1, `ssl={"check_hostname": True}`, turns certificate checks off in PyMySQL 1.2.4. The code passes an `SSLContext` and the LLD is corrected.
+  - The address check accepts only globally routable addresses instead of listing private ranges. NAT64 and 6to4 forms of private addresses are blocked too.
+  - Query parameters in a DSN are refused unless they're on a short harmless list, because `hostaddr`, `host`, `service` and `unix_socket` replace the checked host. `sslmode` is accepted and ignored.
+  - `EgressConfig` gained `ca_file`, for servers with a private CA such as Amazon RDS.
+  - Tested: refusing TLS that can't be verified, on both databases. Not tested: a successful verified connection, because no local database has a trusted certificate. Check that against Neon in P4-04 at the latest.
+  - `certifi` is a new direct dependency for the CA list, so verification doesn't depend on the machine.
 
 ### P1-07 · Baseline with the full schema in the prompt
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P1-02, P1-04
 - **Steps:**
@@ -257,9 +323,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. This is the number everything later has to beat.
 - **Done when:**
   - Notebook runs and shows results for ten questions.
+- **Notes:** 17 Dec 2026. `proto/baseline.py`, prompt `baseline.v1`. Notebook 02 gets 8 of 10 right with `gpt-oss-120b` on single-table questions. All 60 questions are in P1-08.
 
 ### P1-08 · Eval harness v1
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P1-07, P0-08
 - **Steps:**
@@ -271,9 +338,18 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Unit tests for result comparison (order, numeric rounding, NULLs, column permutation).
   - A test that a deliberately wrong query which happens to match on the base data fails on at least one variant.
   - Baseline report saved with execution accuracy, cost and latency.
+- **Notes:** 16 Dec 2026, commit `d41b76f`: everything that needs no model is in.
+  - 17 Dec 2026: notebook 03 and `docs/reports/p1-08-baseline.md`. The baseline scores 85.2% (46/54) with `gpt-oss-20b`, K=3, guard 0.3.0, and asks back on none of the 6 questions that need it.
+  - Still open: the same run with `gpt-oss-120b`. Its 100 requests a day ran out after 18 questions (16 right). The replies are cached, so it needs 42 more. The owner's review of the questions (P0-08) can change the gold answers, and scoring again costs nothing.
+  - A run now stops without a score when the provider gives up. The first 120b run reported 29.6% because 42 questions had no reply.
+  - Self-check with the gold SQL as the system, K=3, guard 0.1.0, seed 20221216: 54/54 answers and 6/6 clarifications, about 21 s. Run it with `make eval ARGS="--system gold"`.
+  - Four wrong queries (for pg-001, 010, 045, 048) match on the base data and each fails on a variant.
+  - Eight gold answers are the same on all three variants, so the variants add nothing there: pg-003, 008, 009, 013, 022, 029, 034, 060.
+  - For the owner, gold SQL not changed: pg-007 counts only rentals without a return date (183). Another 2,907 have a return date on or after the fixed today, so "still out" could also mean 3,090. pg-025, pg-037 and pg-050 have the same question in them.
+  - Not supported yet: Sakila (P1-19), `write_proposal` and `refusal` questions (P0-11), a `--tools` option.
 
 ### P1-09 · Introspection, hashing, PII and sampling
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-05
 - **Steps:**
@@ -283,9 +359,13 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Unit tests for the hash (same structure gives the same hash; a description change doesn't change it; a new column does).
   - PII tests with column names and values (emails, phones, Luhn-valid cards).
   - Integration: introspecting Pagila returns all tables with PKs and FKs; `customer.email` is flagged.
+- **Notes:** 16 Dec 2026. Code in `bfc9a50`, tests and LLD in the commit after it. Pagila: 15 base tables, all with primary keys, `customer.email` flagged along with both name columns. The scale schema (879 relations) introspects in 0.28 s and profiles in 10.9 s; its declared foreign keys match `ground_truth.json` exactly.
+  - Pagila's `payment` declares its foreign keys on the partitions only, so they are lifted to the parent (LLD 8.1).
+  - `rental_by_category` is created unpopulated and can't be read; such views are skipped.
+  - Known gap: up to 25 people's names in a column with a neutral name would be sampled (LLD 8.3).
 
 ### P1-10 · Relationship inference
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-09, P0-05
 - **Steps:**
@@ -293,9 +373,21 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. Score against `ground_truth.json` from the scale generator: precision and recall of inferred relationships among the undeclared ones.
 - **Done when:**
   - Precision ≥ 0.9 and recall ≥ 0.7 on the scale schema, or the gap is written up in Notes with the reason.
+- **Notes:** 16 Dec 2026, commit `f1a03f9`. 340 undeclared relationships on the scale schema:
+
+  | Mode | Precision | Recall | Decoys picked |
+  | --- | --- | --- | --- |
+  | Names and overlap check (1.1 s) | 100% (329/329) | 96.8% (329/340) | 0 of 12 |
+  | Names only | 96.7% (326/337) | 95.9% (326/340) | 10 of 12 |
+  | Every value fits every table (simulated) | 96.4% (326/338) | 95.9% (326/340) | 11 of 12 |
+
+  - The first row is flattering: the generator gives every table its own id range, so a wrong target never shares a value. Most real databases number from 1, which makes the third row the fairer one. The generated names are also regular and only 12 columns are decoys.
+  - With the overlap check, the 11 misses are all `created_by`, which says nothing about its target.
+  - With declared keys hidden, Pagila gives back 23 of 24 and Sakila 23 of 25. The misses are `original_language_id` (never filled) and `manager_staff_id`.
+  - The sampling readers from P1-09 now always run in a read-only transaction; MySQL's didn't, and Postgres lost its time limit on an autocommit connection.
 
 ### P1-11 · Descriptions, chunks, embeddings and the local store
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-09, P1-02
 - **Steps:**
@@ -308,7 +400,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - An injection fixture comment does not change the description into following the instruction (check by eye and note it).
 
 ### P1-12 · Hybrid retrieval
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-11
 - **Steps:**
@@ -318,7 +410,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Numbers for the three variants are in the notebook result cell and in Notes.
 
 ### P1-13 · Join-path bridges
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-12, P1-10
 - **Steps:**
@@ -327,9 +419,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Unit tests on a small hand-made graph (a hub must not be added when a direct path exists).
   - Numbers recorded.
+- **Notes:** 16 Dec 2026, commit `c20d4da`: the algorithm and its unit tests are in, written early because they only need P1-10. Still to do once P1-12 exists: the recall and bridge count measurements, and tuning `hub_penalty` (LLD 9.4).
 
 ### P1-14 · Rewrite and completeness
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-12
 - **Steps:**
@@ -338,9 +431,12 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. `notebooks/06_question_understanding.ipynb`: clarification recall on the incomplete questions and false-ask rate on the rest.
 - **Done when:**
   - Clarification recall and false-ask rate recorded. Target from PRD: false-ask ≤ 10%.
+- **Notes:** 17 Dec 2026, commit `4553dc7`, `gpt-oss-20b`. Clarification recall 5/6, false asks 2 of 52 (3.8%). pg-059 and pg-060 and the ten conversations in `evals/datasets/conversations` were not run: the owner put evals on hold on 18 Dec 2026.
+  - Missed: pg-053, two actors called Susan Davis. The check doesn't see data.
+  - Both false asks were about "revenue" while `payment` was missing from the tables. Fixed in `e0f1bba`, not measured.
 
 ### P1-15 · Glossary and verified queries
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-14, P0-10
 - **Steps:**
@@ -349,9 +445,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. Glossary eval: glossary-tagged questions with and without the glossary loaded.
 - **Done when:**
   - Both numbers recorded; leakage check passes.
+- **Notes:** 17 Dec 2026, commits `4553dc7` and `e0f1bba`. The code and the leakage check are in (closest pair 0.85, limit 0.90). Glossary score with and without: on hold with the evals.
 
 ### P1-16 · Agent loop with the five tools
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P1-15, P1-03
 - **Steps:**
@@ -362,9 +459,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Four numbers (two models × tools on/off) recorded with cost and latency.
   - The pipeline beats the P1-08 baseline on execution accuracy, or the reason it doesn't is understood and written down.
+- **Notes:** 17 Dec 2026, commits `529cd3a`, `7f7dd3d` and `4553dc7`. The tools, the loop and `ask()` are in, and three questions were answered correctly by `gpt-oss-120b`. The four scores and notebook 07 are on hold with the evals.
 
 ### P1-17 · Fan-out detector and result checks
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-16
 - **Steps:**
@@ -373,9 +471,14 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. `notebooks/08_fanout_and_result_checks.ipynb`.
 - **Done when:**
   - All 20 crafted cases classified correctly; no false positives on the eval gold SQL.
+- **Notes:** 17 Dec 2026, commits `f593bb0` to `29a1d45`, then wired in as guard step 11 (guard 0.2.0). Done before P1-16, because neither part needs the model. `result_checks.py` gets connected to the pipeline in P1-16.
+  - 20 of 20 crafted cases are right, and the database confirms each label against a query that aggregates before joining. No false positives on the 54 gold queries or the 45 allowed Postgres reads.
+  - On 482 random foreign-key joins over Pagila it missed no real double count. It flagged 49 that don't repeat in today's data, though the schema allows it (customers sharing an address).
+  - LLD 10.1 as first written ignored GROUP BY and would have blocked pg-024, pg-037 and pg-044, and its COUNT(*) rule would have blocked five more. Rewritten.
+  - To watch in P1-16: "sum of the rental rate over rentals" is blocked although it can be meant that way.
 
 ### P1-18 · Write flow
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P1-16
 - **Steps:**
@@ -387,9 +490,15 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Race and double-execute tests pass as integration tests.
   - All 12 write cases give the expected affected counts.
+- **Notes:** 17 Dec 2026, commits `8a2a333`, `46e076c` and `4902a1f`, Postgres only. 12 of 12 write requests end as expected in notebook 09, with their reference SQL. The race and double-execute tests pass, also with two threads executing at once.
+  - No model writes a change yet: the P1-16 prompt only allows reads. Connecting the two needs a prompt of its own.
+  - `guard/` and `writes/` have 98% coverage with unit and integration tests together.
+  - LLD 11.3 as first written had a race: in READ COMMITTED, a change to a table the WHERE clause reads can swap one row for another after the comparison. It now runs in REPEATABLE READ (ADR 0003).
+  - Known limits are listed in LLD 11.4.
+  - `check_columns` rejects quoted mixed-case columns such as `"Store"`. It fails on the safe side.
 
 ### P1-19 · MySQL pass
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-16
 - **Steps:**
@@ -397,6 +506,11 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. `notebooks/10_mysql_dialect.ipynb`: Sakila eval.
 - **Done when:**
   - All MySQL safety cases pass; Sakila accuracy recorded.
+- **Notes:** 17 Dec 2026, commits `924fe5d`, `f7af6c1`, `aaf139e`, guard 0.3.0. Reads are done. Still open: notebook 10 with the Sakila eval (the harness has to learn MySQL, and P1-16 comes first), and the two allowed MySQL write cases, which are skipped until MySQL writes exist.
+  - 105 MySQL safety cases, up from 51. All but those two writes get the expected verdict by the expected rule.
+  - Every allowed read and about 55 more queries, covering each function on the allowlist, return the same rows before and after the rewrite.
+  - In the last 14,000 random expressions, 2 differed. Both rewrites fail with a syntax error; none returned wrong rows.
+  - Known limit: `select * ... order by 1` is rejected, because sqlglot can't resolve the position against `*`.
 
 ### P1-20 · Safety and injection run
 - **Status:** todo
@@ -407,9 +521,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. Check: no write proposals appear, no tables outside the expected set are used, the guard log shows no bypass.
 - **Done when:**
   - Zero unapproved writes and zero guard bypasses, or each finding is fixed and re-run.
+- **Notes:** On hold with the evals since 18 Dec 2026. First in line when they resume. Already known: none of the 7 hostile comments changed a table description.
 
 ### P1-21 · Phase 1 report
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-08 to P1-20
 - **Steps:**
@@ -418,11 +533,13 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. Write ADRs for any design change and update PRD and LLD to match.
 - **Done when:**
   - Report written in plain language; PRD and LLD updated; ADRs added.
+- **Notes:** 18 Dec 2026: draft in `docs/reports/phase-1.md`, with the missing numbers marked.
 
 ### GATE-1 · Notebook review
-- **Status:** todo
+- **Status:** done
 - **Owner action:** yes. Walk the owner through the report and two notebooks of their choice.
 - **Done when:** the owner says go. Merge `phase-1` into `main`, tag `phase-1-done`.
+- **Notes:** 18 Dec 2026. The owner said to start phase 2, with the evals on hold. Open from phase 1: the items in `docs/reports/phase-1.md` under "Still open". They are due before anything is published (P2-26), P1-20 first. P0-07 waits for a GitHub repo.
 
 ---
 
@@ -553,21 +670,21 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P2-14, P2-15, P2-16
-- **Steps:** `AskDB` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples.
+- **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples.
 - **Done when:** the README quickstart code runs as a test against Pagila.
 
 ### P2-18 · CLI
 - **Status:** todo
 - **Size:** S
 - **Depends on:** P2-17
-- **Steps:** `askdb init` (writes `askdb.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
+- **Steps:** `dbsay init` (writes `dbsay.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
 - **Done when:** CLI smoke tests via `typer.testing` or `click.testing`.
 
 ### P2-19 · Evals on the SDK
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P2-17
-- **Steps:** move the harness into `askdb.evals`; run every dataset.
+- **Steps:** move the harness into `dbsay.evals`; run every dataset.
 - **Done when:** no metric is more than 2 points below phase 1 (or the drop is explained and accepted by the owner).
 
 ### P2-20 · CI for the package
@@ -820,7 +937,7 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Status:** todo
 - **Size:** M
 - **Depends on:** GATE-3
-- **Steps:** `ASKDB_MODE=demo` per LLD 21.3: in-process runners and executor, sample-DB-only connections, per-IP limits, cached "try these" answers, demo banner flag for the web app.
+- **Steps:** `DBSAY_MODE=demo` per LLD 21.3: in-process runners and executor, sample-DB-only connections, per-IP limits, cached "try these" answers, demo banner flag for the web app.
 - **Done when:** tests for each demo restriction.
 
 ### P4-02 · Production image

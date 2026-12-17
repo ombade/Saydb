@@ -1,0 +1,208 @@
+{
+  "sakila.actor": {
+    "actor_id": "int",
+    "first_name": "varchar",
+    "last_name": "varchar",
+    "last_update": "timestamp"
+  },
+  "sakila.actor_info": {
+    "actor_id": "int",
+    "first_name": "varchar",
+    "last_name": "varchar",
+    "film_info": "text"
+  },
+  "sakila.address": {
+    "address_id": "int",
+    "address": "varchar",
+    "address2": "varchar",
+    "district": "varchar",
+    "city_id": "int",
+    "postal_code": "varchar",
+    "phone": "varchar",
+    "last_update": "timestamp"
+  },
+  "sakila.category": {
+    "category_id": "int",
+    "name": "varchar",
+    "last_update": "timestamp"
+  },
+  "sakila.city": {
+    "city_id": "int",
+    "city": "varchar",
+    "country_id": "int",
+    "last_update": "timestamp"
+  },
+  "sakila.country": {
+    "country_id": "int",
+    "country": "varchar",
+    "last_update": "timestamp"
+  },
+  "sakila.customer": {
+    "customer_id": "int",
+    "store_id": "int",
+    "first_name": "varchar",
+    "last_name": "varchar",
+    "email": "varchar",
+    "address_id": "int",
+    "active": "tinyint",
+    "create_date": "datetime",
+    "last_update": "timestamp"
+  },
+  "sakila.customer_list": {
+    "ID": "int",
+    "name": "varchar",
+    "address": "varchar",
+    "zip code": "varchar",
+    "phone": "varchar",
+    "city": "varchar",
+    "country": "varchar",
+    "notes": "varchar",
+    "SID": "int"
+  },
+  "sakila.film": {
+    "film_id": "int",
+    "title": "varchar",
+    "description": "text",
+    "release_year": "year",
+    "language_id": "int",
+    "original_language_id": "int",
+    "rental_duration": "tinyint",
+    "rental_rate": "decimal",
+    "length": "smallint",
+    "replacement_cost": "decimal",
+    "rating": "enum",
+    "special_features": "set",
+    "last_update": "timestamp"
+  },
+  "sakila.film_actor": {
+    "actor_id": "int",
+    "film_id": "int",
+    "last_update": "timestamp"
+  },
+  "sakila.film_category": {
+    "film_id": "int",
+    "category_id": "int",
+    "last_update": "timestamp"
+  },
+  "sakila.film_list": {
+    "FID": "int",
+    "title": "varchar",
+    "description": "text",
+    "category": "varchar",
+    "price": "decimal",
+    "length": "smallint",
+    "rating": "enum",
+    "actors": "text"
+  },
+  "sakila.film_text": {
+    "film_id": "int",
+    "title": "varchar",
+    "description": "text"
+  },
+  "sakila.inventory": {
+    "inventory_id": "int",
+    "film_id": "int",
+    "store_id": "int",
+    "last_update": "timestamp"
+  },
+  "sakila.language": {
+    "language_id": "int",
+    "name": "char",
+    "last_update": "timestamp"
+  },
+  "sakila.nicer_but_slower_film_list": {
+    "FID": "int",
+    "title": "varchar",
+    "description": "text",
+    "category": "varchar",
+    "price": "decimal",
+    "length": "smallint",
+    "rating": "enum",
+    "actors": "text"
+  },
+  "sakila.payment": {
+    "payment_id": "int",
+    "customer_id": "int",
+    "staff_id": "int",
+    "rental_id": "int",
+    "amount": "decimal",
+    "payment_date": "datetime",
+    "last_update": "timestamp"
+  },
+  "sakila.rental": {
+    "rental_id": "int",
+    "rental_date": "datetime",
+    "inventory_id": "int",
+    "customer_id": "int",
+    "return_date": "datetime",
+    "staff_id": "int",
+    "last_update": "timestamp"
+  },
+  "sakila.sales_by_film_category": {
+    "category": "varchar",
+    "total_sales": "decimal"
+  },
+  "sakila.sales_by_store": {
+    "store": "varchar",
+    "manager": "varchar",
+    "total_sales": "decimal"
+  },
+  "sakila.staff": {
+    "staff_id": "int",
+    "first_name": "varchar",
+    "last_name": "varchar",
+    "address_id": "int",
+    "picture": "mediumblob",
+    "email": "varchar",
+    "store_id": "int",
+    "active": "tinyint",
+    "username": "varchar",
+    "password": "varchar",
+    "last_update": "timestamp"
+  },
+  "sakila.staff_list": {
+    "ID": "int",
+    "name": "varchar",
+    "address": "varchar",
+    "zip code": "varchar",
+    "phone": "varchar",
+    "city": "varchar",
+    "country": "varchar",
+    "SID": "int"
+  },
+  "sakila.store": {
+    "store_id": "int",
+    "manager_staff_id": "int",
+    "address_id": "int",
+    "last_update": "timestamp"
+  },
+  "sandbox.customer": {
+    "customer_id": "int",
+    "store_id": "int",
+    "first_name": "varchar",
+    "last_name": "varchar",
+    "email": "varchar",
+    "address_id": "int",
+    "active": "tinyint",
+    "create_date": "datetime",
+    "last_update": "timestamp"
+  },
+  "sandbox.payment": {
+    "payment_id": "int",
+    "customer_id": "int",
+    "staff_id": "int",
+    "rental_id": "int",
+    "amount": "decimal",
+    "payment_date": "datetime",
+    "last_update": "timestamp"
+  },
+  "sandbox.rental": {
+    "rental_id": "int",
+    "rental_date": "datetime",
+    "inventory_id": "int",
+    "customer_id": "int",
+    "return_date": "datetime",
+    "staff_id": "int",
+    "last_update": "timestamp"
+  }
+}

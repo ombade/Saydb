@@ -1,0 +1,122 @@
+# Business terms for Pagila, with the field names of GlossaryTerm in LLD section 7.
+# connection_id and last_confirmed_at are set when a connection imports the file.
+#
+# sql_hint is a condition or an expression, not a whole query. It uses full table names and
+# current_date, which the eval set fixes at 2022-08-24. `wrapper` is not part of the glossary:
+# scripts/check_gold.py puts the hint into it to see that it runs.
+
+- id: revenue
+  term: revenue
+  synonyms: [sales, turnover, takings, earnings]
+  definition: >-
+    Money taken from customers: the sum of payment.amount, dated by payment.payment_date. The price
+    list (film.rental_rate) is not revenue.
+  sql_hint: sum(payment.amount)
+  wrapper: select {hint} from payment
+
+# The owner chose activebool on 17 Dec 2026, as its column comment says. It is true for all 599
+# customers, so in this data only the payment decides. Sakila has no activebool and uses active.
+- id: active_customer
+  term: active customer
+  synonyms: [current customer, live customer]
+  definition: >-
+    A customer with customer.activebool true and at least one payment in the last 45 days. The 45 days
+    end yesterday; today is not counted.
+  sql_hint: >-
+    customer.activebool and exists (select 1 from payment
+    where payment.customer_id = customer.customer_id
+    and payment.payment_date >= current_date - 45 and payment.payment_date < current_date)
+  wrapper: select count(*) from customer where {hint}
+
+- id: churned_customer
+  term: churned customer
+  synonyms: [lost customer, lapsed customer]
+  definition: >-
+    A customer who has paid before, but not in the last 45 days. The flags customer.active and
+    customer.activebool don't matter.
+  sql_hint: >-
+    exists (select 1 from payment where payment.customer_id = customer.customer_id
+    and payment.payment_date < current_date - 45)
+    and not exists (select 1 from payment where payment.customer_id = customer.customer_id
+    and payment.payment_date >= current_date - 45 and payment.payment_date < current_date)
+  wrapper: select count(*) from customer where {hint}
+
+- id: late_return
+  term: late return
+  synonyms: [returned late, late rental]
+  definition: >-
+    A rental that came back after the days allowed for the film (film.rental_duration). A rental
+    that is still out is not a late return, however old it is; that is an overdue rental.
+  sql_hint: rental.return_date > rental.rental_date + film.rental_duration * interval '1 day'
+  wrapper: >-
+    select count(*) from rental join inventory on inventory.inventory_id = rental.inventory_id
+    join film on film.film_id = inventory.film_id where {hint}
+
+- id: late_return_rate
+  term: late return rate
+  synonyms: [share of late returns, late rate]
+  definition: >-
+    Late returns as a percentage of returned rentals. Rentals that are still out are left out of
+    both numbers.
+  sql_hint: >-
+    100.0 * count(*) filter (where rental.return_date > rental.rental_date
+    + film.rental_duration * interval '1 day') / count(rental.return_date)
+  wrapper: >-
+    select {hint} from rental join inventory on inventory.inventory_id = rental.inventory_id
+    join film on film.film_id = inventory.film_id
+
+- id: outstanding_rental
+  term: outstanding rental
+  synonyms: [open rental, rental still out, unreturned rental]
+  definition: A rental without a return date.
+  sql_hint: rental.return_date is null
+  wrapper: select count(*) from rental where {hint}
+
+- id: overdue_rental
+  term: overdue rental
+  synonyms: [overdue film, overdue disc]
+  definition: >-
+    An outstanding rental whose allowed days (film.rental_duration) have passed. Once the film is
+    back it is a late return instead.
+  sql_hint: >-
+    rental.return_date is null
+    and rental.rental_date + film.rental_duration * interval '1 day' < current_date
+  wrapper: >-
+    select count(*) from rental join inventory on inventory.inventory_id = rental.inventory_id
+    join film on film.film_id = inventory.film_id where {hint}
+
+- id: top_film
+  term: top film
+  synonyms: [most popular film, best film, hit film]
+  definition: >-
+    The film with the most rentals, over all its copies. It is not the film with the most revenue.
+  sql_hint: count(rental.rental_id)
+  wrapper: >-
+    select film.title from rental join inventory on inventory.inventory_id = rental.inventory_id
+    join film on film.film_id = inventory.film_id group by film.film_id, film.title
+    order by {hint} desc limit 1
+
+- id: new_customer
+  term: new customer
+  synonyms: [first-time customer, first-time renter]
+  definition: >-
+    A customer whose first rental is in the period asked about. customer.create_date is the same
+    day for everyone, so it says nothing about when they joined.
+  sql_hint: min(rental.rental_date)
+  wrapper: select rental.customer_id, {hint} from rental group by rental.customer_id
+
+- id: lifetime_value
+  term: customer lifetime value
+  synonyms: [CLV, LTV, lifetime spend]
+  definition: Everything one customer has paid so far, the sum of payment.amount per customer.
+  sql_hint: sum(payment.amount)
+  wrapper: select payment.customer_id, {hint} from payment group by payment.customer_id
+
+- id: copy
+  term: copy
+  synonyms: [disc, stock item]
+  definition: >-
+    One physical disc of a film, a row in inventory. A film can have several copies, in one store
+    or both, or none. Rentals point at a copy, not at a film.
+  sql_hint: count(inventory.inventory_id)
+  wrapper: select inventory.film_id, {hint} from inventory group by inventory.film_id

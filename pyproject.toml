@@ -1,0 +1,63 @@
+[project]
+name = "dbsay-workspace"
+version = "0.0.0"
+description = "Workspace root for dbsay. Not published."
+requires-python = ">=3.12"
+dependencies = ["proto"]
+
+[dependency-groups]
+dev = [
+  "mypy>=1.18",
+  "pre-commit>=4.7",
+  "pytest>=8.4",
+  "pytest-cov>=6.2",
+  "types-pymysql>=1.1",
+  "ruff==0.17.7", # same version as .pre-commit-config.yaml
+  "jupyterlab>=4.7.0",
+  "nbconvert>=7.18.0",
+  "types-networkx>=3.6",
+  "types-pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false
+
+# packages/sdk joins in P2-01 and apps/api in P3-01.
+[tool.uv.workspace]
+members = ["proto"]
+
+[tool.uv.sources]
+proto = { workspace = true }
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-include = ["scripts/hooks/commit-msg"]
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "ANN"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["ANN", "S101"]
+"scripts/**" = ["ANN"]
+"notebooks/**" = ["ANN", "S101"]
+"infra/sample-data/scale/generate.py" = ["S311", "S608"] # seeded test data, fixed identifiers
+
+# Strict mode can't be set per module here; P2-01 runs `mypy --strict` on packages/sdk instead.
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "proto/src"
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["proto/tests"]
+addopts = "--strict-markers --strict-config"
+markers = [
+  "unit: fast, no network, no Docker",
+  "integration: needs the local databases (make up)",
+  "eval: calls a real LLM",
+  "slow: takes more than a few seconds, such as a model download",
+]

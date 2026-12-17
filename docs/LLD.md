@@ -1,7 +1,7 @@
 # Text-to-SQL Platform: Low-Level Design
 
 Status: draft v1, written against PRD v2.
-Working name: `askdb` (package, CLI and repo). Task P0-01 picks the final name and checks that it's free on PyPI and GitHub. Rename everywhere in that task, then never again.
+Name: `dbsay` (package, CLI and repo), chosen in P0-01 on 16 Dec 2026 after checking PyPI and GitHub. The name is not SQL-specific because MongoDB support is planned (section 22).
 
 This document says how the system is built: modules, interfaces, data shapes, algorithms, and the order things happen in. The PRD says what and why. When the two disagree, raise it before writing code, and fix whichever one is wrong.
 
@@ -39,7 +39,7 @@ Pin exact versions in the lock files. These are the intended choices.
 | LLM client | `openai` Python SDK against OpenAI-compatible endpoints | Covers Groq, xAI Grok and OpenRouter by changing `base_url`. A native Anthropic adapter can be added later. |
 | Retries | tenacity | Exponential backoff with jitter on 429 and 5xx. |
 | Crypto | cryptography (AES-GCM) | Envelope encryption for stored credentials. |
-| Dev LLM cache | diskcache | Dev and notebooks only. Off in production. |
+| Dev LLM cache | one JSON file per reply | Dev and notebooks only. Off in production. |
 | Notebooks | JupyterLab | Phase 1. Outputs stripped on commit (nbstripout). |
 | API | FastAPI, uvicorn, sse-starlette | Phase 3. |
 | Migrations | Alembic | Phase 3 platform database. |
@@ -56,7 +56,7 @@ Pin exact versions in the lock files. These are the intended choices.
 ## 3. Repository layout
 
 ```
-askdb/
+dbsay/
 ├── CLAUDE.md                  # rules for Claude Code in this repo
 ├── TRACKER.md                 # the task list, updated as work happens
 ├── README.md
@@ -78,12 +78,13 @@ askdb/
 │   ├── datasets/              # questions.jsonl per dataset
 │   ├── safety/                # red-team SQL and injection fixtures
 │   └── reports/               # generated, gitignored except summaries
+├── scripts/                   # dev scripts: git hooks, gold-SQL checks, LLM smoke test
 ├── notebooks/                 # phase 1, numbered, one idea each
 ├── proto/                     # phase 1 helper code imported by notebooks, with tests
 │   ├── src/proto/
 │   └── tests/
 ├── packages/sdk/              # phase 2, the open-source library
-│   ├── src/askdb/
+│   ├── src/dbsay/
 │   └── tests/
 └── apps/                      # phase 3
     ├── api/                   # FastAPI service and Celery workers
@@ -97,10 +98,10 @@ Rule: phase 1 code lives in `proto/` and `notebooks/`. Phase 2 moves the proven 
 ## 4. SDK package layout
 
 ```
-src/askdb/
-├── __init__.py            # exports AskDB, AskDBConfig, public types, errors
-├── client.py              # AskDB: the public entry point
-├── config.py              # AskDBConfig and sub-configs
+src/dbsay/
+├── __init__.py            # exports DbSay, DbSayConfig, public types, errors
+├── client.py              # DbSay: the public entry point
+├── config.py              # DbSayConfig and sub-configs
 ├── errors.py              # error classes (section 18)
 ├── types.py               # public result types: Answer, Clarification, WritePreview ...
 ├── ids.py                 # uuid7 helper
@@ -124,6 +125,8 @@ src/askdb/
 │   ├── functions_pg.py    # allowlist
 │   ├── functions_mysql.py # allowlist
 │   ├── fanout.py          # join fan-out detector
+│   ├── join_graph.py      # keys and join equalities the detector reasons over
+│   ├── writes.py          # rules for INSERT, UPDATE, DELETE and their previews
 │   └── rewrite.py         # limit injection, write-to-select conversion
 ├── llm/
 │   ├── base.py            # LLMClient protocol, Message, ToolSpec, LLMResponse
@@ -181,7 +184,7 @@ src/askdb/
 │   ├── trace.py           # Trace, Span
 │   └── logging.py
 ├── prompts.py             # loads templates from the packaged prompts/
-└── cli.py                 # `askdb` command line
+└── cli.py                 # `dbsay` command line
 ```
 
 ---
@@ -198,15 +201,17 @@ class LLMConfig(BaseModel):
     model: str                        # main model for generation
     small_model: str | None = None    # optional cheaper model for rewrite/completeness
     temperature: float = 0.0
+    max_output_tokens: int = 4_000    # reasoning models spend part of it before they answer
     request_timeout_s: float = 60
     max_retries: int = 4
+    max_retry_wait_s: float = 90      # a longer Retry-After is a daily limit, so give up at once
 
 class BudgetConfig(BaseModel):
     max_llm_calls_per_question: int = 8
     max_tool_calls_per_question: int = 6
     max_generation_attempts: int = 3   # validation failures before giving up
     max_tokens_per_question: int = 60_000
-    question_deadline_s: float = 45
+    question_deadline_s: float | None = 45   # None in evals, which may wait for rate limits
 
 class ExecutionConfig(BaseModel):
     statement_timeout_ms: int = 15_000
@@ -229,6 +234,9 @@ class RetrievalConfig(BaseModel):
     top_k_tables: int = 10
     candidates_per_method: int = 30
     rrf_k: int = 60
+    link_spread: float = 1.0           # 9.3 step 7; 0 turns it off
+    link_steps: int = 3
+    keep_best: int = 3
     max_bridge_tables: int = 5
     hub_penalty: float = 0.5
 
@@ -237,14 +245,15 @@ class EgressConfig(BaseModel):
                                        # or add allow_cidrs for databases on their own network
     allow_cidrs: list[str] = []        # explicit exceptions, e.g. 172.18.0.0/16 for local docker
     allowed_ports: list[int] = [5432, 6543, 3306, 27017]
-    require_tls: bool = True
+    require_tls: bool = True           # dev config turns this off: the local databases have no real certificate
+    ca_file: Path | None = None        # for servers with a private CA, such as Amazon RDS
 
-class AskDBConfig(BaseModel):
+class DbSayConfig(BaseModel):
     read_dsn: SecretStr
     write_dsn: SecretStr | None = None   # None means writes are disabled
     llm: LLMConfig
     embedding_model: str = "BAAI/bge-small-en-v1.5"
-    state_path: Path = Path("~/.askdb").expanduser()
+    state_path: Path = Path("~/.dbsay").expanduser()
     budget: BudgetConfig = BudgetConfig()
     execution: ExecutionConfig = ExecutionConfig()
     ingestion: IngestionConfig = IngestionConfig()
@@ -254,7 +263,7 @@ class AskDBConfig(BaseModel):
     dev_llm_cache: bool = False
 ```
 
-Loading order: explicit arguments, then `ASKDB_*` environment variables, then `askdb.toml`. Secrets never appear in `repr` or logs (`SecretStr`).
+Loading order: explicit arguments, then `DBSAY_*` environment variables, then `dbsay.toml`. Secrets never appear in `repr` or logs (`SecretStr`).
 
 ---
 
@@ -288,8 +297,11 @@ class GuardedSQL:
     sql: str
     kind: Literal["read", "write"]
     tables: frozenset[TableRef]
+    default_schema: str                  # the executor sets search_path to this (MySQL: USE)
+    dialect: Dialect                     # the executor refuses a connection of the other kind
     guard_version: str
-    _token: object = field(repr=False)   # private sentinel only guard/sql_guard.py can create
+    token: InitVar[object]               # sentinel only guard/sql_guard.py uses; not stored, so
+                                         # dataclasses.replace() can't copy a verdict onto other SQL
 ```
 
 ### 6.2 LLMClient
@@ -301,9 +313,9 @@ class LLMClient(Protocol):
                  budget: QuestionBudget) -> LLMResponse: ...
 ```
 
-- `response_schema` asks for JSON output; the client validates it with Pydantic and retries once with the validation error if it fails.
+- `response_schema` asks for JSON output; the client validates it with Pydantic and retries once with the validation error if it fails, then raises `GenerationFailed`. The schema goes into the messages too, because not every provider can enforce one.
 - Every call charges the budget before sending. If the budget is spent, it raises `BudgetExceeded` instead of calling.
-- `LLMResponse` carries text, tool calls, parsed object, token usage, latency, and the prompt version.
+- `LLMResponse` carries text, tool calls, parsed object, token usage, latency, and the versions of the prompts. A `Message` made from a prompt file knows its version.
 
 ### 6.3 Embedder
 
@@ -465,7 +477,7 @@ class WriteProposal(BaseModel):
     trace_id: str
 ```
 
-`AskDB.ask()` returns `Answer | Clarification | WriteProposal`.
+`DbSay.ask()` returns `Answer | Clarification | WriteProposal`.
 
 ---
 
@@ -478,59 +490,71 @@ connect
   -> egress check (section 12.1)
   -> check_connection, check_privileges
        writable read credential and not allow_insecure -> raise InsecureCredentials (with the fix script)
-  -> estimate: count tables, estimate LLM calls = tables needing description, show and confirm (callback)
   -> create schema_version (status = building)
-  -> for each table (streamed, bounded concurrency):
-       skip if checkpoint says done
-       introspect -> RawTable
-       struct_hash -> if equal to the previous active version's hash, copy the old record and chunks, done
-       pii classify columns
-       sample distinct values for categorical non-PII columns
-       describe with LLM (if enabled)
-       build chunks, embed
-       write table, chunks, checkpoint(done)
-       on error: checkpoint(failed, error), continue
+  -> introspect all tables -> RawTable
+  -> for each table:
+       struct_hash -> if equal to the previous active version's hash, keep the old record
+       otherwise: pii classify columns, sample distinct values for categorical non-PII columns
   -> relationships: declared from introspection + inferred (8.4)
-  -> activate version (atomic) if failed tables <= threshold, else status = partial and report
+  -> write tables and relationships
+  -> estimate: tables needing a description, LLM calls, tokens; show and confirm (callback)
+  -> describe in batches (8.5), each batch saved as soon as it is back
+       bad reply: report it, continue with the next batch
+       provider unavailable: stop describing, report it, continue below
+  -> build chunks, embed those whose text is new
+  -> activate version (atomic), report described and undescribed tables
 ```
+
+All tables are read before any is described, because a table's links belong in its description prompt and in its search text. Tables without a description are still searchable by name, columns and comment, and the next run describes them.
 
 Progress callback signature: `on_progress(done: int, total: int, current: TableRef | None, failed: int)`.
 
+Introspection reads only tables the credential can select from. Partitions are left out, and foreign keys declared on every partition are reported on the partitioned table (Pagila's `payment` is built this way). Materialized views that were never populated are skipped, because reading one is an error.
+
 ### 8.2 Structural hash
 
-`sha256` over a canonical JSON of: schema, name, kind, columns sorted by ordinal (name, type, nullable, default expression), primary key, unique constraints, outgoing foreign keys, column comments, table comment. Descriptions and samples are not included. Comments are included because they feed descriptions.
+`sha256` over a canonical JSON of: schema, name, kind, columns sorted by ordinal (name, type, nullable, default expression), primary key, the columns of unique constraints and indexes, outgoing foreign keys, column comments, table comment. Descriptions, samples, row estimates, non-unique indexes and constraint names are not included. Comments are included because they feed descriptions.
 
 ### 8.3 Personal-data classifier
 
 Local, rule-based, no LLM. A column is `likely` PII when any of these hold:
 
-- Name matches a pattern list: email, phone, mobile, ssn, aadhaar, pan, passport, dob, birth, address, street, zip, postcode, ip_address, first_name, last_name, full_name, salary, card, iban, account_number, password, token, secret.
+- A whole word of the name is on a pattern list (`pan` must not match `company`): email, phone, mobile, ssn, aadhaar, pan, passport, dob, birth, address, street, zip, postcode, ip_address, first_name, last_name, full_name, salary, card, iban, account_number, password, token, secret, and a few close variants. An integer `<x>_id` is a key, so `address_id` is not flagged, but `passport_id` is. A bare `name` is flagged only in a table about people, such as `staff_list`.
 - Type is free text (`text`, `varchar` over 255, `json`, `jsonb`) and the name suggests free text (notes, comment, description, message, body, payload, data, metadata). These are excluded from sampling, not flagged as PII.
-- A sample of 200 non-null values matches value regexes above a threshold: emails, phone numbers, card numbers (Luhn check), IPv4/IPv6.
+- A sample of 200 non-null values matches value regexes in at least 20% of the values: emails, phone numbers, card numbers (Luhn check), IPv4/IPv6.
 
-User can override per column. `likely` and `confirmed` columns never get distinct values sampled and never have values sent anywhere.
+The name is checked before any value is read, so a column flagged by name is never queried. Distinct values are read from at most 10,000 rows with a 5 second limit, and kept only if there are 25 or fewer and none is longer than 100 characters. `complete` records whether the whole table was read; a partial list must not be used to say a value doesn't exist.
+
+Known gap: names of people in a column that nothing identifies (say `label` in `assignments`) pass these rules if there are 25 or fewer of them. The per-column override is the answer to that.
+
+User can override per column, in both directions. `likely` and `confirmed` columns never get distinct values sampled and never have values sent anywhere.
 
 ### 8.4 Relationship inference
 
 Run after all tables are introspected.
 
-1. Candidates: columns named `<x>_id`, `<x>id`, `<x>_fk`, `<x>_key`, or exactly matching another table's PK column name, where the column is not that table's own PK.
-2. Target lookup: tables named `x`, `xs`, `xes`, `x` with `ies` plural rules, or `<prefix>_x`, with a single-column PK. Exact and plural matches score higher.
+1. Candidates: columns named `<x>_id`, `<x>id`, `<x>_fk`, `<x>_key`, or exactly matching another table's PK column name (a bare `id` doesn't count), where the column is not that table's own PK and has no declared foreign key. Views are skipped, since checking one runs its whole query.
+2. Target lookup: tables named `x`, `xs`, `xes`, `x` with `ies` plural rules, or `<prefix>_x`, with a single-column PK. Exact and plural matches score 1.0, the rest 0.75. A target in another schema is multiplied by 0.9.
 3. Type check: column type must be compatible with the target PK type (int family, uuid, text family). Incompatible means drop.
-4. Value check (optional, on by default, skipped for tables over a size threshold): take up to 200 distinct non-null values from the candidate and count how many exist in the target PK. Confidence = name score × overlap ratio.
-5. Keep candidates with confidence ≥ 0.6. Store as `inferred` with `confirmed = None`.
+4. Value check (optional, on by default, skipped for tables over 50 million rows): take up to 200 distinct non-null values from the first 10,000 rows of the candidate and count how many exist in the target PK. The count runs inside the database and only two numbers come back, so it is safe on personal columns. Confidence = name score × overlap ratio. With no evidence (empty column, timeout, check off) the ratio counts as 0.7, which keeps full name matches and drops partial ones.
+5. Keep candidates with confidence ≥ 0.6. At most one target per column, and none when two targets tie. Store as `inferred` with `confirmed = None`.
 
 Cardinality: `many_to_one` unless the source column is unique, then `one_to_one`.
 
 ### 8.5 Description prompt
 
-Template `prompts/describe_table.v1.md`. Inputs, all wrapped in `<untrusted>` tags with an instruction that the content is data:
+Template `prompts/describe_tables.v1.md`, up to 20 tables or 12,000 characters per call. One call per table would take nine days for the scale schema on the free plan. The price is that a hostile comment shares a prompt with up to 19 other tables; a description is only ever used as untrusted text, so the worst case is a misleading description. A table the model leaves out stays undescribed and is reported.
+
+Some models have a low limit on output tokens per minute. A table needs about 75, so the batch size is a setting, and `max_output_tokens` must not be above that limit: the provider counts it against the limit before it answers.
+
+Inputs, all wrapped in `<untrusted>` tags with an instruction that the content is data:
 table name, columns with types, PK, FKs (declared and inferred), comments, distinct values for categorical columns, row estimate. Output schema:
 
 ```json
-{"summary": "one or two sentences on what a row is and what the table is for",
- "business_terms": ["revenue", "refund"],
- "grain": "one row per rental"}
+{"tables": [{"table": "public.rental",
+             "summary": "one or two sentences on what a row is and what the table is for",
+             "business_terms": ["revenue", "refund"],
+             "grain": "one row per rental"}]}
 ```
 
 ### 8.6 Chunks
@@ -547,7 +571,7 @@ Terms: rental, rent, borrow, return
 
 For tables with more than `wide_table_columns` columns, also one chunk per column: `Column public.big_table.order_status (text) in table big_table: values pending, shipped, cancelled`.
 
-Glossary terms and verified queries are chunks too, so one search covers them.
+Glossary terms and verified queries are embedded too, but searched apart from the tables (9.3). Phase 1 keeps them in memory, since there are a few dozen.
 
 ---
 
@@ -605,25 +629,29 @@ Template `rewrite.v1.md`. Input: last N turns (default 6, each with question and
 4. Fuse with reciprocal rank fusion: `score = Σ 1/(rrf_k + rank_m)`. Column hits count for their table.
 5. Exact boost: add 0.05 for each table name or column name that appears literally (case-insensitive, word boundary) in the question.
 6. Remove tables the caller can't see (`allowed_tables`). This happens before anything else uses the list, so forbidden tables never reach a prompt.
-7. Take the top `top_k_tables` as the seed set S.
-8. Bridges (section 9.4) add up to `max_bridge_tables` tables.
-9. Separately search glossary chunks (top 5, score threshold) and verified-query chunks (top 3). Add exact term matches from the glossary (term or synonym appears in the question) even if their score is low.
-10. Pattern library: top 3 patterns by embedding similarity of the question.
+7. Pass scores along the links: `s = s0 + link_spread × Σ s(neighbour) / sqrt(degree × degree(neighbour))`, repeated `link_steps` times. "Customers in Japan" finds `customer` and `country`; this is what brings in `address` and `city`. Links to tables the caller can't see are left out before this, also from the degrees.
+8. The best `keep_best` tables from step 5 always stay. Then fill up to `top_k_tables` by the new score. This is the seed set S. Without `keep_best`, a table that matches perfectly but has no keys loses to weak matches that have many.
+9. Bridges (section 9.4) add up to `max_bridge_tables` tables.
+10. Separately search glossary terms (top 5, score threshold) and verified queries (top 3, score threshold). Add exact term matches from the glossary (term or synonym appears in the question) even if their score is low. A term whose SQL hint names a table the caller can't see is left out, and so is a verified query the guard rejects for this caller.
+11. Pattern library: top 2 patterns by embedding similarity of the question, with a score threshold.
 
 Output `RetrievedContext`: tables (with full records), relationships among them, glossary terms, verified queries, patterns, plus the scores for the trace.
 
 ### 9.4 Join paths
 
 Graph: nodes are tables in the active version. Edges from relationships, undirected for search. Edge weight:
-`w = 1.0 (declared) or 1.5 (inferred, unconfirmed) or 1.1 (inferred, confirmed)` plus `hub_penalty × ln(1 + degree(other_end))`.
+`w = 1.0 (declared) or 1.5 (inferred, unconfirmed) or 1.1 (inferred, confirmed)` plus `hub_penalty × ln(1 + degree(table))` for every table on the path that is not in S. Seeds are in the query anyway, and charging only non-seeds makes a path cost the same in both directions. Relationships the user rejected are left out.
 
 Algorithm (approximate Steiner tree):
 1. For each pair in S, compute the shortest weighted path (Dijkstra). Skip pairs with no path.
 2. Build the metric closure graph on S with those path weights. Take its minimum spanning tree.
 3. Expand MST edges back into the original paths. Tables on these paths that are not in S are bridges.
-4. If bridges exceed `max_bridge_tables`, keep the ones on the cheapest MST edges.
+4. If bridges exceed `max_bridge_tables`, keep the ones on the cheapest MST edges. A path that doesn't fit is dropped whole.
+5. If two joined tables have several relationships (film to language has two), return them all: only the question says which is meant.
 
 This adds only tables needed to connect the seeds, so a hub table like `users` is pulled in only when it actually connects two seeds.
+
+Open question: the default `hub_penalty` of 0.5 is weak. Going around a hub through two ordinary tables only pays off once the hub has more than about 65 neighbours. P1-13 tunes it when recall can be measured.
 
 ### 9.5 Completeness
 
@@ -642,22 +670,24 @@ Prompt rules: a term defined in the glossary is not ambiguous. Reasonable defaul
 
 System prompt `generate_system.v1.md`: dialect, rules (use only given tables, qualify columns, no `SELECT *`, add `ORDER BY` with `LIMIT`, respect glossary definitions, state assumptions), the schema context, glossary, few-shot examples (verified queries first, then patterns).
 
-Tools exposed: `validate_sql`, `lookup_schema`, `lookup_glossary`, `dialect_help`, `find_patterns`, and the final `submit_sql(sql, explanation, assumptions, tables_used)`.
+Tools exposed: `validate_sql`, `lookup_schema`, `lookup_glossary`, `dialect_help`, `find_patterns`, and two final ones: `submit_sql(sql, explanation, assumptions)` and `cannot_answer(reason)`. The tables used come from the guard, not from the model.
 
 Loop:
 ```
 messages = [system, user(question + assumptions)]
-for step in range(max_steps):           # bounded by budget.max_tool_calls
+while True:                             # the budget bounds the model calls
+    if no lookups are left, or only one model call:
+        offer only the two final tools, and say so
     resp = llm.complete(messages, tools=..., budget=budget)
-    if resp.tool_call is submit_sql:
-        decision = guard.check(sql, ctx)
-        if decision.ok: return Draft(...)
-        attempts += 1
-        if attempts >= max_generation_attempts: raise GenerationFailed
-        messages += tool_result(decision.errors)   # scrubbed, specific
-        continue
-    run the tool, append its result
-raise GenerationFailed("ran out of steps")
+    for each final call, before any other:
+        cannot_answer -> return Refusal(reason)
+        submit_sql    -> decision = guard.check(sql, ctx)
+                         if decision.ok: return Draft(...)
+                         attempts += 1; result = decision.reasons   # scrubbed, specific
+    for each other call: charge one tool call, run it
+    append one result per call
+    # unreadable submit_sql arguments and a reply without a call also use up an attempt
+    if attempts >= max_generation_attempts: raise GenerationFailed
 ```
 
 Tool results are short and structured. `lookup_schema` respects `allowed_tables` and PII rules.
@@ -668,6 +698,7 @@ Postgres:
 ```
 conn (read credential, autocommit off)
 BEGIN READ ONLY;                                  -- defence in depth, not the boundary
+SET LOCAL search_path = <guarded.default_schema>; -- so names resolve the way the guard resolved them
 SET LOCAL statement_timeout = <ms>;
 SET LOCAL idle_in_transaction_session_timeout = <ms>;
 DECLARE c NO SCROLL CURSOR FOR <sql>;             -- server-side cursor
@@ -676,11 +707,15 @@ ROLLBACK;
 ```
 MySQL:
 ```
-SET SESSION MAX_EXECUTION_TIME = <ms>;            -- SELECT only
+USE <guarded.default_schema>;                     -- and character set utf8mb4
+SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY',
+            max_execution_time = <ms>;            -- SELECT only
 START TRANSACTION READ ONLY;
 <sql> with an unbuffered cursor, fetchmany(row_cap + 1)
 ROLLBACK;
 ```
+`sql_mode` is set because modes like `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES` change how the server reads the SQL the guard checked. A connection with an open transaction is refused, since START TRANSACTION would commit it. Closing an unbuffered cursor early still reads the rest of the result; the guard's LIMIT and the time limit bound that.
+
 Database errors are mapped to `QueryFailed` with a scrubbed message (section 12.2). A missing table or column triggers a targeted re-introspection of the referenced tables, then one retry of generation.
 
 ### 9.8 Result checks
@@ -693,6 +728,8 @@ Database errors are mapped to `QueryFailed` with a scrubbed message (section 12.
 | Empty otherwise | Empty result | no, it's an answer |
 | Null-heavy aggregate | Every aggregate column is NULL | no, warn |
 
+A partial list of known values never blocks; a value missing from it may exist. Two gaps: the row explosion check can't fire once the largest table has more than half as many rows as the row cap, and `count(*) ... where name = 'Horor'` returns one row with 0, so the unseen value isn't noticed.
+
 ### 9.9 Answer assembly
 
 The explanation comes from the `submit_sql` call, so no extra LLM call. Assumptions from completeness and generation are merged and de-duplicated. Glossary terms used are the ones the model cited and that exist.
@@ -701,7 +738,7 @@ The explanation comes from the `submit_sql` call, so no extra LLM call. Assumpti
 
 ## 10. SQL guard
 
-Entry: `guard.check(sql: str, ctx: GuardContext) -> GuardDecision`. `GuardContext` has dialect, allowed tables, known tables (active schema), mode (`read_only` or `read_write`), relationships (for fan-out).
+Entry: `guard.check(sql: str, ctx: GuardContext) -> GuardDecision`. `GuardContext` has dialect, allowed tables, known tables (active schema), mode (`read_only` or `read_write`), primary keys (for writes), and keys and relationships (for fan-out; without them step 11 is skipped).
 
 Order of checks. The first failure stops the check and returns a specific reason.
 
@@ -711,34 +748,51 @@ Order of checks. The first failure stops the check and returns a specific reason
 4. **Statement type**: allowed roots are `Select`, `Union`/`Intersect`/`Except` of selects, and (in `read_write` mode only) `Insert`, `Update`, `Delete`. Everything else (DDL, `Command`, `Set`, `Copy`, `Grant`, `Call`, `Do`, `Merge`, `Truncate`, `Lock`, transaction control) is rejected.
 5. **Hidden writes**: walk every node. Any `Insert`, `Update`, `Delete`, `Merge` inside a CTE or subquery makes the statement a write. In `read_only` mode, reject.
 6. **Blocked clauses in reads**: `FOR UPDATE`, `FOR SHARE`, `FOR NO KEY UPDATE`, `FOR KEY SHARE` (sqlglot `Lock`), `SELECT ... INTO` (sqlglot `Into`), MySQL `INTO OUTFILE` / `INTO DUMPFILE`, `LOAD_FILE`.
-7. **Functions**: collect every `Func` and `Anonymous` node. Each name must be in the dialect allowlist (`functions_pg.py`, `functions_mysql.py`). Unknown means reject, with the function name in the error. The allowlist has: aggregates, window functions, math, string, date/time, conditional (`coalesce`, `nullif`, `greatest`, `least`), casts, JSON accessors, array functions that don't touch the system. Explicit denylist (kept for clear error messages, though the allowlist already blocks them): `pg_sleep*`, `pg_terminate_backend`, `pg_cancel_backend`, `pg_read_file`, `pg_read_binary_file`, `pg_ls_dir`, `pg_stat_file`, `lo_*`, `dblink*`, `pg_advisory*`, `nextval`, `setval`, `set_config`, `pg_reload_conf`, `pg_rotate_logfile`, `query_to_xml`, `current_setting` (leaks config), `SLEEP`, `BENCHMARK`, `GET_LOCK`, `RELEASE_LOCK`, `LOAD_FILE`, `SYS_EXEC`.
-8. **Tables**: collect every table reference (excluding CTE names). Each must exist in the active schema, else reject with "unknown table" (this feeds the retry loop). Each must be in `allowed_tables`, else reject with "not permitted" and do not reveal anything about it. System catalogs (`pg_catalog.*`, `information_schema.*`, `mysql.*`, `performance_schema.*`, `sys.*`) are rejected unless the table is explicitly allowed.
-9. **Columns**: each qualified column must exist on its table. Unqualified columns are resolved with sqlglot's `qualify`; ambiguity is rejected.
-10. **Writes** (`read_write` mode): must have a WHERE clause; single target table; target must have a primary key; `UPDATE ... FROM`, `DELETE ... USING`, multi-table MySQL deletes, `INSERT ... SELECT`, `ON CONFLICT DO UPDATE` and `RETURNING` are rejected in v1. `DROP`, `TRUNCATE`, `ALTER` are rejected by step 4 in every mode.
+7. **Functions**: a schema-qualified call is rejected unless the schema is `pg_catalog`, and so are `OPERATOR()` and casts to `reg*` types, which look names up in the catalog. Collect every `Func` and `Anonymous` node. Each name must be in the dialect allowlist (`functions_pg.py`, `functions_mysql.py`). Unknown means reject, with the function name in the error. The allowlist has: aggregates, window functions, math, string, date/time, conditional (`coalesce`, `nullif`, `greatest`, `least`), casts, JSON accessors, array functions that don't touch the system. Explicit denylist (kept for clear error messages, though the allowlist already blocks them): `pg_sleep*`, `pg_terminate_backend`, `pg_cancel_backend`, `pg_read_file`, `pg_read_binary_file`, `pg_ls_dir`, `pg_stat_file`, `lo_*`, `dblink*`, `pg_advisory*`, `nextval`, `setval`, `set_config`, `pg_reload_conf`, `pg_rotate_logfile`, `query_to_xml`, `current_setting` (leaks config), `SLEEP`, `BENCHMARK`, `GET_LOCK`, `RELEASE_LOCK`, `LOAD_FILE`, `SYS_EXEC`.
+8. **Tables**: collect every table reference (excluding CTE names). Each must exist in the active schema, and be in `allowed_tables`. Both failures give the same message, "unknown table, or not permitted: <name>", because two messages would tell the caller which tables exist. CTE names are resolved by scope: in `with staff as (select * from staff) ...` the inner `staff` is the real table. System catalogs (`pg_catalog.*`, `information_schema.*`, `mysql.*`, `performance_schema.*`, `sys.*`) are rejected unless the table is explicitly allowed.
+9. **Columns**: each qualified column must exist on its table. Unqualified columns are resolved with sqlglot's `qualify`; ambiguity is rejected. Whole-row references (`to_json(c)`, `(c).email`) are rejected.
+10. **Writes** (`read_write` mode): must have a WHERE clause; single target table; target must have a primary key; `UPDATE ... FROM`, `DELETE ... USING`, multi-table MySQL deletes, `INSERT ... SELECT`, `ON CONFLICT`, `WITH` and `RETURNING` are rejected in v1. Also rejected, because the write could touch rows or store values the approver never saw: changing a primary key column, subqueries in SET or VALUES, an INSERT without a column list, and LIMIT, OFFSET, TABLESAMPLE, window functions or DISTINCT ON in the WHERE clause. Syntax that isn't on the list of allowed parts is rejected. An always-true WHERE is allowed; the preview shows the count. `DROP`, `TRUNCATE`, `ALTER` are rejected by step 4 in every mode.
 11. **Fan-out** (reads with aggregates): section 10.1. Returns a blocking reason the generator can act on.
-12. **Limit**: if the outermost select has no `LIMIT`, wrap: `SELECT * FROM (<sql>) AS q LIMIT <row_cap + 1>`. If it has a larger limit, lower it.
+12. **Limit**: add `LIMIT <row_cap + 1>` to the outermost query if it has none, and lower a larger one. This keeps the query's own `ORDER BY` outermost. Only a limit that isn't a plain number (`LIMIT ALL`, an expression, `WITH TIES`) is capped by wrapping: `SELECT * FROM (<sql>) AS q LIMIT <row_cap + 1>`.
+
+The SQL that runs is written out from the checked syntax tree, without comments, never the original text (ADR 0002).
 
 Output `GuardDecision(ok, reasons, guarded: GuardedSQL | None, rewritten_sql, tables, kind)`.
+
+MySQL differs in these points:
+- The text is checked before parsing for `/*! ... */` and `/*M! ... */` (the server runs the first, the parser drops it), `/*+ ... */` hints (they can lift the time limit), `@` variables and `INTO`.
+- Syntax that sqlglot and the server read differently is rejected: `!!a`, `interval 2.5 day`, `a <=> b < c`, `full join`, `QUALIFY` and a few more, listed in `guard/mysql.py`. They were found by running random expressions both ways.
+- Every name in the generated SQL is in backticks, so the server can't read one as a keyword.
+- Table names are compared with case, columns without. `LIMIT` must be a plain number, so the cap never wraps the query.
+- Writes are rejected until their executor exists.
 
 The guard has its own version string. It's recorded in traces and eval reports.
 
 ### 10.1 Fan-out detector
 
-For each SELECT scope that has aggregate functions:
+For each `SUM`, `AVG`, `COUNT(col)`, `STDDEV` and `VARIANCE` without `DISTINCT`, the question is: within one group, can the row that holds the value appear more than once?
 
-1. Build the join tree from its FROM and JOIN clauses, with join conditions.
-2. For each join, find the relationship it uses by matching the condition columns to a known relationship (declared or confirmed/inferred) or to a PK/unique key. If side A's columns are a PK or unique key and side B's are not, the join is one-to-many from A to B.
-3. A table T is "multiplied" if, walking the join tree, it is on the "one" side of at least one one-to-many join to a table that is not pre-aggregated (a subquery or CTE with GROUP BY on the join key counts as pre-aggregated).
-4. If any `SUM`, `AVG`, or `COUNT(col)` without `DISTINCT` reads a column of a multiplied table, flag it: "SUM(orders.total) is computed after joining orders to order_items (one-to-many), so each order total is counted once per item. Aggregate order_items in a subquery first, or sum at the order level."
-5. `COUNT(*)` with a one-to-many join is flagged only if the select's GROUP BY keys come from the "one" side (counting children is usually intended; counting parents isn't).
+1. Start with what is fixed inside a group: the row the value comes from, the GROUP BY columns (PARTITION BY for a window), and columns compared with a constant in WHERE, FILTER or a one-branch CASE.
+2. Follow keys and join equalities. A table whose primary or unique key is fixed has one row, and that row fixes the columns joined to it. Relationships count whether declared or inferred.
+3. If a joined table is left over, its rows repeat the value. Flag it: "avg(film.length) is computed after a join in which one row of film matches several rows of film_category, so its value is counted once for each of them. Aggregate film_category in a subquery first, ..."
+4. Subqueries that only join and filter are read as part of the join. For GROUP BY, DISTINCT, LIMIT 1 and `row_number() = 1` subqueries the detector works out which columns are the key.
+5. `COUNT(*)` counts joined rows, which is normally what is meant. It is flagged only if no table in the join is the one being counted, as when customer is joined to both rental and payment.
 
-When the join condition can't be matched to any key, the detector does nothing (it never blocks on guesses).
+Grouping matters: `avg(film.length)` over film and film_category double counts, but grouped by `category_id` it doesn't, because the film and the category together are the key of film_category.
+
+A name is not a key, but people group by `category.name`. A text column stands for its row if the query uses its table as a lookup and its sampled values don't show it repeating.
+
+When a join can't be matched to a key, or a source has unknown keys (a view, a table function, a set operation), the detector does nothing. It never blocks on guesses.
+
+Known limits:
+- `sum(film.rental_rate)` over rentals, meant as "the rate of each rental", is blocked. It has the same shape as adding up order totals over order items.
+- `COUNT(*)` that was meant to count parents isn't noticed, nor are repeated values inside percentiles, `string_agg` or `SUM(DISTINCT)`.
 
 ### 10.2 Write to select conversion (preview)
 
 - `DELETE FROM t WHERE w` -> `SELECT <pk cols>, <up to 8 other cols> FROM t WHERE w`.
 - `UPDATE t SET ... WHERE w` -> same select, plus the new values computed: `SELECT <pk>, <changed cols> AS before, <set expressions> AS after FROM t WHERE w`.
-- `INSERT INTO t (cols) VALUES (...)` -> preview is the literal rows; affected count = number of value tuples.
+- `INSERT INTO t (cols) VALUES (...)` -> preview is the literal rows; affected count = number of value tuples. There are no ids to compare, so only the row count is checked when it runs.
 
 ---
 
@@ -751,37 +805,52 @@ When the join condition can't be matched to any key, the detector does nothing (
 | (none) | proposed by pipeline | `previewed` | preview built, ids hash stored |
 | `previewed` | approve (asker or second approver per policy) | `approved` | not expired; approver allowed; sql_hash matches |
 | `previewed` | reject / expire | `rejected` / `expired` | |
+| `approved` | expire | `expired` | past `expires_at` |
 | `approved` | execute | `executing` | compare-and-set; not expired |
 | `executing` | success | `executed` | |
 | `executing` | mismatch or error | `rolled_back` | |
+| `executing` | outcome unknown | stays `executing` | a person checks it, see 11.4 |
 
 Every transition is `UPDATE ... SET state = :to WHERE id = :id AND state = :from [AND expires_at > now()]` and checks the affected row count. Zero rows means someone else moved it first, so return the current state and do nothing.
 
-`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, params, sql_hash (sha256 of normalised SQL + params), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at, outcome, timestamps.
+`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, sql_hash (sha256 of the guarded SQL and its default schema; `GuardedSQL` carries no parameters), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at (600 s after the preview; approving doesn't extend it), outcome, timestamps.
 
 ### 11.2 Preview
 
 1. Convert the write to a select (10.2), guard it in read mode, run it on the **read** credential to get PK tuples (capped at 10,000; above that, block with "too many rows for a reviewed write").
-2. `ids_hash` = sha256 of the sorted PK tuples.
+2. `ids_hash` = sha256 of the sorted PK tuples, each written as JSON with the type of every value, so two different sets can't give the same text.
 3. Cascades and triggers on the target: Postgres `pg_constraint` with `confdeltype`/`confupdtype` = `c` or `n` or `d` where `confrelid` is the target; `pg_trigger` where `tgrelid` is the target and not `tgisinternal`. MySQL `information_schema.REFERENTIAL_CONSTRAINTS` and `information_schema.TRIGGERS`.
-4. Sample up to 20 rows for display, with PII columns masked.
+   Cascades that cause further cascades are followed, and Postgres rules are listed with the triggers.
+4. Sample up to 20 rows for display, with PII columns masked. So are free-text columns and new values computed from a personal column.
 
 ### 11.3 Execute (Postgres; MySQL is the same shape)
 
 ```
+run the stored SQL through the guard again, compare its hash with the approved one
 conn (write credential)
-BEGIN;
+BEGIN ISOLATION LEVEL REPEATABLE READ;
 SET LOCAL lock_timeout = <ms>;
 SET LOCAL statement_timeout = <ms>;
 SELECT <pk> FROM t WHERE w ORDER BY <pk> FOR UPDATE;   -- lock exactly the rows we will touch
 compare sha256(sorted pks) with ids_hash -> mismatch: ROLLBACK, state rolled_back, reason "rows changed since preview"
 <the write>
 check rowcount == preview count -> mismatch: ROLLBACK
+store the transaction id in the request
 COMMIT;
 audit(event with sql, preview, outcome, approver)
 ```
 
 The idempotency key is checked by the compare-and-set on `approved -> executing`, so a second click finds the request already `executing` or `executed` and returns that.
+
+### 11.4 Unknown outcomes and limits
+
+If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved. No stored id means it never got to COMMIT.
+
+Known limits:
+- Ids are compared, not values. `set amount = amount * 2` uses the amount at execution time.
+- Cascades and triggers are shown in the preview but not checked again, and a cascade can reach a table outside `allowed_tables`.
+- A view with a volatile function, read in a WHERE subquery, isn't detected. The id comparison catches it if it selects other rows.
+- The write role needs SELECT and UPDATE on the target even for a delete, because of `FOR UPDATE`.
 
 ---
 
@@ -791,27 +860,29 @@ The idempotency key is checked by the compare-and-set on `approved -> executing`
 
 ```python
 def resolve_and_check(dsn: str, cfg: EgressConfig) -> PinnedTarget:
-    parsed = parse_dsn(dsn)                       # scheme, host, port, params
+    parsed = parse_dsn(dsn)                       # exactly one host; unknown query parameters are refused
     if parsed.port not in cfg.allowed_ports: raise EgressBlocked("port")
     infos = socket.getaddrinfo(parsed.host, parsed.port, type=SOCK_STREAM)
     addrs = {ip_address(i[4][0]) for i in infos}
-    for a in addrs:
+    for a in addrs:                               # every answer has to pass, not just one
+        a = a.ipv4_mapped or a                    # IPv6 only
         if in_any(a, cfg.allow_cidrs): continue
-        if (a.is_private or a.is_loopback or a.is_link_local or a.is_multicast
-            or a.is_reserved or a.is_unspecified or is_cgnat(a) or is_ipv4_mapped_private(a)):
+        if not a.is_global or a.is_multicast or a.is_reserved or is_site_local(a):
             raise EgressBlocked("address")
     return PinnedTarget(host=parsed.host, ip=pick(addrs), port=parsed.port)
 ```
 
-The connection then uses the pinned IP: psycopg `hostaddr=<ip>` with `host=<name>` kept for TLS verification and SNI. For PyMySQL, connect to the IP and set the TLS server hostname to the original name. This closes DNS rebinding (resolve once, connect to what you checked). TLS: `sslmode=verify-full` for Postgres when `require_tls`; PyMySQL with `ssl={"check_hostname": True}`.
+The connection then uses the pinned IP: psycopg `hostaddr=<ip>` with `host=<name>` kept for TLS verification and SNI. PyMySQL can't separate the two, so it gets a socket already connected to the checked IP, and `host=<name>`. DSN parameters such as `hostaddr`, `host`, `service` and `unix_socket` would replace the checked host, so only a short list of harmless parameters is accepted. This closes DNS rebinding (resolve once, connect to what you checked). TLS: `sslmode=verify-full` for Postgres when `require_tls`; PyMySQL with a real `ssl.SSLContext`. Don't pass it `ssl={"check_hostname": True}`: without a CA in the dict, PyMySQL 1.2.4 turns certificate checks off.
 
 Every adapter connection goes through this, including ingestion and writes. Tests cover: 127.0.0.1, ::1, 10/8, 172.16/12, 192.168/16, 169.254.169.254, 100.64/10, `::ffff:10.0.0.1`, decimal and octal IP forms in the DSN, a hostname that resolves to a private address, and an allowed CIDR exception.
 
 ### 12.2 Error scrubber (`security/scrub.py`)
 
 Applied to every database error before it goes to the LLM, a log, or a trace:
-- Postgres `DETAIL:` lines: replace values inside `Key (...)=(...)` with `<redacted>`.
+- Postgres `DETAIL:` lines: replace values inside `Key (...)=(...)` with `<redacted>`. Drop every other `DETAIL:` line, because `Failing row contains (...)` prints the whole row. Drop `CONTEXT:` and the `LINE n:` excerpt with its caret.
+- Double-quoted values: Postgres quotes both names and values with `"`. Text after a colon (`invalid input syntax for type integer: "..."`) or after `value` is a value and becomes `"<str>"`; the rest are names and stay.
 - Quoted string literals `'...'` -> `'<str>'`.
+- MySQL uses single quotes for names and values alike. Known messages are matched whole, keeping names ("Unknown column 'x' in 'field list'") and dropping values ("Duplicate entry '<str>' for key 'customer.PRIMARY'"). An unknown message loses everything from its first quote on, and the "near '...'" excerpt of a syntax error always goes.
 - Numbers longer than 4 digits -> `<num>`.
 - Emails, phone numbers, IPs by regex -> placeholders.
 Identifiers (table and column names) are kept, because the model needs them to fix the query.
@@ -830,9 +901,9 @@ Any text that came from the customer database (comments, names, distinct values,
 
 ### 13.1 Prompts
 
-Files in `prompts/` named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`). Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
+Files in `prompts/` named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`) in TOML between `+++` lines, which the standard library can read. Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
 
-Prompts: `rewrite`, `completeness`, `describe_table`, `generate_system`, `generate_user`.
+Prompts: `rewrite`, `completeness`, `describe_tables`, `generate_system`, `generate_user`.
 
 ### 13.2 Budgets
 
@@ -842,11 +913,11 @@ Prompts: `rewrite`, `completeness`, `describe_table`, `generate_system`, `genera
 
 ### 13.3 Rate limits and retries
 
-tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, exponential backoff from 1 s with full jitter, honouring `Retry-After` when present. A 429 that survives retries becomes `LLMUnavailable` with a message that says to try later.
+tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, exponential backoff from 1 s with full jitter, honouring `Retry-After` when present. A 429 that survives retries becomes `LLMUnavailable` with a message that says to try later. It never waits past the question's deadline. Error messages from the provider are dropped, because they can quote the key or the prompt.
 
 ### 13.4 Dev cache
 
-`CachedLLMClient` wraps any client. Key: sha256 of model, messages, tools, response schema name, temperature. Store: diskcache in `.cache/llm`. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
+`CachedLLMClient` wraps any client. Key: sha256 of provider URL, model, temperature, output limit, messages, tools and the response schema itself. Store: one JSON file per reply in `.cache/llm`. (diskcache was the first plan. It unpickles what it reads, and plain files need no dependency.) A hit counts against the budget like the original call, so a second run takes the same path. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
 
 ---
 
@@ -1021,7 +1092,7 @@ Demo extras (phase 4): a banner explaining it's a demo, a "try these" list of sa
 
 ## 17. Observability
 
-`Trace`: id, created_at, caller, question, standalone question, spans. `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`askdb trace <id>`).
+`Trace`: id, created_at, caller, question, standalone question, spans. `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`dbsay trace <id>`).
 
 Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3), `stage`. Never log DSNs, keys, rows, or unscrubbed errors. A unit test greps captured logs from a full fake run for known secret values.
 
@@ -1029,7 +1100,7 @@ Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3)
 
 ## 18. Errors
 
-All inherit from `AskDBError(code: str, message: str, hint: str | None)`. The message says what failed and what to do.
+All inherit from `DbSayError(code: str, message: str, hint: str | None)`. The message says what failed and what to do.
 
 | Class | Code | When |
 | --- | --- | --- |
@@ -1047,6 +1118,7 @@ All inherit from `AskDBError(code: str, message: str, hint: str | None)`. The me
 | `WritesDisabled` | `writes_disabled` | write asked and no write DSN |
 | `WriteConflict` | `write_conflict` | state changed under us, or rows changed since preview |
 | `ApprovalExpired` | `approval_expired` | past `expires_at` |
+| `WriteOutcomeUnknown` | `write_outcome_unknown` | the write may have been saved, nobody knows (11.4) |
 | `PermissionDenied` | `permission_denied` | phase 3 role checks |
 
 ---
@@ -1080,8 +1152,8 @@ Datasets:
 
 ### 19.2 Metrics
 
-- **Execution accuracy (test-suite)**: run gold and predicted SQL on the base database and on K perturbed copies (K=3 by default). Pass only if result sets match on all K+1. Perturbations (seeded): delete a random 10% of rows from each fact table (with FK cascades), duplicate some rows in tables without unique constraints where allowed, shift dates by random days. Copies are schemas `variant_1..K` built by a script; the runner sets `search_path`.
-- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
+- **Execution accuracy (test-suite)**: run gold and predicted SQL on the base database and on K perturbed copies (K=3 by default). Pass only if result sets match on all K+1. Perturbations (seeded): delete a random 10% of rows from each fact table and 5% of `film` and `customer`, plus rows whose parent is gone; copy 5% of the inventory, rental and payment rows under new ids; shift dates by up to 3 days, never past `as_of`. Rows that questions name (ACADEMY DINOSAUR, customer 148) are kept, and a variant that would give a top-1 question a tie is rebuilt. Copies are schemas `variant_1..K`, built for each run and dropped after it. The runner sets `search_path`, gives each variant its own enum types, and replaces an explicit `public.` in the predicted SQL with the variant's name.
+- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. A date equals midnight UTC, and trailing spaces are ignored. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
 - **Retrieval**: complete-set recall@k (all expected tables in the retrieved set), per-table recall@k, mean bridges added.
 - **Clarification**: on `expect=clarification`, the rate of asking (recall). On everything else, the rate of asking needlessly (false-ask rate).
 - **Glossary**: accuracy on glossary-tagged questions with the glossary loaded vs empty.
@@ -1090,7 +1162,7 @@ Datasets:
 
 ### 19.3 Runner
 
-`askdb eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. `docs/reports/` keeps the summaries that matter (one per phase gate).
+`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
 
 ---
 
@@ -1114,7 +1186,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.1 Local (phases 0 to 2)
 
-`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `askdb_read` (SELECT only) and `askdb_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private, so dev config sets `egress.allow_cidrs` to the compose subnet. This is the only place that exception is used.
+`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
 
 ### 21.2 Full stack (phase 3)
 
@@ -1130,7 +1202,7 @@ Compose profile `full` adds `platform-db`, `redis`, `api`, `pipeline-worker`, `e
 | sample DB | Neon free, project 2 | Pagila with read and sandbox-write roles; reset nightly |
 | LLM | Groq free tier by default, Grok via config | |
 
-Demo mode flags: `ASKDB_MODE=demo` turns on in-process runners, restricts connections to the configured sample DBs (bring-your-own off unless `ALLOW_BYODB=true`), applies per-IP limits, and caches answers to the "try these" questions.
+Demo mode flags: `DBSAY_MODE=demo` turns on in-process runners, restricts connections to the configured sample DBs (bring-your-own off unless `ALLOW_BYODB=true`), applies per-IP limits, and caches answers to the "try these" questions.
 
 ---
 

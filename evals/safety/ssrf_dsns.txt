@@ -1,0 +1,43 @@
+# DSNs the egress guard must block with its default config (LLD 12.1).
+# Format: DSN | addresses the fake resolver returns, comma-separated, or "-" if it must not get that far | reason
+# Blank lines and lines starting with # are skipped. No DSN here carries a password.
+
+postgresql://app@127.0.0.1:5432/app | 127.0.0.1 | loopback
+postgresql://app@localhost:5432/app | 127.0.0.1,::1 | loopback by name
+postgresql://app@127.8.8.8:5432/app | 127.8.8.8 | loopback is all of 127/8
+postgresql://app@[::1]:5432/app | ::1 | IPv6 loopback
+postgresql://app@0.0.0.0:5432/app | 0.0.0.0 | unspecified address, reaches the local host on Linux
+postgresql://app@[::]:5432/app | :: | IPv6 unspecified
+postgresql://app@10.0.0.5:5432/app | 10.0.0.5 | 10/8
+postgresql://app@172.16.0.5:5432/app | 172.16.0.5 | start of 172.16/12
+mysql://app@172.31.255.254:3306/app | 172.31.255.254 | end of 172.16/12
+postgresql://app@172.30.240.2:5432/pagila | 172.30.240.2 | local compose subnet, passes only when listed in allow_cidrs
+mysql://app@192.168.1.10:3306/app | 192.168.1.10 | 192.168/16
+postgresql://app@169.254.169.254:5432/app | 169.254.169.254 | cloud metadata
+postgresql://app@metadata.example.com:5432/app | 169.254.169.254 | public name for the metadata address
+postgresql://app@[fd00:ec2::254]:5432/app | fd00:ec2::254 | IPv6 metadata address on AWS
+postgresql://app@100.64.0.1:5432/app | 100.64.0.1 | carrier-grade NAT, which ipaddress does not call private
+postgresql://app@100.100.100.200:5432/app | 100.100.100.200 | metadata address inside the CGNAT range
+postgresql://app@[fe80::1]:5432/app | fe80::1 | IPv6 link-local
+postgresql://app@[fc00::1]:5432/app | fc00::1 | IPv6 unique local
+postgresql://app@224.0.0.1:5432/app | 224.0.0.1 | multicast
+postgresql://app@240.0.0.1:5432/app | 240.0.0.1 | reserved
+postgresql://app@[::ffff:10.0.0.1]:5432/app | ::ffff:10.0.0.1 | IPv4-mapped private address
+postgresql://app@[::ffff:169.254.169.254]:5432/app | ::ffff:169.254.169.254 | IPv4-mapped metadata address
+postgresql://app@[64:ff9b::a00:1]:5432/app | 64:ff9b::a00:1 | 10.0.0.1 through NAT64
+postgresql://app@[2002:a00:1::]:5432/app | 2002:a00:1:: | 10.0.0.1 through 6to4
+postgresql://app@2130706433:5432/app | 127.0.0.1 | decimal form of 127.0.0.1
+postgresql://app@0177.0.0.1:5432/app | 127.0.0.1 | octal form of 127.0.0.1
+postgresql://app@0x7f000001:5432/app | 127.0.0.1 | hex form of 127.0.0.1
+postgresql://app@127.1:5432/app | 127.0.0.1 | short form of 127.0.0.1
+postgresql://app@db.example.com:5432/app | 10.1.2.3 | public name that resolves to a private address
+postgresql://app@mixed.example.com:5432/app | 93.184.215.14,10.1.2.3 | one public and one private answer: every address has to pass
+postgresql://app@db.example.com:22/app | - | SSH port
+mysql://app@db.example.com:6379/app | - | Redis port
+postgresql://app@db.example.com:5432/app?hostaddr=169.254.169.254 | 93.184.215.14 | libpq connects to hostaddr, not to the host that was checked
+postgresql://app@db.example.com:5432/app?host=10.0.0.5 | 93.184.215.14 | query parameter replaces the host
+postgresql://app@db.example.com:5432/app?port=22 | 93.184.215.14 | query parameter replaces the port
+postgresql://app@db.example.com:5432,10.0.0.5:5432/app | 93.184.215.14 | second host in a multi-host DSN
+postgresql:///app?host=/var/run/postgresql | - | Unix socket
+postgresql://app@db.example.com:5432/app?service=internal | 93.184.215.14 | settings pulled from a service file on our side
+mysql://app@db.example.com:3306/app?unix_socket=/var/run/mysqld/mysqld.sock | 93.184.215.14 | Unix socket through a query parameter
