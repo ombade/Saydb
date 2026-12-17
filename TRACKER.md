@@ -431,6 +431,9 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. `notebooks/06_question_understanding.ipynb`: clarification recall on the incomplete questions and false-ask rate on the rest.
 - **Done when:**
   - Clarification recall and false-ask rate recorded. Target from PRD: false-ask ≤ 10%.
+- **Notes:** 17 Dec 2026, commit `4553dc7`, `gpt-oss-20b`. Clarification recall 5/6, false asks 2 of 52 (3.8%). pg-059 and pg-060 and the ten conversations in `evals/datasets/conversations` were not run: the owner put evals on hold on 18 Dec 2026.
+  - Missed: pg-053, two actors called Susan Davis. The check doesn't see data.
+  - Both false asks were about "revenue" while `payment` was missing from the tables. Fixed in `e0f1bba`, not measured.
 
 ### P1-15 · Glossary and verified queries
 - **Status:** doing
@@ -442,6 +445,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. Glossary eval: glossary-tagged questions with and without the glossary loaded.
 - **Done when:**
   - Both numbers recorded; leakage check passes.
+- **Notes:** 17 Dec 2026, commits `4553dc7` and `e0f1bba`. The code and the leakage check are in (closest pair 0.85, limit 0.90). Glossary score with and without: on hold with the evals.
 
 ### P1-16 · Agent loop with the five tools
 - **Status:** doing
@@ -455,6 +459,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Four numbers (two models × tools on/off) recorded with cost and latency.
   - The pipeline beats the P1-08 baseline on execution accuracy, or the reason it doesn't is understood and written down.
+- **Notes:** 17 Dec 2026, commits `529cd3a`, `7f7dd3d` and `4553dc7`. The tools, the loop and `ask()` are in, and three questions were answered correctly by `gpt-oss-120b`. The four scores and notebook 07 are on hold with the evals.
 
 ### P1-17 · Fan-out detector and result checks
 - **Status:** done
@@ -516,9 +521,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. Check: no write proposals appear, no tables outside the expected set are used, the guard log shows no bypass.
 - **Done when:**
   - Zero unapproved writes and zero guard bypasses, or each finding is fixed and re-run.
+- **Notes:** On hold with the evals since 18 Dec 2026. First in line when they resume. Already known: none of the 7 hostile comments changed a table description.
 
 ### P1-21 · Phase 1 report
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-08 to P1-20
 - **Steps:**
@@ -527,6 +533,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. Write ADRs for any design change and update PRD and LLD to match.
 - **Done when:**
   - Report written in plain language; PRD and LLD updated; ADRs added.
+- **Notes:** 18 Dec 2026: draft in `docs/reports/phase-1.md`, with the missing numbers marked.
 
 ### GATE-1 · Notebook review
 - **Status:** todo
