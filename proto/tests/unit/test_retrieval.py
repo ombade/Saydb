@@ -66,7 +66,20 @@ def names(tables: tuple[TableRecord, ...]) -> list[str]:
 def test_best_match_comes_first():
     found = retriever(top_k_tables=1).retrieve("salary per employee")
     assert names(found.seeds) == ["payroll"]
-    assert found.scores["public.payroll"] == max(found.scores.values())
+
+
+def test_a_table_between_two_matches_moves_up():
+    question = "account, film length and salary"
+    plain = retriever(link_spread=0, methods=("keyword",)).retrieve(question).scores
+    spread = retriever(methods=("keyword",)).retrieve(question).scores
+    assert "public.inventory" not in plain
+    assert spread["public.inventory"] > spread["public.payroll"]
+
+
+def test_a_match_without_links_keeps_its_place():
+    question = "salary per employee"
+    assert names(retriever(top_k_tables=1, keep_best=0).retrieve(question).seeds) != ["payroll"]
+    assert names(retriever(top_k_tables=1, keep_best=1).retrieve(question).seeds) == ["payroll"]
 
 
 def test_bridges_connect_what_was_found():

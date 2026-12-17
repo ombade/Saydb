@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from math import sqrt
 from typing import Literal
 
 from proto.embed import Embedder
@@ -30,6 +31,13 @@ class RetrievalConfig:
     candidates_per_method: int = 30
     rrf_k: int = 60
     exact_boost: float = 0.05
+    # How much of its score a table passes to the tables it has a key to or from, and how many
+    # times. "customers in Japan" finds customer and country; address and city are in between.
+    link_spread: float = 1.0
+    link_steps: int = 3
+    # The best hits of the search itself always stay. Without this, a table that matches perfectly
+    # but has no keys loses to weak matches that have many.
+    keep_best: int = 3
     max_bridge_tables: int = 5
     hub_penalty: float = 0.5
     methods: tuple[Method, ...] = ("vector", "keyword")
@@ -79,9 +87,10 @@ class Retriever:
             for name, table in self._tables.items()
             if allowed_tables is None or table.ref in allowed_tables
         }
-        scores = self._scores(question, permitted)
-        ranked = sorted(scores, key=lambda name: (-scores[name], name))
-        seeds = [permitted[name] for name in ranked[: self._config.top_k_tables]]
+        found = self._scores(question, permitted)
+        scores = self._spread(found, permitted)
+        ranked = dict.fromkeys(_best_first(found)[: self._config.keep_best] + _best_first(scores))
+        seeds = [permitted[name] for name in list(ranked)[: self._config.top_k_tables]]
         visible = {table.ref for table in permitted.values()}
         paths = find_join_paths(
             [link for link in self._links if link.source in visible and link.target in visible],
@@ -120,6 +129,28 @@ class Retriever:
                 scores[name] += config.exact_boost
         return dict(scores)
 
+    def _spread(
+        self, found: Mapping[str, float], permitted: Mapping[str, TableRecord]
+    ) -> dict[str, float]:
+        """Pass scores along the links. A table with many links passes on and receives less."""
+        neighbours: dict[str, set[str]] = defaultdict(set)
+        for link in self._links:
+            source, target = str(link.source), str(link.target)
+            if link.confirmed is False or source == target:
+                continue
+            if source in permitted and target in permitted:
+                neighbours[source].add(target)
+                neighbours[target].add(source)
+        scores = dict(found)
+        for _ in range(self._config.link_steps if self._config.link_spread else 0):
+            spread = defaultdict(float, found)
+            for name, score in scores.items():
+                for other in neighbours[name]:
+                    share = sqrt(len(neighbours[name]) * len(neighbours[other]))
+                    spread[other] += self._config.link_spread * score / share
+            scores = dict(spread)
+        return scores
+
     def _searches(self) -> dict[Method, Callable[[str, int], list[ScoredChunk]]]:
         return {
             "vector": lambda text, limit: self._store.vector_search(
@@ -129,6 +160,10 @@ class Retriever:
                 self._version, keywords(text), limit, TABLE_KINDS
             ),
         }
+
+
+def _best_first(scores: Mapping[str, float]) -> list[str]:
+    return sorted(scores, key=lambda name: (-scores[name], name))
 
 
 def keywords(question: str) -> str:
