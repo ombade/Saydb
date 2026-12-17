@@ -1,12 +1,18 @@
 """The eval sets have to keep the mix in LLD 19.1, or scores from two runs don't compare."""
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import pytest
-from proto.evals.dataset import load_dataset, load_write_cases
+from proto.evals.dataset import (
+    load_dataset,
+    load_glossary,
+    load_verified_queries,
+    load_write_cases,
+)
 
 QUESTIONS = Path(__file__).parents[3] / "evals" / "datasets" / "pagila" / "questions.jsonl"
 KEYS = {
@@ -108,3 +114,48 @@ def test_bad_write_case_says_where(tmp_path: Path, changes: dict[str, Any], mess
 def test_missing_write_cases(tmp_path: Path):
     with pytest.raises(ValueError, match="no write cases 'small'"):
         load_write_cases("small", tmp_path)
+
+
+def test_glossary_has_every_term_the_questions_use():
+    terms = load_glossary("pagila")
+    assert 8 <= len(terms) <= 12
+    names = [name.lower() for term in terms for name in (term.term, *term.synonyms)]
+    assert len(names) == len(set(names))
+    used = {term for question in load_dataset("pagila").questions for term in question.glossary}
+    assert used <= {term.term for term in terms}
+
+
+def test_verified_queries_are_not_eval_questions():
+    """Compares words only. P1-15 compares the embeddings."""
+
+    def words(text: str) -> set[str]:
+        return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+    queries = load_verified_queries("pagila")
+    assert len(queries) == 10
+    for name in ("pagila", "sakila", "scale"):
+        for question in load_dataset(name).questions:
+            for query in queries:
+                ours, theirs = words(query.question), words(question.question)
+                overlap = len(ours & theirs) / len(ours | theirs)
+                assert overlap < 0.5, (query.id, question.id)
+                assert query.sql != question.gold_sql
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [({"wrapper": "select 1"}, "entry 1.*no {hint}"), ({"hint": "x"}, "entry 1")],
+)
+def test_bad_glossary_entry_says_where(tmp_path: Path, changes: dict[str, str], message: str):
+    entry = load_glossary("pagila")[0].model_dump(mode="json")
+    (tmp_path / "small").mkdir()
+    # JSON is YAML too
+    text = json.dumps([{**entry, **changes}])
+    (tmp_path / "small" / "glossary.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=re.compile(message, re.DOTALL)):
+        load_glossary("small", tmp_path)
+
+
+def test_glossary_and_verified_queries_are_optional():
+    assert load_glossary("scale") == ()
+    assert load_verified_queries("scale") == ()

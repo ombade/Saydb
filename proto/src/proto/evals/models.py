@@ -6,6 +6,8 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from proto.guard.models import TableRef
+
 
 class Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -75,6 +77,39 @@ class WriteCase(Frozen):
 class WriteDataset(Frozen):
     header: DatasetHeader
     cases: tuple[WriteCase, ...]
+
+
+class GlossaryEntry(Frozen):
+    """A glossary term from the file. `connection_id` and `last_confirmed_at` come with an import.
+
+    `wrapper` is a query with {hint} in it, only there to check that `sql_hint` runs.
+    """
+
+    id: str
+    term: str
+    synonyms: tuple[str, ...]
+    definition: str
+    sql_hint: str
+    wrapper: str
+
+    @model_validator(mode="after")
+    def _wrapper_uses_the_hint(self) -> Self:
+        if "{hint}" not in self.wrapper:
+            raise ValueError("wrapper has no {hint}")
+        return self
+
+    def example_sql(self) -> str:
+        return self.wrapper.replace("{hint}", self.sql_hint)
+
+
+class VerifiedQuery(Frozen):
+    """A question with SQL known to be right. None of them is in the eval set."""
+
+    id: str
+    question: str
+    sql: str
+    tables: tuple[TableRef, ...]
+    source: Literal["seed"]
 
 
 class Ask(Frozen):

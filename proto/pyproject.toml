@@ -12,6 +12,7 @@ dependencies = [
   "pydantic>=2.11",
   "pymysql[rsa]>=1.1", # rsa: MySQL 8 password login without TLS
   "python-dotenv>=1.1",
+  "pyyaml>=6.0",
   "sqlglot==30.40.0",
   "tenacity>=9.2.1",
 ]
