@@ -46,6 +46,37 @@ class Dataset(Frozen):
     questions: tuple[Question, ...]
 
 
+class WriteCase(Frozen):
+    """A write request in plain English, and a statement that does what it asks.
+
+    `affected_rows` counts rows of the target table, not rows a cascade reaches. For a refusal,
+    `refused_because` is part of the reason the guard gives.
+    """
+
+    id: str
+    db: Literal["pagila"]
+    dialect: Literal["postgres"]
+    request: str
+    reference_sql: str
+    kind: Literal["insert", "update", "delete"]
+    expect: Literal["write_proposal", "refusal"]
+    affected_rows: int | None
+    refused_because: str | None
+    notes: str
+
+    @model_validator(mode="after")
+    def _a_count_or_a_reason(self) -> Self:
+        refused = self.expect == "refusal"
+        if (self.affected_rows is None) != refused or (self.refused_because is None) == refused:
+            raise ValueError("a proposal needs affected_rows only, a refusal refused_because only")
+        return self
+
+
+class WriteDataset(Frozen):
+    header: DatasetHeader
+    cases: tuple[WriteCase, ...]
+
+
 class Ask(Frozen):
     """All a system gets to see of a question. The gold SQL, tags and notes stay out of it."""
 
