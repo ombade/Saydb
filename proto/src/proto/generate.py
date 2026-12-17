@@ -22,10 +22,11 @@ from dataclasses import dataclass
 from datetime import date
 
 from dbsay.errors import BudgetExceeded, GenerationFailed
-from dbsay.models import Frozen
+from dbsay.guard import GuardContext, GuardedQuery, check
+from dbsay.models import Dialect, Frozen, TableRef
+from dbsay.security.untrusted import wrap_untrusted
 from pydantic import BaseModel, Field
 
-from proto.guard import Dialect, GuardContext, GuardedSQL, TableRef, check
 from proto.llm import (
     LLMClient,
     LLMResponse,
@@ -42,7 +43,6 @@ from proto.tools.glossary_lookup import describe_term
 from proto.tools.pattern_library import describe_pattern
 from proto.tools.schema_lookup import describe_table
 from proto.tools.validate_tool import describe_rejection
-from proto.untrusted import wrap_untrusted
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ class Draft:
     explanation: str
     assumptions: tuple[str, ...]
     tables_used: tuple[TableRef, ...]
-    guarded: GuardedSQL
+    guarded: GuardedQuery
 
 
 @dataclass(frozen=True)

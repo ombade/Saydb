@@ -91,11 +91,18 @@ class RetrievalConfig(Section):
 
 
 class EgressConfig(Section):
+    """Where dbsay may connect to.
+
+    With `enabled` off, any address and port will do. That is for a program that only its own
+    operator gives connection strings to, never for a server that takes them from users.
+    """
+
     enabled: bool = True
     allow_cidrs: tuple[str, ...] = ()
     allowed_ports: tuple[int, ...] = (5432, 6543, 3306, 27017)
     require_tls: bool = True
-    ca_file: Path | None = None
+    ca_file: Path | None = None  # for servers with a private CA, such as Amazon RDS
+    connect_timeout_s: int = 10
 
 
 class DbSayConfig(Section):

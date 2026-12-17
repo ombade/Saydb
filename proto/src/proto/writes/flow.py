@@ -20,9 +20,9 @@ from dbsay.errors import (
     WriteOutcomeUnknown,
     WritesDisabled,
 )
+from dbsay.guard import GuardContext, GuardedQuery, check
+from dbsay.guard.writes import parse_write
 
-from proto.guard import GuardContext, GuardedSQL, check
-from proto.guard.writes import parse_write
 from proto.writes.database import Connect, open_connection
 from proto.writes.executor import run_write
 from proto.writes.hashing import hash_sql
@@ -52,7 +52,7 @@ class WriteFlow:
 
     def propose(
         self,
-        guarded: GuardedSQL,
+        guarded: GuardedQuery,
         context: GuardContext,
         requested_by: str,
         idempotency_key: str | None = None,
@@ -64,8 +64,8 @@ class WriteFlow:
         the preview query.
         """
         self._write_credential()
-        if not isinstance(guarded, GuardedSQL) or guarded.kind != "write":
-            raise TypeError("propose only accepts a GuardedSQL write")
+        if not isinstance(guarded, GuardedQuery) or guarded.kind != "write":
+            raise TypeError("propose only accepts a GuardedQuery write")
         digest = hash_sql(guarded)
         if hash_sql(self._guard(guarded.sql, context)) != digest:
             raise GuardRejected("the statement can't be written out the same way twice")
@@ -184,13 +184,13 @@ class WriteFlow:
             )
         return self._connect_write
 
-    def _guard(self, sql: str, context: GuardContext) -> GuardedSQL:
+    def _guard(self, sql: str, context: GuardContext) -> GuardedQuery:
         decision = check(sql, context)
         if decision.guarded is None or decision.guarded.kind != "write":
             raise GuardRejected(f"the guard refused the write: {'; '.join(decision.reasons)}")
         return decision.guarded
 
-    def _approved_sql(self, request: WriteRequest, context: GuardContext) -> GuardedSQL:
+    def _approved_sql(self, request: WriteRequest, context: GuardContext) -> GuardedQuery:
         """Return the stored SQL, if it is still what was approved and still allowed."""
         guarded = self._guard(request.sql, context)
         if hash_sql(guarded) != request.sql_hash:

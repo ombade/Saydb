@@ -1,8 +1,10 @@
 """Talking to a language model (LLD sections 6.2 and 13)."""
 
-from proto.llm.budget import BudgetConfig, QuestionBudget
+from dbsay.config import BudgetConfig, LLMConfig
+
+from proto.llm.budget import QuestionBudget
 from proto.llm.cache import CachedLLMClient
-from proto.llm.config import LLMConfig, load_llm_config
+from proto.llm.config import load_llm_config
 from proto.llm.fake import FakeLLMClient
 from proto.llm.models import LLMClient, LLMResponse, Message, ToolCall, ToolSpec
 from proto.llm.openai_compat import OpenAICompatClient

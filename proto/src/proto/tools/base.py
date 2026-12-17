@@ -4,11 +4,11 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from dbsay.security.untrusted import neutralise, one_line
 from pydantic import BaseModel, ValidationError
 from pydantic.json_schema import GenerateJsonSchema
 
 from proto.llm import ToolCall, ToolSpec
-from proto.untrusted import neutralise, one_line
 
 MAX_ECHO = 80
 

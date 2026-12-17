@@ -9,8 +9,7 @@ from dataclasses import dataclass
 
 import psycopg
 import pymysql
-
-from proto.quoting import quote_identifier
+from dbsay.quoting import quote_identifier
 
 NEW_ROLE = "dbsay_read"
 EXAMPLES = 3

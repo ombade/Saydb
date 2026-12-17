@@ -15,7 +15,11 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
+  "certifi>=2025.1",
+  "cryptography>=45",
+  "psycopg[binary]>=3.2",
   "pydantic>=2.11",
+  "sqlglot==30.40.0", # the guard is tested against exactly this parser
 ]
 
 [project.optional-dependencies]

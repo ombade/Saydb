@@ -7,11 +7,10 @@ from typing import Any
 import psycopg
 import pymysql
 from dbsay.errors import DbSayError, QueryFailed, QueryTimeout
+from dbsay.guard import GuardedQuery
+from dbsay.security.scrub import scrub
 from pymysql.constants import ER, SERVER_STATUS
 from pymysql.cursors import SSCursor
-
-from proto.guard import GuardedSQL
-from proto.scrub import scrub
 
 
 @dataclass(frozen=True)
@@ -37,7 +36,7 @@ MYSQL_MODE = "ONLY_FULL_GROUP_BY"
 
 def run_read(
     connection: psycopg.Connection | pymysql.Connection,
-    guarded: GuardedSQL,
+    guarded: GuardedQuery,
     limits: ReadLimits | None = None,
 ) -> ReadResult:
     """Run the query in a read-only transaction that is always rolled back.
@@ -47,8 +46,8 @@ def run_read(
     sql_mode, character set and time limit. Raises TypeError for anything the guard didn't approve
     as a read, QueryTimeout, or QueryFailed with a scrubbed message.
     """
-    if not isinstance(guarded, GuardedSQL) or guarded.kind != "read":
-        raise TypeError("run_read only accepts a GuardedSQL read")
+    if not isinstance(guarded, GuardedQuery) or guarded.kind != "read":
+        raise TypeError("run_read only accepts a GuardedQuery read")
     is_mysql = isinstance(connection, pymysql.Connection)
     if guarded.dialect != ("mysql" if is_mysql else "postgres"):
         raise TypeError(f"this query was checked for {guarded.dialect}, not for this connection")
@@ -73,7 +72,7 @@ def run_read(
 
 
 def _read_postgres(
-    connection: psycopg.Connection, guarded: GuardedSQL, limits: ReadLimits
+    connection: psycopg.Connection, guarded: GuardedQuery, limits: ReadLimits
 ) -> Rows | DbSayError:
     try:
         connection.read_only = True
@@ -91,7 +90,7 @@ def _read_postgres(
             connection.rollback()
 
 
-def _set_local(connection: psycopg.Connection, guarded: GuardedSQL, limits: ReadLimits) -> None:
+def _set_local(connection: psycopg.Connection, guarded: GuardedQuery, limits: ReadLimits) -> None:
     timeout = str(limits.statement_timeout_ms)
     connection.execute(
         "select set_config('search_path', quote_ident(%s), true),"
@@ -102,7 +101,7 @@ def _set_local(connection: psycopg.Connection, guarded: GuardedSQL, limits: Read
 
 
 def _read_mysql(
-    connection: pymysql.Connection, guarded: GuardedSQL, limits: ReadLimits
+    connection: pymysql.Connection, guarded: GuardedQuery, limits: ReadLimits
 ) -> Rows | DbSayError:
     # START TRANSACTION would commit whatever the caller has open.
     status: int = getattr(connection, "server_status", 0)  # missing from the type stubs
@@ -125,7 +124,7 @@ def _read_mysql(
 
 
 def _prepare_mysql_session(
-    connection: pymysql.Connection, guarded: GuardedSQL, limits: ReadLimits
+    connection: pymysql.Connection, guarded: GuardedQuery, limits: ReadLimits
 ) -> None:
     if connection.charset != "utf8mb4":
         connection.set_character_set("utf8mb4")

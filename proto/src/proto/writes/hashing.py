@@ -17,8 +17,7 @@ from typing import Any
 from uuid import UUID
 
 from dbsay.errors import GuardRejected
-
-from proto.guard import GuardedSQL
+from dbsay.guard import GuardedQuery
 
 TEXT_FORM_TYPES = (
     UUID,
@@ -31,7 +30,7 @@ TEXT_FORM_TYPES = (
 )
 
 
-def hash_sql(guarded: GuardedSQL) -> str:
+def hash_sql(guarded: GuardedQuery) -> str:
     """Hash the exact SQL that will run, and the schema its unqualified names refer to."""
     return _sha256(_encode(["write", guarded.default_schema, guarded.sql]))
 

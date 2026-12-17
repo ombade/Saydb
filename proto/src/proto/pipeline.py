@@ -10,15 +10,23 @@ from typing import Literal
 
 import psycopg
 import pymysql
-from dbsay.models import RawTable, Relationship, TableRecord
+from dbsay.guard import GuardContext
+from dbsay.guard.fanout import KeyFacts
+from dbsay.models import (
+    ColumnProfile,
+    Dialect,
+    DistinctValues,
+    RawTable,
+    Relationship,
+    TableRecord,
+    TableRef,
+)
+from dbsay.types import ResultWarning
 
 from proto.execute import ReadLimits, ReadResult, run_read
 from proto.generate import Draft, Knowledge, Question, Refusal, generate
-from proto.guard import Dialect, GuardContext, TableRef
-from proto.guard.fanout import KeyFacts
-from proto.ingest.sampling import ColumnProfile, DistinctValues
 from proto.llm import LLMClient, QuestionBudget
-from proto.result_checks import ResultWarning, check_result
+from proto.result_checks import check_result
 from proto.retrieval.knowledge import FoundKnowledge, KnowledgeBase
 from proto.retrieval.search import RetrievedTables, Retriever
 from proto.tools import TableDetails, build_toolbox

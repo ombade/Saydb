@@ -2,7 +2,8 @@
 
 from collections.abc import Iterable
 
-from proto.guard import GuardContext
+from dbsay.guard import GuardContext
+
 from proto.tools.base import Tool, Toolbox
 from proto.tools.dialect_helper import dialect_help
 from proto.tools.glossary_lookup import GlossaryTerm, lookup_glossary

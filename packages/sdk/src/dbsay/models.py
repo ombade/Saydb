@@ -91,6 +91,18 @@ class ColumnRecord(Frozen):
     values_complete: bool = False
 
 
+class DistinctValues(Frozen):
+    """`complete` is False if only part of the table was read, so other values may exist."""
+
+    values: tuple[str, ...] = Field(repr=False)
+    complete: bool
+
+
+class ColumnProfile(Frozen):
+    pii: Pii = "none"
+    distinct: DistinctValues | None = None
+
+
 class TableRecord(Frozen):
     ref: TableRef
     kind: Literal["table", "view", "materialized_view"]

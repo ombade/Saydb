@@ -4,10 +4,10 @@ import difflib
 from collections.abc import Iterable
 
 from dbsay.models import Frozen
+from dbsay.security.untrusted import one_line, wrap_untrusted
 from pydantic import BaseModel, Field
 
 from proto.tools.base import Tool, echo
-from proto.untrusted import one_line, wrap_untrusted
 
 MAX_CLOSE_TERMS = 3
 

@@ -4,8 +4,8 @@ from collections.abc import Callable
 
 import psycopg
 from dbsay.errors import ConnectionFailed, DbSayError, QueryFailed, QueryTimeout, WriteConflict
+from dbsay.security.scrub import scrub
 
-from proto.scrub import scrub
 from proto.writes.models import WriteLimits
 
 # Opens a new connection each time. For a customer database it has to go through the egress guard.

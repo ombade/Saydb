@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 2 | in progress |
+| 2. SDK | 26 | 4 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -573,20 +573,22 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** mypy strict passes; fakes have their own tests.
 
 ### P2-04 · Security module
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:** move egress and scrub from proto with their tests; add `crypto.py` (AES-GCM envelope, `LocalKeyProvider`, associated data) per LLD 12.3.
 - **Done when:** coverage ≥ 90%; tampered ciphertext and wrong associated data both fail to decrypt.
+- **Notes:** egress, scrub and the prompt wrapper moved, so there is one EgressConfig, with `enabled` for programs that only their operator gives connection strings to. pymysql is loaded only when a MySQL connection opens, because it is an extra. `crypto.py`: any changed byte, another row, another purpose or another key raises `DecryptionFailed`. All tests now live in `packages/sdk/tests`. Coverage of `security/` is above 90% with the integration tests. Committed with P2-05, since the two share their imports.
 
 ### P2-05 · Guard as GuardedQuery
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:**
   1. Move the guard, allowlists, fan-out and rewrite. Rename `GuardedSQL` to `GuardedQuery` with a `language` field (LLD 22).
   2. Property tests with hypothesis: generated statements containing any write node are never allowed in read mode.
 - **Done when:** all safety cases pass for both dialects; coverage ≥ 90%.
+- **Notes:** renamed to `GuardedQuery` with `language`. Hypothesis builds 500 statements per dialect with a write around, before, after or inside a query, plus 500 random word lists per dialect. The word lists found one gap: `select` with no columns was accepted and came out as SQL that sqlglot couldn't read back. It is now refused. All safety cases pass; coverage of `guard/` is above 90%.
 
 ### P2-06 · SQL adapters
 - **Status:** todo

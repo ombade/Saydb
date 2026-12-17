@@ -15,6 +15,9 @@ import psycopg
 import pymysql
 import sqlglot
 from dbsay.errors import DbSayError, GuardRejected, LLMUnavailable
+from dbsay.guard import GUARD_VERSION, GuardContext, check
+from dbsay.models import TableRef
+from dbsay.security.scrub import scrub
 from sqlglot import exp
 
 from proto.config import REPO_ROOT, Database, Settings, load_settings
@@ -46,9 +49,7 @@ from proto.evals.variants import (
     temporary_variants,
 )
 from proto.execute import ReadLimits, ReadResult, run_read
-from proto.guard import GUARD_VERSION, GuardContext, TableRef, check
 from proto.ingest.introspect import introspect_mysql
-from proto.scrub import scrub
 
 logger = logging.getLogger(__name__)
 

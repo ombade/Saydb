@@ -4,14 +4,13 @@ import difflib
 from collections.abc import Iterator, Mapping
 from typing import Protocol
 
-from dbsay.models import Frozen, RawColumn, RawTable, Relationship
+from dbsay.guard import GuardContext
+from dbsay.models import ColumnProfile, Dialect, Frozen, RawColumn, RawTable, Relationship, TableRef
+from dbsay.security.untrusted import one_line, wrap_untrusted
 from pydantic import BaseModel, Field
 from sqlglot import exp
 
-from proto.guard import Dialect, GuardContext, TableRef
-from proto.ingest.sampling import ColumnProfile
 from proto.tools.base import Tool, echo
-from proto.untrusted import one_line, wrap_untrusted
 
 MAX_TABLES = 5
 MAX_SUGGESTIONS = 3

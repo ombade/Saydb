@@ -7,6 +7,7 @@ dependencies = ["proto", "dbsay[cli,evals,mysql]"]
 
 [dependency-groups]
 dev = [
+  "hypothesis>=6.140",
   "mypy>=1.18",
   "pre-commit>=4.7",
   "pytest>=8.4",
@@ -41,6 +42,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "ANN"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["ANN", "S101"]
+"**/test_guard_properties.py" = ["S608"] # building odd SQL is its job
 "scripts/**" = ["ANN"]
 "notebooks/**" = ["ANN", "S101"]
 "infra/sample-data/scale/generate.py" = ["S311", "S608"] # seeded test data, fixed identifiers
@@ -54,7 +56,7 @@ warn_redundant_casts = true
 check_untyped_defs = true
 
 [tool.pytest.ini_options]
-testpaths = ["proto/tests", "packages/sdk/tests"]
+testpaths = ["packages/sdk/tests"]
 addopts = "--strict-markers --strict-config"
 markers = [
   "unit: fast, no network, no Docker",

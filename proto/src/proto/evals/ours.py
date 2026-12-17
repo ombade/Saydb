@@ -9,6 +9,7 @@ from contextlib import closing
 from dataclasses import replace
 from functools import partial
 
+from dbsay.config import BudgetConfig
 from dbsay.errors import DbSayError, LLMUnavailable
 
 from proto.config import REPO_ROOT, load_settings
@@ -22,7 +23,6 @@ from proto.execute import ReadLimits
 from proto.generate import SYSTEM_PROMPT_VERSION, Example, Refusal
 from proto.ingest.introspect import introspect_mysql, introspect_postgres
 from proto.llm import (
-    BudgetConfig,
     CachedLLMClient,
     LLMClient,
     OpenAICompatClient,

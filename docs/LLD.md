@@ -106,6 +106,7 @@ src/dbsay/
 ├── models.py              # tables, columns and links, shared by every module
 ├── types.py               # public result types: Answer, Clarification, Refusal ...
 ├── ids.py                 # uuid7 helper
+├── quoting.py             # quotes identifiers for each dialect
 ├── adapters/
 │   ├── base.py            # DatabaseAdapter protocol, shared models
 │   ├── registry.py        # dialect name -> adapter class
@@ -119,6 +120,7 @@ src/dbsay/
 ├── security/
 │   ├── egress.py          # SSRF guard
 │   ├── scrub.py           # error-message scrubber
+│   ├── untrusted.py       # wraps database content before it goes into a prompt
 │   └── crypto.py          # envelope encryption, KeyProvider protocol
 ├── guard/
 │   ├── sql_guard.py       # entry point: check(sql, ctx) -> GuardDecision
@@ -290,17 +292,18 @@ class DatabaseAdapter(Protocol):
     def close(self) -> None: ...
 ```
 
-`run_read` must only be called with a `GuardedSQL` object (a frozen wrapper that the guard alone constructs). The adapter rejects plain strings. This makes "every query passed the guard" a type-level fact, not a convention.
+`run_read` must only be called with a `GuardedQuery` object (a frozen wrapper that the guard alone constructs). The adapter rejects plain strings. This makes "every query passed the guard" a type-level fact, not a convention.
 
 ```python
 @dataclass(frozen=True)
-class GuardedSQL:
+class GuardedQuery:
     sql: str
     kind: Literal["read", "write"]
     tables: frozenset[TableRef]
     default_schema: str                  # the executor sets search_path to this (MySQL: USE)
     dialect: Dialect                     # the executor refuses a connection of the other kind
     guard_version: str
+    language: Literal["sql"]             # "mongo_pipeline" comes with section 22
     token: InitVar[object]               # sentinel only guard/sql_guard.py uses; not stored, so
                                          # dataclasses.replace() can't copy a verdict onto other SQL
 ```
@@ -384,7 +387,7 @@ class KeyProvider(Protocol):
     def unwrap(self, wrapped: bytes, context: dict[str, str]) -> bytes: ...
 ```
 
-`LocalKeyProvider` reads a 32-byte master key from an env var (dev, demo). A cloud KMS provider can be added later without touching callers.
+`LocalKeyProvider` reads a 32-byte master key, in base64, from `DBSAY_MASTER_KEY` (dev, demo). A cloud KMS provider can be added later without touching callers.
 
 ---
 
@@ -601,7 +604,7 @@ def ask(question: str, conversation_id: str | None, user: CallerContext) -> Answ
     draft = generate.run(standalone, ctx, verdict.assumptions, budget)  # returns SQL + explanation
 
     # Stage 4: validate (already done inside the loop; repeated here as the final gate)
-    guarded = validate.final(draft.sql, user)                           # GuardedSQL or raises
+    guarded = validate.final(draft.sql, user)                           # GuardedQuery or raises
     if guarded.kind == "write":
         return writes.propose(guarded, draft, user)
 
@@ -748,7 +751,7 @@ Order of checks. The first failure stops the check and returns a specific reason
 3. **Single statement**: exactly one expression. Comments are fine; a second statement is not.
 4. **Statement type**: allowed roots are `Select`, `Union`/`Intersect`/`Except` of selects, and (in `read_write` mode only) `Insert`, `Update`, `Delete`. Everything else (DDL, `Command`, `Set`, `Copy`, `Grant`, `Call`, `Do`, `Merge`, `Truncate`, `Lock`, transaction control) is rejected.
 5. **Hidden writes**: walk every node. Any `Insert`, `Update`, `Delete`, `Merge` inside a CTE or subquery makes the statement a write. In `read_only` mode, reject.
-6. **Blocked clauses in reads**: `FOR UPDATE`, `FOR SHARE`, `FOR NO KEY UPDATE`, `FOR KEY SHARE` (sqlglot `Lock`), `SELECT ... INTO` (sqlglot `Into`), MySQL `INTO OUTFILE` / `INTO DUMPFILE`, `LOAD_FILE`.
+6. **Blocked clauses in reads**: `FOR UPDATE`, `FOR SHARE`, `FOR NO KEY UPDATE`, `FOR KEY SHARE` (sqlglot `Lock`), `SELECT ... INTO` (sqlglot `Into`), a `SELECT` that names no column (valid on Postgres, but written out again it can read differently), MySQL `INTO OUTFILE` / `INTO DUMPFILE`, `LOAD_FILE`.
 7. **Functions**: a schema-qualified call is rejected unless the schema is `pg_catalog`, and so are `OPERATOR()` and casts to `reg*` types, which look names up in the catalog. Collect every `Func` and `Anonymous` node. Each name must be in the dialect allowlist (`functions_pg.py`, `functions_mysql.py`). Unknown means reject, with the function name in the error. The allowlist has: aggregates, window functions, math, string, date/time, conditional (`coalesce`, `nullif`, `greatest`, `least`), casts, JSON accessors, array functions that don't touch the system. Explicit denylist (kept for clear error messages, though the allowlist already blocks them): `pg_sleep*`, `pg_terminate_backend`, `pg_cancel_backend`, `pg_read_file`, `pg_read_binary_file`, `pg_ls_dir`, `pg_stat_file`, `lo_*`, `dblink*`, `pg_advisory*`, `nextval`, `setval`, `set_config`, `pg_reload_conf`, `pg_rotate_logfile`, `query_to_xml`, `current_setting` (leaks config), `SLEEP`, `BENCHMARK`, `GET_LOCK`, `RELEASE_LOCK`, `LOAD_FILE`, `SYS_EXEC`.
 8. **Tables**: collect every table reference (excluding CTE names). Each must exist in the active schema, and be in `allowed_tables`. Both failures give the same message, "unknown table, or not permitted: <name>", because two messages would tell the caller which tables exist. CTE names are resolved by scope: in `with staff as (select * from staff) ...` the inner `staff` is the real table. System catalogs (`pg_catalog.*`, `information_schema.*`, `mysql.*`, `performance_schema.*`, `sys.*`) are rejected unless the table is explicitly allowed.
 9. **Columns**: each qualified column must exist on its table. Unqualified columns are resolved with sqlglot's `qualify`; ambiguity is rejected. Whole-row references (`to_json(c)`, `(c).email`) are rejected.
@@ -758,7 +761,7 @@ Order of checks. The first failure stops the check and returns a specific reason
 
 The SQL that runs is written out from the checked syntax tree, without comments, never the original text (ADR 0002).
 
-Output `GuardDecision(ok, reasons, guarded: GuardedSQL | None, rewritten_sql, tables, kind)`.
+Output `GuardDecision(ok, reasons, guarded: GuardedQuery | None, rewritten_sql, tables, kind)`.
 
 MySQL differs in these points:
 - The text is checked before parsing for `/*! ... */` and `/*M! ... */` (the server runs the first, the parser drops it), `/*+ ... */` hints (they can lift the time limit), `@` variables and `INTO`.
@@ -814,7 +817,7 @@ Known limits:
 
 Every transition is `UPDATE ... SET state = :to WHERE id = :id AND state = :from [AND expires_at > now()]` and checks the affected row count. Zero rows means someone else moved it first, so return the current state and do nothing.
 
-`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, sql_hash (sha256 of the guarded SQL and its default schema; `GuardedSQL` carries no parameters), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at (600 s after the preview; approving doesn't extend it), outcome, timestamps.
+`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, sql_hash (sha256 of the guarded SQL and its default schema; `GuardedQuery` carries no parameters), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at (600 s after the preview; approving doesn't extend it), outcome, timestamps.
 
 ### 11.2 Preview
 
@@ -1120,6 +1123,7 @@ All inherit from `DbSayError(code: str, message: str, hint: str | None)`. The me
 | `WriteConflict` | `write_conflict` | state changed under us, or rows changed since preview |
 | `ApprovalExpired` | `approval_expired` | past `expires_at` |
 | `WriteOutcomeUnknown` | `write_outcome_unknown` | the write may have been saved, nobody knows (11.4) |
+| `DecryptionFailed` | `decryption_failed` | a stored credential was changed, moved to another row, or sealed with another key |
 | `PermissionDenied` | `permission_denied` | phase 3 role checks |
 
 ---

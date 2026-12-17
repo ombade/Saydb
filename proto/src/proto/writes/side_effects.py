@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 import psycopg
-
-from proto.guard.models import TableRef
+from dbsay.models import TableRef
 
 Event = Literal["insert", "update", "delete"]
 

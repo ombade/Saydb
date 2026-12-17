@@ -5,11 +5,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import sqlglot
+from dbsay.guard import GuardContext, check
+from dbsay.models import TableRef
 from sqlglot import exp
 
 from proto.embed import Embedder, Vectors
 from proto.generate import Example
-from proto.guard import GuardContext, TableRef, check
 from proto.tools import GlossaryTerm, Pattern, load_patterns
 
 

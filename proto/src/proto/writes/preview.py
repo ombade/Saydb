@@ -6,11 +6,11 @@ from typing import Any
 
 import psycopg
 from dbsay.errors import DbSayError, GuardRejected
+from dbsay.guard import GuardContext, GuardedQuery, check
+from dbsay.guard.writes import DIALECT, Assignment, ParsedWrite, SampleColumn, preview_select
 from sqlglot import exp
 
 from proto.execute import ReadLimits, run_read
-from proto.guard import GuardContext, GuardedSQL, check
-from proto.guard.writes import DIALECT, Assignment, ParsedWrite, SampleColumn, preview_select
 from proto.ingest.pii import SAMPLE_SIZE, has_personal_name, has_personal_values, is_free_text
 from proto.writes.database import translate
 from proto.writes.hashing import hash_ids
@@ -45,7 +45,7 @@ def build_preview(
     return preview, hash_ids(write.primary_key, keys)
 
 
-def guarded_select(select: exp.Select, context: GuardContext, max_rows: int) -> GuardedSQL:
+def guarded_select(select: exp.Select, context: GuardContext, max_rows: int) -> GuardedQuery:
     """Send a select made from a write through the guard, as a read."""
     decision = check(
         select.sql(dialect=DIALECT), replace(context, mode="read_only", row_cap=max_rows)

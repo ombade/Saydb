@@ -105,3 +105,9 @@ class IngestionIncomplete(DbSayError):
 
 class PermissionDenied(DbSayError):
     code = "permission_denied"
+
+
+class DecryptionFailed(DbSayError):
+    """A stored credential was changed, moved to another row, or sealed with another key."""
+
+    code = "decryption_failed"

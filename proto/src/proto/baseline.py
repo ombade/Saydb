@@ -6,8 +6,10 @@ Everything later (retrieval, clarification, tools) has to score better than this
 import re
 from collections.abc import Iterable
 
+from dbsay.config import BudgetConfig
 from dbsay.errors import DbSayError, LLMUnavailable
 from dbsay.models import RawTable
+from dbsay.security.untrusted import neutralise, one_line
 
 from proto.config import load_settings
 from proto.db import connect_postgres
@@ -15,7 +17,6 @@ from proto.evals.models import Answer, Ask, Error, SystemInfo, Usage
 from proto.evals.systems import LoadedSystem, SystemOptions
 from proto.ingest.introspect import introspect_postgres
 from proto.llm import (
-    BudgetConfig,
     CachedLLMClient,
     LLMClient,
     Message,
@@ -24,7 +25,6 @@ from proto.llm import (
     load_llm_config,
     load_prompt,
 )
-from proto.untrusted import neutralise, one_line
 
 PROMPT_VERSION = 1
 DIALECTS = {"postgres": "PostgreSQL", "mysql": "MySQL"}

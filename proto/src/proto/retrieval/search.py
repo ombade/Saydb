@@ -8,10 +8,9 @@ from math import sqrt
 from typing import Literal
 
 from dbsay.config import RetrievalConfig
-from dbsay.models import Relationship, TableRecord
+from dbsay.models import Relationship, TableRecord, TableRef
 
 from proto.embed import Embedder
-from proto.guard.models import TableRef
 from proto.ingest.pii import words
 from proto.retrieval.joinpaths import find_join_paths
 from proto.store import ScoredChunk, SqliteStore

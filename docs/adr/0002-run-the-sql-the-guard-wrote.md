@@ -8,7 +8,7 @@ The guard checks sqlglot's reading of a statement. The database does its own rea
 
 ## Decision
 
-`GuardedSQL.sql` is generated from the checked syntax tree, without comments. The original text never reaches the database.
+`GuardedQuery.sql` is generated from the checked syntax tree, without comments. The original text never reaches the database.
 
 ## Consequences
 

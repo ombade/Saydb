@@ -20,6 +20,9 @@ from pathlib import Path
 import psycopg
 import pymysql
 from dbsay.errors import DbSayError
+from dbsay.guard import GuardContext, check
+from dbsay.guard.fanout import KeyFacts
+from dbsay.guard.writes import parse_write
 from dbsay.models import RawTable
 from proto.config import Database, load_settings
 from proto.db import connect_mysql, connect_postgres
@@ -32,9 +35,6 @@ from proto.evals.dataset import (
 )
 from proto.evals.models import Question, WriteCase
 from proto.execute import ReadLimits, run_read
-from proto.guard import GuardContext, check
-from proto.guard.fanout import KeyFacts
-from proto.guard.writes import parse_write
 from proto.ingest.introspect import introspect_mysql, introspect_postgres
 from proto.writes.models import WriteLimits
 from proto.writes.preview import build_preview

@@ -10,12 +10,10 @@ from typing import Any, Protocol
 
 import psycopg
 import pymysql
-from dbsay.models import Dialect, Frozen, Pii, RawTable
-from pydantic import Field
+from dbsay.models import ColumnProfile, Dialect, DistinctValues, Pii, RawTable, TableRef
+from dbsay.quoting import quote_identifier
 
-from proto.guard.models import TableRef
 from proto.ingest.pii import SAMPLE_SIZE, has_personal_name, has_personal_values, is_free_text
-from proto.quoting import quote_identifier
 
 MAX_VALUE_LENGTH = 100
 SAMPLE_TIMEOUT_MS = 5_000
@@ -29,18 +27,6 @@ KNOWN_OTHER_TYPE = re.compile(
     r"|point|geometry|\w*range|oid|vector|medium|long)|.*\[\]$",
     re.IGNORECASE,
 )
-
-
-class DistinctValues(Frozen):
-    """`complete` is False if only part of the table was read, so other values may exist."""
-
-    values: tuple[str, ...] = Field(repr=False)
-    complete: bool
-
-
-class ColumnProfile(Frozen):
-    pii: Pii = "none"
-    distinct: DistinctValues | None = None
 
 
 class ValueReader(Protocol):

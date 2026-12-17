@@ -1,10 +1,10 @@
 """validate_sql: ask the guard about a query before submitting it."""
 
+from dbsay.guard import GuardContext, GuardDecision, check
+from dbsay.security.untrusted import neutralise
 from pydantic import BaseModel, Field
 
-from proto.guard import GuardContext, GuardDecision, check
 from proto.tools.base import Tool
-from proto.untrusted import neutralise
 
 
 class ValidateArguments(BaseModel):

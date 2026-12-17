@@ -45,7 +45,7 @@ When you ask, say what you need, why, and what you'd do by default. One question
 
 These protect users' databases. Breaking one is worse than missing a deadline.
 
-1. Every query that reaches a customer database goes through the guard. Adapters only accept `GuardedQuery` objects (called `GuardedSQL` until P2-05), never raw strings. Don't add a back door "just for tests"; tests that need raw SQL use a separate test helper that connects as the test admin.
+1. Every query that reaches a customer database goes through the guard. Adapters only accept `GuardedQuery` objects, never raw strings. Don't add a back door "just for tests"; tests that need raw SQL use a separate test helper that connects as the test admin.
 2. Questions use the read credential. Writes use the separate write credential, only after preview and approval, inside a transaction that re-checks the affected rows.
 3. Result rows never go to the LLM. Database errors are scrubbed before they go anywhere (LLM, logs, traces).
 4. Personal-data columns never have their values sampled, logged or sent.

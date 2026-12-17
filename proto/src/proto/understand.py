@@ -5,11 +5,11 @@ from datetime import date
 from typing import Literal
 
 from dbsay.models import Frozen, TableRecord
+from dbsay.security.untrusted import one_line, wrap_untrusted
 from pydantic import BaseModel, Field
 
 from proto.llm import LLMClient, QuestionBudget, load_prompt
 from proto.tools.glossary_lookup import GlossaryTerm, describe_term
-from proto.untrusted import one_line, wrap_untrusted
 
 REWRITE_VERSION = 1
 COMPLETENESS_VERSION = 1

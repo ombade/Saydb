@@ -4,9 +4,9 @@ from collections.abc import Callable
 
 import psycopg
 from dbsay.errors import DbSayError, WriteConflict, WriteOutcomeUnknown
+from dbsay.guard import GuardContext, GuardedQuery
+from dbsay.guard.writes import ParsedWrite, key_select
 
-from proto.guard import GuardContext, GuardedSQL
-from proto.guard.writes import ParsedWrite, key_select
 from proto.writes.database import translate
 from proto.writes.hashing import hash_ids
 from proto.writes.models import WriteLimits
@@ -15,7 +15,7 @@ from proto.writes.preview import guarded_select
 
 def run_write(
     connection: psycopg.Connection,
-    guarded: GuardedSQL,
+    guarded: GuardedQuery,
     write: ParsedWrite,
     context: GuardContext,
     *,
@@ -30,8 +30,8 @@ def run_write(
     nothing was changed, except WriteOutcomeUnknown: then the connection was lost during COMMIT.
     `before_commit` gets the transaction id. If it raises, nothing is committed.
     """
-    if not isinstance(guarded, GuardedSQL) or guarded.kind != "write":
-        raise TypeError("run_write only accepts a GuardedSQL write")
+    if not isinstance(guarded, GuardedQuery) or guarded.kind != "write":
+        raise TypeError("run_write only accepts a GuardedQuery write")
     failure: DbSayError | None
     try:
         _start(connection, guarded, limits)
@@ -55,7 +55,7 @@ def run_write(
     return transaction_id
 
 
-def _start(connection: psycopg.Connection, guarded: GuardedSQL, limits: WriteLimits) -> None:
+def _start(connection: psycopg.Connection, guarded: GuardedQuery, limits: WriteLimits) -> None:
     # In autocommit mode each statement would be final, and there would be nothing to roll back.
     connection.autocommit = False
     connection.read_only = False

@@ -11,12 +11,11 @@ from typing import Protocol
 
 import psycopg
 import pymysql
-from dbsay.models import Dialect, RawColumn, RawTable, Relationship
+from dbsay.models import Dialect, RawColumn, RawTable, Relationship, TableRef
+from dbsay.quoting import quote_identifier
 
-from proto.guard.models import TableRef
 from proto.ingest.pii import words
 from proto.ingest.sampling import MYSQL_TIMEOUT_ERRORS, SAMPLE_TIMEOUT_MS
-from proto.quoting import quote_identifier
 
 MIN_CONFIDENCE = 0.6
 

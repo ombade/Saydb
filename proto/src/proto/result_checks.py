@@ -7,13 +7,13 @@ data, never values from the result rows.
 from collections.abc import Iterator, Mapping
 
 import sqlglot
+from dbsay.guard import GuardedQuery
+from dbsay.models import DistinctValues, TableRef
 from dbsay.types import ResultWarning
 from sqlglot import exp
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
 from proto.execute import ReadResult
-from proto.guard import GuardedSQL, TableRef
-from proto.ingest.sampling import DistinctValues
 
 EXPLOSION_FACTOR = 2
 # sqlglot files these under aggregates, but they pick a value from another row.
@@ -21,7 +21,7 @@ ROW_PICKERS = (exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue, exp.NthValue)
 
 
 def check_result(
-    guarded: GuardedSQL,
+    guarded: GuardedQuery,
     result: ReadResult,
     *,
     row_estimates: Mapping[TableRef, int | None],
@@ -47,7 +47,7 @@ def check_result(
 
 def _row_explosion(
     statement: exp.Query,
-    guarded: GuardedSQL,
+    guarded: GuardedQuery,
     result: ReadResult,
     row_estimates: Mapping[TableRef, int | None],
 ) -> Iterator[ResultWarning]:
@@ -93,7 +93,7 @@ def _uncapped(statement: exp.Query) -> exp.Query:
 
 def _unseen_values(
     statement: exp.Query,
-    guarded: GuardedSQL,
+    guarded: GuardedQuery,
     distinct: Mapping[TableRef, Mapping[str, DistinctValues]],
     dialect: str,
 ) -> Iterator[ResultWarning]:
@@ -144,7 +144,7 @@ def _filters(scope: Scope) -> Iterator[tuple[exp.Column, list[str]]]:
 def _known_values(
     column: exp.Column,
     scope: Scope,
-    guarded: GuardedSQL,
+    guarded: GuardedQuery,
     distinct: Mapping[TableRef, Mapping[str, DistinctValues]],
 ) -> tuple[TableRef, DistinctValues] | None:
     """Find the column's sampled values. The guard has rejected ambiguous names already."""
