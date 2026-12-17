@@ -125,6 +125,15 @@ def test_does_not_wait_for_a_daily_limit():
     assert provider.waits == []
 
 
+def test_does_not_retry_a_request_that_can_never_pass():
+    # Groq's answer when one request is over the limit for a whole minute.
+    body = {"error": {"message": "Request too large for model `m`", "code": "rate_limit_exceeded"}}
+    provider = Provider(httpx2.Response(429, json=body))
+    with pytest.raises(LLMUnavailable, match="larger than"):
+        provider.client().complete(ASK, budget=patient())
+    assert provider.waits == []
+
+
 def test_does_not_wait_past_the_deadline():
     provider = Provider(failure(429, **{"retry-after": "30"}))
     budget = QuestionBudget(BudgetConfig(question_deadline_s=20), clock=lambda: 0.0)

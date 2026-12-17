@@ -196,7 +196,7 @@ class OpenAICompatClient:
         return completion, (time.monotonic() - started) * 1000
 
     def _can_wait(self, error: BaseException, budget: QuestionBudget) -> bool:
-        if not isinstance(error, RETRYABLE):
+        if not isinstance(error, RETRYABLE) or _too_large(error):
             return False
         remaining = budget.remaining_s()
         limit = self._config.max_retry_wait_s
@@ -240,7 +240,24 @@ def _retry_after_s(error: BaseException | None) -> float | None:
         return None
 
 
+def _too_large(error: BaseException) -> bool:
+    """Whether one request is over the provider's limit, so that waiting can't help.
+
+    Groq answers 429, not 413, when the request alone is over a per-minute limit.
+    """
+    if not isinstance(error, APIStatusError):
+        return False
+    return error.status_code == 413 or (
+        error.status_code == 429 and "request too large" in error.message.lower()
+    )
+
+
 def _translate(error: OpenAIError) -> DbSayError:
+    if _too_large(error):
+        return LLMUnavailable(
+            "the request is larger than the provider's limit for one request",
+            hint="Send less at a time, lower max_output_tokens, or use another model.",
+        )
     if isinstance(error, RateLimitError):
         seconds = _retry_after_s(error)
         when = f"in {seconds:.0f} s" if seconds is not None else "later"
@@ -250,8 +267,6 @@ def _translate(error: OpenAIError) -> DbSayError:
     if isinstance(error, APIStatusError):
         if error.status_code in {401, 403}:
             return ConfigError("the model provider refused the API key", hint="Check GROQ_KEY.")
-        if error.status_code == 413:
-            return LLMUnavailable("the prompt is larger than the provider's limit for one request")
         code = f", {error.code}" if error.code else ""
         return LLMUnavailable(f"the model provider answered {error.status_code}{code}")
     return LLMUnavailable(f"the model call failed ({type(error).__name__})")

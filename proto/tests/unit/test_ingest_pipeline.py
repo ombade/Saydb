@@ -147,23 +147,20 @@ def test_hostile_comment_stays_inside_the_untrusted_block(store: SqliteStore):
     assert prompt.endswith("</untrusted>")
 
 
-def test_run_that_was_cut_short_is_continued(store: SqliteStore, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("proto.ingest.describe.BATCH_TABLES", 1)
+def test_run_that_was_cut_short_is_continued(store: SqliteStore):
     source = FakeSource(CUSTOMER, RENTAL)
     llm = FakeLLMClient([reply("shop.customer"), LLMUnavailable("rate limit")])
-    report = ingest(source, store, FakeEmbedder(), "shop", llm=llm)
+    report = ingest(source, store, FakeEmbedder(), "shop", llm=llm, batch_tables=1)
     assert (report.described, report.undescribed) == (1, 1)
     assert "stopped at call 2 of 2" in report.problems[0]
     again = ingest(source, store, FakeEmbedder(), "shop", llm=FakeLLMClient([reply("shop.rental")]))
     assert (again.estimate.llm_calls, again.undescribed) == (1, 0)
 
 
-def test_one_bad_batch_does_not_stop_the_others(
-    store: SqliteStore, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setattr("proto.ingest.describe.BATCH_TABLES", 1)
+def test_one_bad_batch_does_not_stop_the_others(store: SqliteStore):
     llm = FakeLLMClient([GenerationFailed("not JSON"), reply("shop.rental")])
-    report = ingest(FakeSource(CUSTOMER, RENTAL), store, FakeEmbedder(), "shop", llm=llm)
+    source = FakeSource(CUSTOMER, RENTAL)
+    report = ingest(source, store, FakeEmbedder(), "shop", llm=llm, batch_tables=1)
     assert described(store) == {"customer": None, "rental": "About shop.rental."}
     assert len(report.problems) == 1
 

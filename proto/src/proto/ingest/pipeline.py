@@ -18,7 +18,7 @@ import psycopg
 from proto.embed import Embedder, Vectors
 from proto.errors import GenerationFailed, LLMUnavailable
 from proto.ingest.chunker import chunk_table
-from proto.ingest.describe import batches, describe, link_names
+from proto.ingest.describe import BATCH_TABLES, batches, describe, link_names
 from proto.ingest.hashing import structural_hash
 from proto.ingest.introspect import introspect_postgres
 from proto.ingest.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord
@@ -93,6 +93,7 @@ def ingest(
     *,
     llm: LLMClient | None = None,
     model: str | None = None,
+    batch_tables: int = BATCH_TABLES,
     confirm: Callable[[Estimate], bool] = lambda _: True,
     on_progress: Callable[[int, int], None] = lambda _done, _total: None,
 ) -> IngestionReport:
@@ -100,7 +101,8 @@ def ingest(
 
     Without `llm`, or if `confirm` says no, tables keep the descriptions they have and new ones get
     none. If the provider gives up halfway, the rest stay undescribed until the next run. The
-    report says how many.
+    report says how many. A description takes about 75 output tokens, so lower `batch_tables` for a
+    model with a small limit on those.
     """
     raw = list(source.tables())
     known = store.known_tables(connection_id)
@@ -111,7 +113,7 @@ def ingest(
     store.save_relationships(version, links)
 
     pending = [table for table in tables if table.description_source == "none"]
-    groups = list(batches(pending, link_names(links)))
+    groups = list(batches(pending, link_names(links), batch_tables))
     estimate = _estimate(tables, pending, groups)
     report = IngestionReport(
         version,

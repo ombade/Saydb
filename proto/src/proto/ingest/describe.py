@@ -33,14 +33,16 @@ class Descriptions(BaseModel):
 
 
 def batches(
-    tables: Sequence[TableRecord], links: Mapping[tuple[str, str], str]
+    tables: Sequence[TableRecord],
+    links: Mapping[tuple[str, str], str],
+    max_tables: int = BATCH_TABLES,
 ) -> Iterator[dict[str, str]]:
     """Group the tables' texts by name into prompts of limited size."""
     batch: dict[str, str] = {}
     size = 0
     for table in tables:
         text = _text(table, links)
-        if batch and (len(batch) >= BATCH_TABLES or size + len(text) > BATCH_CHARACTERS):
+        if batch and (len(batch) >= max_tables or size + len(text) > BATCH_CHARACTERS):
             yield batch
             batch, size = {}, 0
         batch[str(table.ref)] = text
