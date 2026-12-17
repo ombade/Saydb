@@ -65,3 +65,27 @@ class WriteOutcomeUnknown(DbSayError):
     """The write may have been committed. Somebody has to look before it is proposed again."""
 
     code = "write_outcome_unknown"
+
+
+class ConfigError(DbSayError):
+    """A setting is missing or wrong."""
+
+    code = "config_invalid"
+
+
+class BudgetExceeded(DbSayError):
+    """The question used up its calls, tokens or time."""
+
+    code = "budget_exceeded"
+
+
+class LLMUnavailable(DbSayError):
+    """The model provider is down, rate limited, or refused the request."""
+
+    code = "llm_unavailable"
+
+
+class GenerationFailed(DbSayError):
+    """The model didn't produce something usable within the limits."""
+
+    code = "generation_failed"

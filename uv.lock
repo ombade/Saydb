@@ -1797,6 +1797,7 @@ version = "0.0.0"
 source = { editable = "proto" }
 dependencies = [
     { name = "certifi" },
+    { name = "jinja2" },
     { name = "networkx" },
     { name = "openai" },
     { name = "psycopg", extra = ["binary"] },
@@ -1804,11 +1805,13 @@ dependencies = [
     { name = "pymysql", extra = ["rsa"] },
     { name = "python-dotenv" },
     { name = "sqlglot" },
+    { name = "tenacity" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "certifi", specifier = ">=2025.1" },
+    { name = "jinja2", specifier = ">=3.1.6" },
     { name = "networkx", specifier = ">=3.7" },
     { name = "openai", specifier = ">=2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
@@ -1816,6 +1819,7 @@ requires-dist = [
     { name = "pymysql", extras = ["rsa"], specifier = ">=1.1" },
     { name = "python-dotenv", specifier = ">=1.1" },
     { name = "sqlglot", specifier = "==30.40.0" },
+    { name = "tenacity", specifier = ">=9.2.1" },
 ]
 
 [[package]]
@@ -2551,6 +2555,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/28/e3/55dcc2cfbc3ca9c29519eb6884dd1415ecb53b0e934862d3559ddcb7e20b/stack_data-0.6.3.tar.gz", hash = "sha256:836a778de4fec4dcd1dcd89ed8abff8a221f58308462e1c4aa2a3cf30148f0b9", size = 44707, upload-time = "2023-09-30T13:58:05.479Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f1/7b/ce1eafaf1a76852e2ec9b22edecf1daa58175c090266e9f6c64afcd81d91/stack_data-0.6.3-py3-none-any.whl", hash = "sha256:d5558e0c25a4cb0853cddad3d77da9891a08cb85dd9f9f91b9f8cd66e511e695", size = 24521, upload-time = "2023-09-30T13:58:03.53Z" },
+]
+
+[[package]]
+name = "tenacity"
+version = "9.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/9e/497c1c8ebe5a5b5d1d4a7511aea22c0bb1a97e3170d98abdef0e1b34265a/tenacity-9.2.1.tar.gz", hash = "sha256:a606b5c808d0cded4a359d5b9932d867ff2a6a6b64d37350260fd01bbdf83839", size = 58261, upload-time = "2026-10-07T12:13:01.633Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d6/26/1ff2b0721ac66a3ec5b1402b333110b352ab0a8724052ac279a7b82d40c4/tenacity-9.2.1-py3-none-any.whl", hash = "sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e", size = 32310, upload-time = "2026-10-07T12:13:00.102Z" },
 ]
 
 [[package]]

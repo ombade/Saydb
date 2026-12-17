@@ -39,7 +39,7 @@ Pin exact versions in the lock files. These are the intended choices.
 | LLM client | `openai` Python SDK against OpenAI-compatible endpoints | Covers Groq, xAI Grok and OpenRouter by changing `base_url`. A native Anthropic adapter can be added later. |
 | Retries | tenacity | Exponential backoff with jitter on 429 and 5xx. |
 | Crypto | cryptography (AES-GCM) | Envelope encryption for stored credentials. |
-| Dev LLM cache | diskcache | Dev and notebooks only. Off in production. |
+| Dev LLM cache | one JSON file per reply | Dev and notebooks only. Off in production. |
 | Notebooks | JupyterLab | Phase 1. Outputs stripped on commit (nbstripout). |
 | API | FastAPI, uvicorn, sse-starlette | Phase 3. |
 | Migrations | Alembic | Phase 3 platform database. |
@@ -199,15 +199,17 @@ class LLMConfig(BaseModel):
     model: str                        # main model for generation
     small_model: str | None = None    # optional cheaper model for rewrite/completeness
     temperature: float = 0.0
+    max_output_tokens: int = 4_000    # reasoning models spend part of it before they answer
     request_timeout_s: float = 60
     max_retries: int = 4
+    max_retry_wait_s: float = 90      # a longer Retry-After is a daily limit, so give up at once
 
 class BudgetConfig(BaseModel):
     max_llm_calls_per_question: int = 8
     max_tool_calls_per_question: int = 6
     max_generation_attempts: int = 3   # validation failures before giving up
     max_tokens_per_question: int = 60_000
-    question_deadline_s: float = 45
+    question_deadline_s: float | None = 45   # None in evals, which may wait for rate limits
 
 class ExecutionConfig(BaseModel):
     statement_timeout_ms: int = 15_000
@@ -305,9 +307,9 @@ class LLMClient(Protocol):
                  budget: QuestionBudget) -> LLMResponse: ...
 ```
 
-- `response_schema` asks for JSON output; the client validates it with Pydantic and retries once with the validation error if it fails.
+- `response_schema` asks for JSON output; the client validates it with Pydantic and retries once with the validation error if it fails, then raises `GenerationFailed`. The schema goes into the messages too, because not every provider can enforce one.
 - Every call charges the budget before sending. If the budget is spent, it raises `BudgetExceeded` instead of calling.
-- `LLMResponse` carries text, tool calls, parsed object, token usage, latency, and the prompt version.
+- `LLMResponse` carries text, tool calls, parsed object, token usage, latency, and the versions of the prompts. A `Message` made from a prompt file knows its version.
 
 ### 6.3 Embedder
 
@@ -862,7 +864,7 @@ Any text that came from the customer database (comments, names, distinct values,
 
 ### 13.1 Prompts
 
-Files in `prompts/` named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`). Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
+Files in `prompts/` named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`) in TOML between `+++` lines, which the standard library can read. Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
 
 Prompts: `rewrite`, `completeness`, `describe_table`, `generate_system`, `generate_user`.
 
@@ -874,11 +876,11 @@ Prompts: `rewrite`, `completeness`, `describe_table`, `generate_system`, `genera
 
 ### 13.3 Rate limits and retries
 
-tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, exponential backoff from 1 s with full jitter, honouring `Retry-After` when present. A 429 that survives retries becomes `LLMUnavailable` with a message that says to try later.
+tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, exponential backoff from 1 s with full jitter, honouring `Retry-After` when present. A 429 that survives retries becomes `LLMUnavailable` with a message that says to try later. It never waits past the question's deadline. Error messages from the provider are dropped, because they can quote the key or the prompt.
 
 ### 13.4 Dev cache
 
-`CachedLLMClient` wraps any client. Key: sha256 of model, messages, tools, response schema name, temperature. Store: diskcache in `.cache/llm`. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
+`CachedLLMClient` wraps any client. Key: sha256 of provider URL, model, temperature, output limit, messages, tools and the response schema itself. Store: one JSON file per reply in `.cache/llm`. (diskcache was the first plan. It unpickles what it reads, and plain files need no dependency.) A hit counts against the budget like the original call, so a second run takes the same path. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
 
 ---
 
