@@ -208,6 +208,9 @@ def _describe_all(
             )
             by_name[item.table] = record
         store.save_tables(version, [by_name[item.table] for item in found])
+        left_out = len(group) - len({item.table for item in found})
+        if left_out:
+            problems.append(f"call {number}: the model left out {left_out} of {len(group)} tables")
         on_progress(number, len(groups))
     for problem in problems:
         logger.warning("describing tables", extra={"problem": problem})

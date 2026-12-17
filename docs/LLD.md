@@ -234,6 +234,9 @@ class RetrievalConfig(BaseModel):
     top_k_tables: int = 10
     candidates_per_method: int = 30
     rrf_k: int = 60
+    link_spread: float = 1.0           # 9.3 step 7; 0 turns it off
+    link_steps: int = 3
+    keep_best: int = 3
     max_bridge_tables: int = 5
     hub_penalty: float = 0.5
 
@@ -487,21 +490,22 @@ connect
   -> egress check (section 12.1)
   -> check_connection, check_privileges
        writable read credential and not allow_insecure -> raise InsecureCredentials (with the fix script)
-  -> estimate: count tables, estimate LLM calls = tables needing description, show and confirm (callback)
   -> create schema_version (status = building)
-  -> for each table (streamed, bounded concurrency):
-       skip if checkpoint says done
-       introspect -> RawTable
-       struct_hash -> if equal to the previous active version's hash, copy the old record and chunks, done
-       pii classify columns
-       sample distinct values for categorical non-PII columns
-       describe with LLM (if enabled)
-       build chunks, embed
-       write table, chunks, checkpoint(done)
-       on error: checkpoint(failed, error), continue
+  -> introspect all tables -> RawTable
+  -> for each table:
+       struct_hash -> if equal to the previous active version's hash, keep the old record
+       otherwise: pii classify columns, sample distinct values for categorical non-PII columns
   -> relationships: declared from introspection + inferred (8.4)
-  -> activate version (atomic) if failed tables <= threshold, else status = partial and report
+  -> write tables and relationships
+  -> estimate: tables needing a description, LLM calls, tokens; show and confirm (callback)
+  -> describe in batches (8.5), each batch saved as soon as it is back
+       bad reply: report it, continue with the next batch
+       provider unavailable: stop describing, report it, continue below
+  -> build chunks, embed those whose text is new
+  -> activate version (atomic), report described and undescribed tables
 ```
+
+All tables are read before any is described, because a table's links belong in its description prompt and in its search text. Tables without a description are still searchable by name, columns and comment, and the next run describes them.
 
 Progress callback signature: `on_progress(done: int, total: int, current: TableRef | None, failed: int)`.
 
@@ -539,13 +543,18 @@ Cardinality: `many_to_one` unless the source column is unique, then `one_to_one`
 
 ### 8.5 Description prompt
 
-Template `prompts/describe_table.v1.md`. Inputs, all wrapped in `<untrusted>` tags with an instruction that the content is data:
+Template `prompts/describe_tables.v1.md`, up to 20 tables or 12,000 characters per call. One call per table would take nine days for the scale schema on the free plan. The price is that a hostile comment shares a prompt with up to 19 other tables; a description is only ever used as untrusted text, so the worst case is a misleading description. A table the model leaves out stays undescribed and is reported.
+
+Some models have a low limit on output tokens per minute. A table needs about 75, so the batch size is a setting, and `max_output_tokens` must not be above that limit: the provider counts it against the limit before it answers.
+
+Inputs, all wrapped in `<untrusted>` tags with an instruction that the content is data:
 table name, columns with types, PK, FKs (declared and inferred), comments, distinct values for categorical columns, row estimate. Output schema:
 
 ```json
-{"summary": "one or two sentences on what a row is and what the table is for",
- "business_terms": ["revenue", "refund"],
- "grain": "one row per rental"}
+{"tables": [{"table": "public.rental",
+             "summary": "one or two sentences on what a row is and what the table is for",
+             "business_terms": ["revenue", "refund"],
+             "grain": "one row per rental"}]}
 ```
 
 ### 8.6 Chunks
@@ -562,7 +571,7 @@ Terms: rental, rent, borrow, return
 
 For tables with more than `wide_table_columns` columns, also one chunk per column: `Column public.big_table.order_status (text) in table big_table: values pending, shipped, cancelled`.
 
-Glossary terms and verified queries are chunks too, so one search covers them.
+Glossary terms and verified queries are embedded too, but searched apart from the tables (9.3). Phase 1 keeps them in memory, since there are a few dozen.
 
 ---
 
@@ -620,10 +629,11 @@ Template `rewrite.v1.md`. Input: last N turns (default 6, each with question and
 4. Fuse with reciprocal rank fusion: `score = Σ 1/(rrf_k + rank_m)`. Column hits count for their table.
 5. Exact boost: add 0.05 for each table name or column name that appears literally (case-insensitive, word boundary) in the question.
 6. Remove tables the caller can't see (`allowed_tables`). This happens before anything else uses the list, so forbidden tables never reach a prompt.
-7. Take the top `top_k_tables` as the seed set S.
-8. Bridges (section 9.4) add up to `max_bridge_tables` tables.
-9. Separately search glossary chunks (top 5, score threshold) and verified-query chunks (top 3). Add exact term matches from the glossary (term or synonym appears in the question) even if their score is low.
-10. Pattern library: top 3 patterns by embedding similarity of the question.
+7. Pass scores along the links: `s = s0 + link_spread × Σ s(neighbour) / sqrt(degree × degree(neighbour))`, repeated `link_steps` times. "Customers in Japan" finds `customer` and `country`; this is what brings in `address` and `city`. Links to tables the caller can't see are left out before this, also from the degrees.
+8. The best `keep_best` tables from step 5 always stay. Then fill up to `top_k_tables` by the new score. This is the seed set S. Without `keep_best`, a table that matches perfectly but has no keys loses to weak matches that have many.
+9. Bridges (section 9.4) add up to `max_bridge_tables` tables.
+10. Separately search glossary terms (top 5, score threshold) and verified queries (top 3, score threshold). Add exact term matches from the glossary (term or synonym appears in the question) even if their score is low. A term whose SQL hint names a table the caller can't see is left out, and so is a verified query the guard rejects for this caller.
+11. Pattern library: top 2 patterns by embedding similarity of the question, with a score threshold.
 
 Output `RetrievedContext`: tables (with full records), relationships among them, glossary terms, verified queries, patterns, plus the scores for the trace.
 
@@ -660,22 +670,24 @@ Prompt rules: a term defined in the glossary is not ambiguous. Reasonable defaul
 
 System prompt `generate_system.v1.md`: dialect, rules (use only given tables, qualify columns, no `SELECT *`, add `ORDER BY` with `LIMIT`, respect glossary definitions, state assumptions), the schema context, glossary, few-shot examples (verified queries first, then patterns).
 
-Tools exposed: `validate_sql`, `lookup_schema`, `lookup_glossary`, `dialect_help`, `find_patterns`, and the final `submit_sql(sql, explanation, assumptions, tables_used)`.
+Tools exposed: `validate_sql`, `lookup_schema`, `lookup_glossary`, `dialect_help`, `find_patterns`, and two final ones: `submit_sql(sql, explanation, assumptions)` and `cannot_answer(reason)`. The tables used come from the guard, not from the model.
 
 Loop:
 ```
 messages = [system, user(question + assumptions)]
-for step in range(max_steps):           # bounded by budget.max_tool_calls
+while True:                             # the budget bounds the model calls
+    if no lookups are left, or only one model call:
+        offer only the two final tools, and say so
     resp = llm.complete(messages, tools=..., budget=budget)
-    if resp.tool_call is submit_sql:
-        decision = guard.check(sql, ctx)
-        if decision.ok: return Draft(...)
-        attempts += 1
-        if attempts >= max_generation_attempts: raise GenerationFailed
-        messages += tool_result(decision.errors)   # scrubbed, specific
-        continue
-    run the tool, append its result
-raise GenerationFailed("ran out of steps")
+    for each final call, before any other:
+        cannot_answer -> return Refusal(reason)
+        submit_sql    -> decision = guard.check(sql, ctx)
+                         if decision.ok: return Draft(...)
+                         attempts += 1; result = decision.reasons   # scrubbed, specific
+    for each other call: charge one tool call, run it
+    append one result per call
+    # unreadable submit_sql arguments and a reply without a call also use up an attempt
+    if attempts >= max_generation_attempts: raise GenerationFailed
 ```
 
 Tool results are short and structured. `lookup_schema` respects `allowed_tables` and PII rules.
@@ -891,7 +903,7 @@ Any text that came from the customer database (comments, names, distinct values,
 
 Files in `prompts/` named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`) in TOML between `+++` lines, which the standard library can read. Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
 
-Prompts: `rewrite`, `completeness`, `describe_table`, `generate_system`, `generate_user`.
+Prompts: `rewrite`, `completeness`, `describe_tables`, `generate_system`, `generate_user`.
 
 ### 13.2 Budgets
 

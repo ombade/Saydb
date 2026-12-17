@@ -165,6 +165,13 @@ def test_one_bad_batch_does_not_stop_the_others(store: SqliteStore):
     assert len(report.problems) == 1
 
 
+def test_a_table_the_model_left_out_is_reported(store: SqliteStore):
+    llm = FakeLLMClient([reply("shop.rental")])
+    report = ingest(FakeSource(CUSTOMER, RENTAL), store, FakeEmbedder(), "shop", llm=llm)
+    assert report.undescribed == 1
+    assert report.problems == ("call 1: the model left out 1 of 2 tables",)
+
+
 def test_saying_no_to_the_estimate_makes_no_calls(store: SqliteStore):
     seen: list[Estimate] = []
 
