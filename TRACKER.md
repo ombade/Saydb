@@ -128,7 +128,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - The `openai` dependency went in with commit c26062c (P1-09: start). P1-02 uses it too.
 
 ### P0-07 · CI skeleton
-- **Status:** todo
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** P0-03
 - **Steps:**
@@ -137,6 +137,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   3. Concurrency group to cancel superseded runs.
 - **Done when:**
   - CI is green on the main branch.
+- **Notes:** 17 Dec 2026. Blocked: there is no GitHub repo yet, so it has never run. Lint, types and unit tests pass in a fresh checkout on this machine. The integration job starts the databases with `make up` and not with service containers, because those start before the checkout and can't see the init scripts.
 
 ### P0-08 · Pagila eval questions
 - **Status:** done
