@@ -20,3 +20,4 @@ uv run jupyter execute notebooks/00_setup_and_smoke.ipynb
 | `02_baseline_full_schema` | the whole schema in one prompt, on ten questions |
 | `03_eval_harness` | the gold SQL scores 100%, and what the baseline scores on all 60 questions |
 | `08_fanout_and_result_checks` | joins that make an aggregate count rows twice, and results that look wrong |
+| `09_writes` | propose, approve and execute the 12 write requests, a race, and a second execute |
