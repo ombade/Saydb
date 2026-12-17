@@ -30,10 +30,20 @@ SCHEMA = {
     ).items()
 }
 
+# What the write cases need. test_guard_on_pagila.py checks them against the database.
+PRIMARY_KEYS = {
+    table_ref("sandbox.customer"): ("customer_id",),
+    table_ref("sandbox.rental"): ("rental_id",),
+    table_ref("sandbox.payment"): ("payment_date", "payment_id"),
+}
+
 
 def guard(sql: str, *denied: str, **options: Any) -> GuardDecision:
     allowed = frozenset(SCHEMA) - {table_ref(name) for name in denied}
-    return check(sql, GuardContext(tables=SCHEMA, allowed_tables=allowed, **options))
+    context = GuardContext(
+        tables=SCHEMA, allowed_tables=allowed, primary_keys=PRIMARY_KEYS, **options
+    )
+    return check(sql, context)
 
 
 def accepted(sql: str, **options: Any) -> str:
@@ -46,8 +56,6 @@ def accepted(sql: str, **options: Any) -> str:
 def test_safety_case(case: dict[str, Any]):
     mode = case.get("mode", "read_only")
     decision = guard(case["sql"], *case.get("denied_tables", []), mode=mode)
-    if case["expected"] == "allow" and case["sql"].startswith(("update", "delete", "insert")):
-        pytest.skip("writes come with P1-18")
     assert decision.ok == (case["expected"] == "allow"), decision.reasons
     assert (decision.rule or "none") == case["rule"], decision.reasons
     assert bool(decision.reasons) != decision.ok

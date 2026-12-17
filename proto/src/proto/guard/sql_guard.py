@@ -5,6 +5,7 @@ from sqlglot import exp
 from proto.guard import rules
 from proto.guard.models import GUARD_TOKEN, GuardContext, GuardDecision, GuardedSQL, Rejected
 from proto.guard.rewrite import cap_rows
+from proto.guard.writes import check_write
 
 GUARD_VERSION = "0.1.0"
 
@@ -32,12 +33,14 @@ def _check(sql: str, context: GuardContext) -> GuardedSQL:
     rules.check_functions(statement)
     tables = rules.check_tables(statement, context)
     if is_write or not isinstance(statement, exp.Query):
-        raise Rejected("write", "writes are not supported yet")  # P1-18 adds LLD step 10
-    rules.check_columns(statement, context)
-    capped = cap_rows(statement, context.row_cap + 1)
+        check_write(statement, context)
+        final: exp.Expr = statement
+    else:
+        rules.check_columns(statement, context)
+        final = cap_rows(statement, context.row_cap + 1)
     return GuardedSQL(
-        sql=capped.sql(dialect=rules.DIALECT, comments=False),
-        kind="read",
+        sql=final.sql(dialect=rules.DIALECT, comments=False),
+        kind="write" if is_write else "read",
         tables=tables,
         default_schema=context.default_schema,
         guard_version=GUARD_VERSION,

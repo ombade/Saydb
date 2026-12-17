@@ -1,7 +1,7 @@
 """What goes into the guard and what comes out."""
 
 from collections.abc import Mapping
-from dataclasses import InitVar, dataclass
+from dataclasses import InitVar, dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,7 +25,8 @@ class GuardContext:
 
     `tables` maps every known table to its columns and their types. `allowed_tables` narrows that
     for one caller; None means all of them. Unqualified names resolve to `default_schema`, so the
-    connection that runs the statement must use the same search_path.
+    connection that runs the statement must use the same search_path. `primary_keys` is needed
+    for writes only: a table without an entry can't be written to.
     """
 
     tables: Mapping[TableRef, Mapping[str, str]]
@@ -33,6 +34,7 @@ class GuardContext:
     mode: Literal["read_only", "read_write"] = "read_only"
     default_schema: str = "public"
     row_cap: int = 1_000
+    primary_keys: Mapping[TableRef, tuple[str, ...]] = field(default_factory=dict)
 
     def permits(self, table: TableRef) -> bool:
         return table in self.tables and (
