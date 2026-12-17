@@ -17,8 +17,8 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
-| 1. Notebook | 21 | 11 | in progress |
-| 2. SDK | 26 | 0 | not started |
+| 1. Notebook | 21 | 11 | passed, evals on hold |
+| 2. SDK | 26 | 0 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -536,9 +536,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Notes:** 18 Dec 2026: draft in `docs/reports/phase-1.md`, with the missing numbers marked.
 
 ### GATE-1 · Notebook review
-- **Status:** todo
+- **Status:** done
 - **Owner action:** yes. Walk the owner through the report and two notebooks of their choice.
 - **Done when:** the owner says go. Merge `phase-1` into `main`, tag `phase-1-done`.
+- **Notes:** 18 Dec 2026. The owner said to start phase 2, with the evals on hold. Open from phase 1: the items in `docs/reports/phase-1.md` under "Still open". They are due before anything is published (P2-26), P1-20 first. P0-07 waits for a GitHub repo.
 
 ---
 
