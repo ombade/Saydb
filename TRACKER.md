@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 7 | open |
-| 1. Notebook | 21 | 8 | in progress |
+| 1. Notebook | 21 | 9 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -304,7 +304,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - `certifi` is a new direct dependency for the CA list, so verification doesn't depend on the machine.
 
 ### P1-07 · Baseline with the full schema in the prompt
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P1-02, P1-04
 - **Steps:**
@@ -312,6 +312,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. This is the number everything later has to beat.
 - **Done when:**
   - Notebook runs and shows results for ten questions.
+- **Notes:** 17 Dec 2026. `proto/baseline.py`, prompt `baseline.v1`. Notebook 02 gets 8 of 10 right with `gpt-oss-120b` on single-table questions. All 60 questions are in P1-08.
 
 ### P1-08 · Eval harness v1
 - **Status:** doing
@@ -326,7 +327,10 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Unit tests for result comparison (order, numeric rounding, NULLs, column permutation).
   - A test that a deliberately wrong query which happens to match on the base data fails on at least one variant.
   - Baseline report saved with execution accuracy, cost and latency.
-- **Notes:** 16 Dec 2026, commit `d41b76f`: everything that needs no model is in. Still open: the baseline run, notebook 03 and the saved report, all waiting for P1-07.
+- **Notes:** 16 Dec 2026, commit `d41b76f`: everything that needs no model is in.
+  - 17 Dec 2026: notebook 03 and `docs/reports/p1-08-baseline.md`. The baseline scores 85.2% (46/54) with `gpt-oss-20b`, K=3, guard 0.3.0, and asks back on none of the 6 questions that need it.
+  - Still open: the same run with `gpt-oss-120b`. Its 100 requests a day ran out after 18 questions (16 right). The replies are cached, so it needs 42 more. The owner's review of the questions (P0-08) can change the gold answers, and scoring again costs nothing.
+  - A run now stops without a score when the provider gives up. The first 120b run reported 29.6% because 42 questions had no reply.
   - Self-check with the gold SQL as the system, K=3, guard 0.1.0, seed 20221216: 54/54 answers and 6/6 clarifications, about 21 s. Run it with `make eval ARGS="--system gold"`.
   - Four wrong queries (for pg-001, 010, 045, 048) match on the base data and each fails on a variant.
   - Eight gold answers are the same on all three variants, so the variants add nothing there: pg-003, 008, 009, 013, 022, 029, 034, 060.

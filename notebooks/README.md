@@ -17,4 +17,6 @@ uv run jupyter execute notebooks/00_setup_and_smoke.ipynb
 | --- | --- |
 | `00_setup_and_smoke` | all three databases answer as the read role, and so does the model, from the cache the second time |
 | `01_guard_and_readonly` | the guard's verdicts, and the read role refusing writes without it |
+| `02_baseline_full_schema` | the whole schema in one prompt, on ten questions |
+| `03_eval_harness` | the gold SQL scores 100%, and what the baseline scores on all 60 questions |
 | `08_fanout_and_result_checks` | joins that make an aggregate count rows twice, and results that look wrong |

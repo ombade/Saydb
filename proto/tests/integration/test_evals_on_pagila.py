@@ -7,6 +7,7 @@ import psycopg
 import pytest
 from proto.config import load_settings
 from proto.db import connect_postgres
+from proto.errors import LLMUnavailable
 from proto.evals import run
 from proto.evals.dataset import load_dataset
 from proto.evals.models import Answer, Ask, Clarification, Dataset, Error, Outcome, RunReport
@@ -275,3 +276,13 @@ def test_every_kind_of_failure_is_recorded_and_the_run_goes_on():
 def test_limit_takes_the_first_questions():
     report = run(lambda _: Error(message="no"), load_dataset("pagila"), k=0, limit=2)
     assert [result.id for result in report.results] == ["pg-001", "pg-002"]
+
+
+def test_no_score_when_the_provider_gives_up():
+    def system(ask: Ask) -> Outcome:
+        if ask.id == "pg-002":
+            raise LLMUnavailable("the model's rate limit is used up")
+        return Answer(sql="select count(*) from film")
+
+    with pytest.raises(LLMUnavailable):
+        run(system, load_dataset("pagila"), k=0)

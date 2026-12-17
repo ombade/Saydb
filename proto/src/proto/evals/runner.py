@@ -16,7 +16,7 @@ from sqlglot import exp
 
 from proto.config import REPO_ROOT, Settings, load_settings
 from proto.db import connect_postgres, load_columns
-from proto.errors import DbSayError, GuardRejected
+from proto.errors import DbSayError, GuardRejected, LLMUnavailable
 from proto.evals.compare import compare
 from proto.evals.metrics import summarise
 from proto.evals.models import (
@@ -67,7 +67,8 @@ def run(
     """Ask the first `limit` questions and score the answers on the base schema and K variants.
 
     Builds the variants first and drops them at the end. A question that raises is recorded as a
-    crash and the run goes on. Raises ValueError for a dataset that can't be run here.
+    crash and the run goes on. Raises ValueError for a dataset that can't be run here, and
+    LLMUnavailable if the provider gives up: there is no score for half a run.
     """
     header = dataset.header
     if header.db == "sakila":
@@ -147,6 +148,8 @@ def _run_question(
         if usage.latency_ms is None:
             usage = usage.model_copy(update={"latency_ms": elapsed_ms})
         return _judge(question, outcome, usage, scorer)
+    except LLMUnavailable:
+        raise  # the rest would fail too, and a score over half the questions misleads
     except Exception as error:
         reason = _describe_crash(error)
         logger.warning("question crashed", extra={"question_id": question.id, "reason": reason})

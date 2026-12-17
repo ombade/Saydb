@@ -3,6 +3,7 @@
 import argparse
 import sys
 
+from proto.errors import LLMUnavailable
 from proto.evals.dataset import load_dataset
 from proto.evals.report import to_markdown, write_report
 from proto.evals.runner import run
@@ -40,6 +41,10 @@ def main() -> int:
         )
     except (ValueError, RuntimeError) as error:
         parser.error(str(error))
+    except LLMUnavailable as error:
+        hint = "With --cache, the next run starts where this one stopped."
+        sys.stderr.write(f"Stopped, no score: {error.message}. {error.hint or ''} {hint}\n")
+        return 1
     paths = write_report(report)
     sys.stdout.write(to_markdown(report))
     sys.stdout.write("\n" + "\n".join(f"Wrote {path}" for path in paths) + "\n")
