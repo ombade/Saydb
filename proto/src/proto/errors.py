@@ -10,6 +10,12 @@ class DbSayError(Exception):
         self.hint = hint
 
 
+class GuardRejected(DbSayError):
+    """The SQL didn't pass the guard."""
+
+    code = "guard_rejected"
+
+
 class QueryFailed(DbSayError):
     """The database refused the query. `sqlstate` is its five-character error code, if any."""
 
