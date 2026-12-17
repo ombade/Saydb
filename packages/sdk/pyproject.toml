@@ -1,0 +1,31 @@
+[project]
+name = "dbsay"
+version = "0.1.0.dev0"
+description = "Ask a database questions in plain English and get checked SQL and real answers."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+keywords = ["text-to-sql", "postgres", "mysql", "llm"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+  "Typing :: Typed",
+]
+dependencies = [
+  "pydantic>=2.11",
+]
+
+[project.optional-dependencies]
+cli = ["typer>=0.16"]
+evals = ["pyyaml>=6.0"]
+mysql = ["pymysql[rsa]>=1.1"] # rsa: MySQL 8 password login without TLS
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dbsay"]

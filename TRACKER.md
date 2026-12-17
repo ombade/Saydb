@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 0 | in progress |
+| 2. SDK | 26 | 1 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -548,13 +548,14 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 Goal: an open-source Python package that does everything phase 1 proved, with a clean API, docs, tests and a release on PyPI.
 
 ### P2-01 · Package scaffold
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** GATE-1
 - **Steps:**
   1. `packages/sdk` with src layout, `py.typed`, version `0.1.0.dev0`, extras `[mysql]`, `[evals]`, `[cli]`.
   2. Add to the uv workspace; mypy strict passes on the empty package.
 - **Done when:** `uv build` produces a wheel and sdist.
+- **Notes:** 18 Dec 2026. `uv build` gives a wheel and an sdist. The prototype stays until P2-24, but its code is moved, not copied: each task below moves its modules and changes the imports in `proto`, the tests and the notebooks.
 
 ### P2-02 · Config, errors, public types
 - **Status:** todo

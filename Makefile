@@ -33,7 +33,8 @@ fmt:
 	uv run ruff format .
 
 typecheck:
-	uv run mypy proto scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
+	uv run mypy --strict packages/sdk/src
+	uv run mypy packages/sdk/tests proto scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
 
 test: ## unit tests only
 	uv run pytest -m "not integration and not eval and not slow"
