@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 7 | open |
-| 1. Notebook | 21 | 6 | in progress |
+| 1. Notebook | 21 | 7 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -219,7 +219,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Notes:** 16 Dec 2026. Blocked on P0-06: notebook 00 runs top to bottom against all three databases, but its one LLM call needs a provider and key. Everything else is in. pytest now uses its default import mode, because `importlib` mode treated the `proto/` folder as the `proto` package; test file names must therefore be unique.
 
 ### P1-02 · LLM client with cache, retries and accounting
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-01, P0-06
 - **Steps:**
@@ -230,6 +230,11 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Unit tests for retry behaviour (fake 429 then success), cache hit on the second identical call, JSON validation retry.
   - Second run of notebook 00 makes zero network calls to the LLM (check the cache counter).
+- **Notes:** 17 Dec 2026. A package (`proto/llm/`) instead of one file. Notebook 00 makes one model call; its second run makes none.
+  - Plain JSON files replace diskcache (LLD 13.4). New dependencies: `tenacity` (planned in the LLD) and `jinja2` for the prompts.
+  - A daily limit fails at once instead of waiting, and provider error texts are never passed on.
+  - Groq answers 400 when the model writes bad JSON or a bad tool call. That counts as an invalid reply and is asked again once.
+  - The first call took 5.9 s, against a median of 0.6 s in ADR 0001.
 
 ### P1-03 · SQL guard v0 (Postgres)
 - **Status:** done
@@ -299,7 +304,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - `certifi` is a new direct dependency for the CA list, so verification doesn't depend on the machine.
 
 ### P1-07 · Baseline with the full schema in the prompt
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-02, P1-04
 - **Steps:**
