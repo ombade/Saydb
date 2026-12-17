@@ -219,7 +219,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Notes:** 16 Dec 2026. Blocked on P0-06: notebook 00 runs top to bottom against all three databases, but its one LLM call needs a provider and key. Everything else is in. pytest now uses its default import mode, because `importlib` mode treated the `proto/` folder as the `proto` package; test file names must therefore be unique.
 
 ### P1-02 · LLM client with cache, retries and accounting
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-01, P0-06
 - **Steps:**
