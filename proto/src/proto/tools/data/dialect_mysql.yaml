@@ -1,0 +1,187 @@
+# MySQL 8 notes for dialect_help. The made-up tables are described in dialect_postgres.yaml.
+# An integration test runs every example. Keep entries short: the model pays for each word.
+
+- topic: date truncation
+  keywords: group by month week quarter year day bucket period date_trunc
+  sql: |
+    select date_format(o.placed_at, '%Y-%m-01') as month, count(*) as orders
+    from orders o group by date_format(o.placed_at, '%Y-%m-01') order by month
+  notes: "There is no date_trunc(). For a day use date(placed_at). For a week starting on Monday use date(placed_at) - interval weekday(placed_at) day."
+
+- topic: date range filter
+  keywords: between in month year during last previous this period since until
+  sql: |
+    select count(*) as orders from orders o
+    where o.placed_at >= '2022-03-01' and o.placed_at < '2022-04-01'
+  notes: Leave the end out with <. BETWEEN loses everything after midnight on the last day.
+
+- topic: intervals
+  keywords: add subtract days months hours ago last 30 days date arithmetic date_add date_sub
+  sql: |
+    select count(*) as orders from orders o
+    where o.placed_at >= date '2022-08-24' - interval 30 day and o.placed_at < date '2022-08-24'
+  notes: The unit is singular and not quoted, and the number is whole. Start from the date given with the question.
+
+- topic: date difference
+  keywords: days between hours elapsed duration age datediff timestampdiff how long
+  sql: |
+    select o.order_id, datediff(o.shipped_at, o.placed_at) as days,
+      timestampdiff(minute, o.placed_at, o.shipped_at) / 60 as hours
+    from orders o where o.shipped_at is not null
+  notes: "datediff(end, start) compares dates only. timestampdiff(unit, start, end) has the opposite order and counts complete units. Never subtract two datetimes with a minus."
+
+- topic: date series
+  keywords: generate calendar every day month missing empty periods zero generate_series fill gaps recursive
+  sql: |
+    with recursive days as (
+      select date '2022-03-01' as day
+      union all
+      select d.day + interval 1 day from days d where d.day < '2022-03-31'
+    )
+    select d.day, count(o.order_id) as orders
+    from days d
+    left join orders o on o.placed_at >= d.day and o.placed_at < d.day + interval 1 day
+    group by d.day order by d.day
+  notes: There is no generate_series(). A recursive query stops with an error after 1,000 steps. Count a column of the joined table, not *.
+
+- topic: date parts
+  keywords: extract year month hour weekday day of week number weekend
+  sql: |
+    select weekday(o.placed_at) as weekday, count(*) as orders
+    from orders o group by weekday(o.placed_at) order by weekday
+  notes: weekday() is 0 for Monday to 6 for Sunday. dayofweek() is 1 for Sunday to 7 for Saturday. year(), month() and hour() also exist.
+
+- topic: date formatting
+  keywords: date_format text name of month weekday name format yyyy-mm
+  sql: |
+    select date_format(o.placed_at, '%Y-%m') as month, count(*) as orders
+    from orders o group by date_format(o.placed_at, '%Y-%m') order by month
+  notes: "%M is the month's name, %m its number, %i the minutes, %W the weekday's name."
+
+- topic: time zones
+  keywords: utc local convert timezone convert_tz
+  sql: |
+    select date(convert_tz(o.placed_at, '+00:00', '+02:00')) as local_day, count(*) as orders
+    from orders o group by date(convert_tz(o.placed_at, '+00:00', '+02:00')) order by local_day
+  notes: Offsets always work. Names like 'Europe/Berlin' give NULL if the server's time zone tables are empty.
+
+- topic: string aggregation
+  keywords: string_agg join list concatenate comma separated group_concat names together
+  sql: |
+    select p.category, group_concat(distinct p.name order by p.name separator ', ') as products
+    from products p group by p.category order by p.category
+  notes: The result is cut off at 1,024 bytes by default, without an error.
+
+- topic: top n per group
+  keywords: first latest best highest each per category row_number rank greatest
+  sql: |
+    select category, name, price
+    from (
+      select p.category, p.name, p.price,
+        row_number() over (partition by p.category order by p.price desc, p.product_id) as position
+      from products p
+    ) ranked
+    where position <= 3 order by category, position
+  notes: row_number() always gives exactly n rows. rank() keeps ties, so it can give more. A window function can't be used in WHERE directly.
+
+- topic: one row per group
+  keywords: distinct on latest most recent first last per customer newest
+  sql: |
+    select customer_id, order_id, placed_at
+    from (
+      select o.customer_id, o.order_id, o.placed_at,
+        row_number() over (partition by o.customer_id order by o.placed_at desc, o.order_id desc)
+          as position
+      from orders o
+    ) ranked
+    where position = 1 order by customer_id
+  notes: There is no DISTINCT ON.
+
+- topic: percentiles
+  keywords: median percentile_cont quartile p90 p95 middle distribution
+  sql: |
+    select avg(price) as median
+    from (
+      select p.price, row_number() over (order by p.price) as position, count(*) over () as total
+      from products p where p.price is not null
+    ) ranked
+    where position between total / 2 and total / 2 + 1
+  notes: "There is no percentile_cont(). This averages the two middle rows, or takes the middle one. For the 90th percentile take min(price) where position >= 0.9 * total."
+
+- topic: case-insensitive match
+  keywords: ilike lower like text contains search ignore case uppercase starts with
+  sql: |
+    select p.name from products p
+    where p.name = 'academy dinosaur' or p.name like '%dragon%'
+  notes: There is no ILIKE. = and LIKE ignore case with the usual collations (_ci). With a _bin or _cs collation, put lower() on both sides.
+
+- topic: safe division
+  keywords: divide by zero nullif ratio percentage rate integer division percent share
+  sql: |
+    select round(100 * count(o.shipped_at) / nullif(count(*), 0), 1) as shipped_percent
+    from orders o
+  notes: / keeps the fraction. DIV cuts it off.
+
+- topic: rounding
+  keywords: round decimals precision two digits cast truncate
+  sql: |
+    select p.category, round(avg(p.price), 2) as average_price
+    from products p group by p.category order by p.category
+  notes: format() returns text with thousands separators, so don't sort by it.
+
+- topic: conditional aggregation
+  keywords: filter count if sum case when pivot only where several counts
+  sql: |
+    select count(case when o.status = 'shipped' then 1 end) as shipped,
+      count(case when o.status = 'open' then 1 end) as open_orders
+    from orders o
+  notes: There is no FILTER clause. Leave out ELSE inside count(), because count() counts every value that isn't NULL, 0 included.
+
+- topic: sorting nulls
+  keywords: nulls last first order by missing empty
+  sql: |
+    select o.order_id, o.shipped_at from orders o
+    order by o.shipped_at is null, o.shipped_at, o.order_id limit 10
+  notes: There is no NULLS LAST. ASC puts NULL first and DESC puts it last.
+
+- topic: comparing with null
+  keywords: is distinct from not equal null missing unknown null-safe
+  sql: |
+    select count(*) as not_open from orders o where o.status <> 'open' or o.status is null
+  notes: status <> 'open' alone leaves out rows where status is NULL.
+
+- topic: text to number or date
+  keywords: cast convert parse string str_to_date type
+  sql: |
+    select cast('2022-03-01' as date) as day, str_to_date('01.03.2022', '%d.%m.%Y') as parsed,
+      cast('12.50' as decimal(10, 2)) as amount
+  notes: Cast to signed for integers. Give decimal its digits, because plain decimal rounds to a whole number.
+
+- topic: splitting and joining text
+  keywords: substring_index concat split_part substring regular expression full name domain
+  sql: |
+    select substring_index(c.name, ' ', 1) as first_word, concat(c.name, ' / ', c.country) as label
+    from customers c order by c.customer_id limit 10
+  notes: "|| means OR here, not concatenation. concat() gives NULL if any part is NULL; concat_ws() skips it."
+
+- topic: json fields
+  keywords: arrow key extract object document json_extract
+  sql: |
+    select json_unquote(json_extract(v.data, '$.city')) as city
+    from (select cast('{"city": "Oslo", "age": 41}' as json) as data) v
+  notes: json_extract() keeps the quotes around text.
+
+- topic: grouping rules
+  keywords: only_full_group_by error not in group by any_value aggregate
+  sql: |
+    select c.country, count(*) as customers, min(c.signed_up_at) as first_signup
+    from customers c group by c.country order by customers desc, c.country
+  notes: Every selected column has to be in GROUP BY, depend on it, or be inside an aggregate.
+
+- topic: running totals
+  keywords: cumulative sum window over moving average rows between preceding
+  sql: |
+    select o.order_id, sum(o.shipping_fee) over (
+        order by o.placed_at, o.order_id rows between unbounded preceding and current row) as total
+    from orders o order by o.placed_at, o.order_id
+  notes: Without ROWS, rows with the same sort value are added together.

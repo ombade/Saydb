@@ -1,0 +1,180 @@
+# PostgreSQL notes for dialect_help. Tables: customers(customer_id, name, country, signed_up_at),
+# orders(order_id, customer_id, status, placed_at, shipped_at, shipping_fee),
+# order_items(order_id, product_id, quantity, unit_price), products(product_id, name, category,
+# price), employees(employee_id, name, manager_id).
+# An integration test runs every example. Keep entries short: the model pays for each word.
+
+- topic: date truncation
+  keywords: group by month week quarter year day bucket period date_trunc
+  sql: |
+    select date_trunc('month', o.placed_at) as month, count(*) as orders
+    from orders o group by date_trunc('month', o.placed_at) order by month
+  notes: Units are day, week (starts on Monday), month, quarter and year. The result is a timestamp; add ::date for a date.
+
+- topic: date range filter
+  keywords: between in month year during last previous this period since until
+  sql: |
+    select count(*) as orders from orders o
+    where o.placed_at >= date '2022-03-01' and o.placed_at < date '2022-04-01'
+  notes: Leave the end out with <. BETWEEN loses everything after midnight on the last day.
+
+- topic: intervals
+  keywords: add subtract days months hours ago last 30 days date arithmetic
+  sql: |
+    select count(*) as orders from orders o
+    where o.placed_at >= date '2022-08-24' - interval '30 days' and o.placed_at < date '2022-08-24'
+  notes: One unit string per interval, like '1 month' or '90 minutes'. Start from the date given with the question.
+
+- topic: date difference
+  keywords: days between hours elapsed duration age datediff how long
+  sql: |
+    select o.order_id, o.shipped_at::date - o.placed_at::date as days,
+      extract(epoch from o.shipped_at - o.placed_at) / 3600 as hours
+    from orders o where o.shipped_at is not null
+  notes: Subtracting two dates gives whole days as an integer. Subtracting two timestamps gives an interval. There is no datediff().
+
+- topic: date series
+  keywords: generate calendar every day month missing empty periods zero generate_series fill gaps
+  sql: |
+    select d.day::date as day, count(o.order_id) as orders
+    from generate_series(date '2022-03-01', date '2022-03-31', interval '1 day') as d(day)
+    left join orders o on o.placed_at >= d.day and o.placed_at < d.day + interval '1 day'
+    group by d.day order by d.day
+  notes: Count a column of the joined table. count(*) gives 1 for an empty day.
+
+- topic: date parts
+  keywords: extract year month hour weekday day of week number dow weekend
+  sql: |
+    select extract(isodow from o.placed_at) as weekday, count(*) as orders
+    from orders o group by extract(isodow from o.placed_at) order by weekday
+  notes: isodow is 1 for Monday to 7 for Sunday. dow is 0 for Sunday to 6 for Saturday.
+
+- topic: date formatting
+  keywords: to_char text name of month weekday name format yyyy-mm
+  sql: |
+    select to_char(o.placed_at, 'YYYY-MM') as month, count(*) as orders
+    from orders o group by to_char(o.placed_at, 'YYYY-MM') order by month
+  notes: Use FMMonth and FMDay for names without padding.
+
+- topic: time zones
+  keywords: utc local convert timezone at time zone
+  sql: |
+    select (o.placed_at at time zone 'Europe/Berlin')::date as local_day, count(*) as orders
+    from orders o group by (o.placed_at at time zone 'Europe/Berlin')::date order by local_day
+  notes: This is for timestamp with time zone. A timestamp without one first needs "at time zone 'UTC'" to say what it is.
+
+- topic: string aggregation
+  keywords: string_agg join list concatenate comma separated group_concat names together
+  sql: |
+    select p.category, string_agg(distinct p.name, ', ' order by p.name) as products
+    from products p group by p.category order by p.category
+  notes: With DISTINCT, ORDER BY can only use the aggregated expression itself.
+
+- topic: top n per group
+  keywords: first latest best highest each per category row_number rank distinct on greatest
+  sql: |
+    select category, name, price
+    from (
+      select p.category, p.name, p.price,
+        row_number() over (partition by p.category order by p.price desc, p.product_id) as position
+      from products p
+    ) ranked
+    where position <= 3 order by category, position
+  notes: row_number() always gives exactly n rows. rank() keeps ties, so it can give more.
+
+- topic: one row per group
+  keywords: distinct on latest most recent first last per customer newest
+  sql: |
+    select distinct on (o.customer_id) o.customer_id, o.order_id, o.placed_at
+    from orders o order by o.customer_id, o.placed_at desc, o.order_id desc
+  notes: ORDER BY has to start with the DISTINCT ON columns. To sort the result another way, wrap it in a subquery.
+
+- topic: percentiles
+  keywords: median percentile_cont quartile p90 p95 middle distribution
+  sql: |
+    select percentile_cont(0.5) within group (order by p.price) as median,
+      percentile_cont(0.9) within group (order by p.price) as p90
+    from products p
+  notes: percentile_cont interpolates. percentile_disc returns a value that exists. Neither works as a window function.
+
+- topic: case-insensitive match
+  keywords: ilike lower like text contains search ignore case uppercase starts with
+  sql: |
+    select p.name from products p
+    where lower(p.name) = lower('Academy Dinosaur') or p.name ilike '%dragon%'
+  notes: = and LIKE are case-sensitive. In a LIKE pattern, % and _ are wildcards.
+
+- topic: safe division
+  keywords: divide by zero nullif ratio percentage rate integer division percent share
+  sql: |
+    select round(100.0 * count(o.shipped_at) / nullif(count(*), 0), 1) as shipped_percent
+    from orders o
+  notes: Dividing two integers cuts off the fraction, so multiply by 100.0 or cast to numeric first.
+
+- topic: rounding
+  keywords: round decimals numeric precision two digits cast
+  sql: |
+    select p.category, round(avg(p.price)::numeric, 2) as average_price
+    from products p group by p.category order by p.category
+  notes: round() with a number of digits only takes numeric, so cast double precision first.
+
+- topic: conditional aggregation
+  keywords: filter count if sum case when pivot only where several counts
+  sql: |
+    select count(*) filter (where o.status = 'shipped') as shipped,
+      count(*) filter (where o.status = 'open') as open
+    from orders o
+  notes: sum() with a filter that matches nothing is NULL. Use coalesce(..., 0) if it has to be 0.
+
+- topic: sorting nulls
+  keywords: nulls last first order by missing empty
+  sql: |
+    select o.order_id, o.shipped_at from orders o
+    order by o.shipped_at desc nulls last, o.order_id limit 10
+  notes: Without this, DESC puts NULL first and ASC puts it last.
+
+- topic: comparing with null
+  keywords: is distinct from not equal null missing unknown
+  sql: |
+    select count(*) as not_open from orders o where o.status is distinct from 'open'
+  notes: status <> 'open' leaves out rows where status is NULL. IS DISTINCT FROM keeps them.
+
+- topic: text to number or date
+  keywords: cast convert parse string to_date to_number type
+  sql: |
+    select '2022-03-01'::date as day, to_date('01.03.2022', 'DD.MM.YYYY') as parsed,
+      cast('12.50' as numeric) as amount
+  notes: A cast fails on the first value that doesn't fit, and then the whole query fails.
+
+- topic: splitting and joining text
+  keywords: split_part concat substring regular expression full name domain
+  sql: |
+    select split_part(c.name, ' ', 1) as first_word, c.name || ' / ' || c.country as label
+    from customers c order by c.customer_id limit 10
+  notes: "|| gives NULL if one side is NULL; concat() skips it. Regular expressions use ~ and, without case, ~*."
+
+- topic: arrays
+  keywords: any unnest array contains elements list column
+  sql: |
+    select tag, count(*) as uses
+    from (
+      select unnest(v.tags) as tag
+      from (values (1, array['new', 'sale']), (2, array['sale'])) as v(id, tags)
+    ) single
+    group by tag order by tag
+  notes: "To test for one element: 'sale' = any(v.tags). Put unnest() in the SELECT list of a subquery; it isn't accepted in FROM."
+
+- topic: json fields
+  keywords: jsonb arrow key extract object document
+  sql: |
+    select v.data ->> 'city' as city, (v.data ->> 'age')::int as age
+    from (values ('{"city": "Oslo", "age": 41}'::jsonb)) as v(data)
+  notes: ->> returns text, -> returns JSON. Cast text before comparing it as a number.
+
+- topic: running totals
+  keywords: cumulative sum window over moving average rows between preceding
+  sql: |
+    select o.order_id, sum(o.shipping_fee) over (
+        order by o.placed_at, o.order_id rows between unbounded preceding and current row) as total
+    from orders o order by o.placed_at, o.order_id
+  notes: Without ROWS, rows with the same sort value are added together.
