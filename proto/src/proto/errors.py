@@ -28,7 +28,7 @@ class QueryFailed(DbSayError):
     @property
     def missing_object(self) -> bool:
         """True for an unknown table or column, which means the stored schema may be out of date."""
-        return self.sqlstate in {"42P01", "42703"}
+        return self.sqlstate in {"42P01", "42703", "42S02", "42S22"}  # Postgres, then MySQL
 
 
 class QueryTimeout(DbSayError):

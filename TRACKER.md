@@ -478,7 +478,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - `check_columns` rejects quoted mixed-case columns such as `"Store"`. It fails on the safe side; to fix together with the MySQL guard work.
 
 ### P1-19 · MySQL pass
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-16
 - **Steps:**
@@ -486,6 +486,11 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   2. `notebooks/10_mysql_dialect.ipynb`: Sakila eval.
 - **Done when:**
   - All MySQL safety cases pass; Sakila accuracy recorded.
+- **Notes:** 17 Dec 2026, commits `924fe5d`, `f7af6c1`, `aaf139e`, guard 0.3.0. Reads are done. Still open: notebook 10 with the Sakila eval (the harness has to learn MySQL, and P1-16 comes first), and the two allowed MySQL write cases, which are skipped until MySQL writes exist.
+  - 105 MySQL safety cases, up from 51. All but those two writes get the expected verdict by the expected rule.
+  - Every allowed read and about 55 more queries, covering each function on the allowlist, return the same rows before and after the rewrite.
+  - In the last 14,000 random expressions, 2 differed. Both rewrites fail with a syntax error; none returned wrong rows.
+  - Known limit: `select * ... order by 1` is rejected, because sqlglot can't resolve the position against `*`.
 
 ### P1-20 · Safety and injection run
 - **Status:** todo

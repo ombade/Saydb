@@ -10,8 +10,7 @@ from sqlglot import exp
 from proto.errors import DbSayError, GuardRejected
 from proto.execute import ReadLimits, run_read
 from proto.guard import GuardContext, GuardedSQL, check
-from proto.guard.rules import DIALECT
-from proto.guard.writes import Assignment, ParsedWrite, SampleColumn, preview_select
+from proto.guard.writes import DIALECT, Assignment, ParsedWrite, SampleColumn, preview_select
 from proto.ingest.pii import SAMPLE_SIZE, has_personal_name, has_personal_values, is_free_text
 from proto.writes.database import translate
 from proto.writes.hashing import hash_ids

@@ -14,9 +14,10 @@ from typing import Literal, NoReturn
 from sqlglot import exp
 
 from proto.guard import rules
-from proto.guard.models import GuardContext, GuardedSQL, Rejected, TableRef
+from proto.guard.models import Dialect, GuardContext, GuardedSQL, Rejected, TableRef
 
 SAMPLE_COLUMNS = 8
+DIALECT: Dialect = "postgres"  # the only one with writes so far
 
 # Anything sqlglot finds in a write that isn't listed here is rejected, so syntax nobody thought of
 # is rejected too.
@@ -70,6 +71,8 @@ class SampleColumn:
 
 def check_write(statement: exp.Expression, context: GuardContext) -> ParsedWrite:
     """Check a write that passed the earlier steps. Raises Rejected."""
+    if context.dialect != DIALECT:
+        _reject("writes are not supported on MySQL yet")
     writes = [node for node in statement.walk() if isinstance(node, rules.WRITES)]
     if writes != [statement] or type(statement) not in ALLOWED_PARTS:
         _reject("a write has to be a single INSERT, UPDATE or DELETE")
@@ -98,8 +101,8 @@ def _check_target(table: object, context: GuardContext) -> tuple[exp.Table, Tabl
         _reject("a write can change only one table, with nothing but an alias after its name")
     schema = table.args.get("db")
     target = TableRef(
-        schema=rules._folded(schema) if schema is not None else context.default_schema,
-        name=rules._folded(table.this),
+        schema=rules._folded(schema, DIALECT) if schema is not None else context.default_schema,
+        name=rules._folded(table.this, DIALECT),
     )
     if not context.primary_keys.get(target):
         _reject(f"{target} has no primary key, so the affected rows can't be checked")
@@ -205,7 +208,7 @@ def _assignments(
 def _target_columns(
     names: list[exp.Expression], target: TableRef, context: GuardContext
 ) -> tuple[str, ...]:
-    columns = tuple(rules._folded(name) for name in names)
+    columns = tuple(rules._folded(name, DIALECT) for name in names)
     for position, column in enumerate(columns):
         if column not in context.tables[target]:
             raise Rejected("column", f"column {column} does not exist in {target}")
@@ -230,7 +233,7 @@ def parse_write(guarded: GuardedSQL, context: GuardContext) -> ParsedWrite:
     """Take apart a write that the guard has allowed. Raises Rejected if `context` forbids it."""
     if not isinstance(guarded, GuardedSQL) or guarded.kind != "write":
         raise TypeError("parse_write only accepts a GuardedSQL write")
-    return check_write(rules.parse_single_statement(guarded.sql), context)
+    return check_write(rules.parse_single_statement(guarded.sql, DIALECT), context)
 
 
 def key_select(write: ParsedWrite) -> exp.Select:
@@ -261,7 +264,9 @@ def preview_select(
         expressions.append(_column(write, name))
         columns.append(SampleColumn(name, "before", frozenset({name})))
         if assignment.value is not None:
-            read = {rules._folded(node.this) for node in assignment.value.find_all(exp.Column)}
+            read = {
+                rules._folded(node.this, DIALECT) for node in assignment.value.find_all(exp.Column)
+            }
             expressions.append(assignment.value.copy())
             columns.append(SampleColumn(name, "after", frozenset({name, *read})))
     return _select(write, expressions), tuple(columns)

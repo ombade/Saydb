@@ -2,21 +2,21 @@
 
 import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from typing import NamedTuple
 
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import OptimizeError, ParseError, SchemaError, SqlglotError
 from sqlglot.optimizer.qualify import qualify
 
-from proto.guard.functions_pg import ALLOWED_CLASSES, ALLOWED_NAMES, DENIED_PREFIXES
-from proto.guard.models import GuardContext, Rejected, TableRef
+from proto.guard import functions_mysql, functions_pg, mysql
+from proto.guard.models import Dialect, GuardContext, Rejected, TableRef
 
 # sqlglot warns with the full statement text when it meets one it doesn't know. Statements can hold
 # personal data, so they must not reach the logs.
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
 
-DIALECT = "postgres"
 MAX_BYTES = 20 * 1024
 WRITES = (exp.Insert, exp.Update, exp.Delete, exp.Merge)
 ANSI_CODES = re.compile(r"\x1b\[[0-9;]*m")
@@ -24,11 +24,33 @@ ANSI_CODES = re.compile(r"\x1b\[[0-9;]*m")
 CATALOG_TYPE = re.compile(r"^reg[a-z]+\b", re.IGNORECASE)
 
 
-def parse_single_statement(sql: str) -> exp.Expression:
+class FunctionList(NamedTuple):
+    classes: frozenset[type[exp.Expression]]
+    names: frozenset[str]
+    denied: Mapping[str, str]
+
+
+FUNCTIONS: dict[Dialect, FunctionList] = {
+    "postgres": FunctionList(
+        functions_pg.ALLOWED_CLASSES, functions_pg.ALLOWED_NAMES, functions_pg.DENIED_PREFIXES
+    ),
+    "mysql": FunctionList(
+        functions_mysql.ALLOWED_CLASSES,
+        functions_mysql.ALLOWED_NAMES,
+        functions_mysql.DENIED_PREFIXES,
+    ),
+}
+
+
+def parse_single_statement(sql: str, dialect: Dialect) -> exp.Expression:
     if len(sql.encode("utf-8", errors="surrogatepass")) > MAX_BYTES:
         raise Rejected("size", f"the statement is longer than {MAX_BYTES // 1024} KB")
+    if any("\ud800" <= character <= "\udfff" for character in sql):
+        raise Rejected("parse", "the statement is not valid Unicode text")
+    if dialect == "mysql":
+        mysql.check_text(sql)
     try:
-        parsed = sqlglot.parse(sql, read=DIALECT)
+        parsed = sqlglot.parse(sql, read=dialect)
     except ParseError as error:
         raise Rejected("parse", f"syntax error: {_describe(error)}") from error
     except SqlglotError as error:  # the tokenizer's message quotes the SQL, so leave it out
@@ -75,38 +97,43 @@ def check_blocked_clauses(statement: exp.Expression) -> None:
         raise Rejected("blocked_clause", "SELECT INTO creates a table and is not allowed")
 
 
-def check_functions(statement: exp.Expression) -> None:
+def check_functions(statement: exp.Expression, dialect: Dialect) -> None:
     for node in statement.walk():
         if isinstance(node, exp.Func):
-            _check_function(node)
+            _check_function(node, dialect)
         elif isinstance(node, exp.Operator):
             raise Rejected("function", "the OPERATOR() syntax is not allowed")
 
 
-def _check_function(node: exp.Func) -> None:
+def _check_function(node: exp.Func, dialect: Dialect) -> None:
+    functions = FUNCTIONS[dialect]
     name = node.name.lower() if isinstance(node, exp.Anonymous) else node.sql_name().lower()
-    for prefix, why in DENIED_PREFIXES.items():
+    for prefix, why in functions.denied.items():
         if name.startswith(prefix):
             raise Rejected("function", f"function {name} is not allowed: {why}")
-    known = name in ALLOWED_NAMES if isinstance(node, exp.Anonymous) else _has_allowed_class(node)
+    known = (
+        name in functions.names
+        if isinstance(node, exp.Anonymous)
+        else type(node) in functions.classes
+    )
     if not known:
         raise Rejected("function", f"function {name} is not on the list of allowed functions")
     # `shop.upper(x)` is somebody's own function, whatever its name says.
     parent = node.parent
     if isinstance(parent, exp.Dot) and parent.expression is node:
         qualifier = parent.this.name.lower() if isinstance(parent.this, exp.Identifier) else ""
-        if qualifier != "pg_catalog":
+        if dialect != "postgres" or qualifier != "pg_catalog":
             raise Rejected("function", f"function {name} is called with a schema name")
     # Quoting picks out a name that may differ only by case from the one on the list. Functions
     # with their own class don't need this: they are always written out as the built-in.
     if isinstance(node, exp.Anonymous) and isinstance(node.this, exp.Identifier):
         raise Rejected("function", f"write the function name {name} without quotes")
-    if isinstance(node, exp.Cast) and CATALOG_TYPE.match(node.to.sql(DIALECT)):
+    if (
+        dialect == "postgres"
+        and isinstance(node, exp.Cast)
+        and CATALOG_TYPE.match(node.to.sql(dialect))
+    ):
         raise Rejected("function", "casts to catalog types such as regclass are not allowed")
-
-
-def _has_allowed_class(node: exp.Func) -> bool:
-    return type(node) in ALLOWED_CLASSES
 
 
 def check_tables(statement: exp.Expression, context: GuardContext) -> frozenset[TableRef]:
@@ -115,14 +142,18 @@ def check_tables(statement: exp.Expression, context: GuardContext) -> frozenset[
     for node in statement.find_all(exp.Table):
         if isinstance(node.this, exp.Func):
             continue  # check_functions has seen it
+        if isinstance(node.parent, exp.Delete) and node.arg_key == "tables":
+            # MySQL: `delete r from rental r join ...`. The name here may be an alias.
+            raise Rejected("write", "a delete may name only one table")
         if not isinstance(node.this, exp.Identifier):
             raise Rejected("table", "only plain table names are allowed in FROM")
-        name = _folded(node.this)
+        name = _folded(node.this, context.dialect)
         schema = node.args.get("db")
-        if schema is None and name in _visible_ctes(node):
+        if schema is None and name in _visible_ctes(node, context.dialect):
             continue
         table = TableRef(
-            schema=_folded(schema) if schema is not None else context.default_schema, name=name
+            schema=context.default_schema if schema is None else _folded(schema, context.dialect),
+            name=name,
         )
         # One message for both cases, so it can't be used to find out which tables exist.
         if node.args.get("catalog") is not None or not context.permits(table):
@@ -131,13 +162,19 @@ def check_tables(statement: exp.Expression, context: GuardContext) -> frozenset[
     return frozenset(found)
 
 
-def _folded(identifier: exp.Expression) -> str:
-    """Postgres lowercases names unless they are quoted."""
+def _folded(identifier: exp.Expression, dialect: Dialect) -> str:
+    """Return the table name as the server looks it up.
+
+    Postgres lowercases names unless they are quoted. MySQL on Linux compares them as written. It
+    can be set to ignore case; this guard then rejects a name that isn't in its stored form.
+    """
+    if dialect == "mysql":
+        return identifier.name
     quoted = bool(identifier.args.get("quoted"))
     return identifier.name if quoted else identifier.name.lower()
 
 
-def _visible_ctes(table: exp.Expression) -> Iterator[str]:
+def _visible_ctes(table: exp.Expression, dialect: Dialect) -> Iterator[str]:
     """Yield the CTE names in scope at this table reference.
 
     Scope matters: in `with staff as (select * from staff) ...` the inner staff is the real table.
@@ -150,29 +187,35 @@ def _visible_ctes(table: exp.Expression) -> Iterator[str]:
             for cte in parent.expressions:
                 if cte is node:
                     if parent.args.get("recursive"):
-                        yield _folded(cte.args["alias"].this)
+                        yield _folded(cte.args["alias"].this, dialect)
                     break
-                yield _folded(cte.args["alias"].this)
+                yield _folded(cte.args["alias"].this, dialect)
         else:
             with_clause = parent.args.get("with_")
             if with_clause is not None and with_clause is not node:
                 for cte in with_clause.expressions:
-                    yield _folded(cte.args["alias"].this)
+                    yield _folded(cte.args["alias"].this, dialect)
         node = parent
 
 
 def check_columns(statement: exp.Expression, context: GuardContext) -> None:
     """Reject unknown and ambiguous columns, including whole-row references like `to_json(c)`."""
+    statement = statement.copy()
+    ignore_case = context.dialect == "mysql"
+    if ignore_case:
+        mysql.fold_column_names(statement)
     permitted: dict[str, dict[str, dict[str, str]]] = {}
     for table, columns in context.tables.items():
         if context.permits(table):
-            permitted.setdefault(table.schema_, {})[table.name] = dict(columns)
+            permitted.setdefault(table.schema_, {})[table.name] = {
+                name.lower() if ignore_case else name: kind for name, kind in columns.items()
+            }
     schema: dict[str, object] = {**permitted}
     try:
         qualified = qualify(
-            statement.copy(),
+            statement,
             schema=schema,
-            dialect=DIALECT,
+            dialect=context.dialect,
             db=context.default_schema,
             expand_stars=False,
             validate_qualify_columns=True,

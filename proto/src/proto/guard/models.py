@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 if TYPE_CHECKING:  # fanout.py imports this module
     from proto.guard.fanout import KeyFacts
 
+Dialect = Literal["postgres", "mysql"]
+
 GUARD_TOKEN = object()  # only sql_guard.py may use this
 
 
@@ -28,9 +30,11 @@ class GuardContext:
 
     `tables` maps every known table to its columns and their types. `allowed_tables` narrows that
     for one caller; None means all of them. Unqualified names resolve to `default_schema`, so the
-    connection that runs the statement must use the same search_path. `primary_keys` is needed
-    for writes only: a table without an entry can't be written to. Without `key_facts` the fan-out
-    check is skipped.
+    connection that runs the statement must use the same search_path. On MySQL a schema is a
+    database, and `default_schema` is the one the connection uses, such as "sakila".
+
+    `primary_keys` is needed for writes only: a table without an entry can't be written to.
+    Without `key_facts` the fan-out check is skipped.
     """
 
     tables: Mapping[TableRef, Mapping[str, str]]
@@ -40,6 +44,7 @@ class GuardContext:
     row_cap: int = 1_000
     primary_keys: Mapping[TableRef, tuple[str, ...]] = field(default_factory=dict)
     key_facts: "KeyFacts | None" = None
+    dialect: Dialect = "postgres"
 
     def permits(self, table: TableRef) -> bool:
         return table in self.tables and (
@@ -57,6 +62,7 @@ class GuardedSQL:
     default_schema: str  # what unqualified names were resolved to; the executor sets search_path
     guard_version: str
     token: InitVar[object]
+    dialect: Dialect = "postgres"  # the executor refuses a connection of another kind
 
     def __post_init__(self, token: object) -> None:
         if token is not GUARD_TOKEN:

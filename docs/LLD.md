@@ -294,7 +294,8 @@ class GuardedSQL:
     sql: str
     kind: Literal["read", "write"]
     tables: frozenset[TableRef]
-    default_schema: str                  # the executor sets search_path to this
+    default_schema: str                  # the executor sets search_path to this (MySQL: USE)
+    dialect: Dialect                     # the executor refuses a connection of the other kind
     guard_version: str
     token: InitVar[object]               # sentinel only guard/sql_guard.py uses; not stored, so
                                          # dataclasses.replace() can't copy a verdict onto other SQL
@@ -694,11 +695,15 @@ ROLLBACK;
 ```
 MySQL:
 ```
-SET SESSION MAX_EXECUTION_TIME = <ms>;            -- SELECT only
+USE <guarded.default_schema>;                     -- and character set utf8mb4
+SET SESSION sql_mode = 'ONLY_FULL_GROUP_BY',
+            max_execution_time = <ms>;            -- SELECT only
 START TRANSACTION READ ONLY;
 <sql> with an unbuffered cursor, fetchmany(row_cap + 1)
 ROLLBACK;
 ```
+`sql_mode` is set because modes like `ANSI_QUOTES` and `NO_BACKSLASH_ESCAPES` change how the server reads the SQL the guard checked. A connection with an open transaction is refused, since START TRANSACTION would commit it. Closing an unbuffered cursor early still reads the rest of the result; the guard's LIMIT and the time limit bound that.
+
 Database errors are mapped to `QueryFailed` with a scrubbed message (section 12.2). A missing table or column triggers a targeted re-introspection of the referenced tables, then one retry of generation.
 
 ### 9.8 Result checks
@@ -741,6 +746,13 @@ Order of checks. The first failure stops the check and returns a specific reason
 The SQL that runs is written out from the checked syntax tree, without comments, never the original text (ADR 0002).
 
 Output `GuardDecision(ok, reasons, guarded: GuardedSQL | None, rewritten_sql, tables, kind)`.
+
+MySQL differs in these points:
+- The text is checked before parsing for `/*! ... */` and `/*M! ... */` (the server runs the first, the parser drops it), `/*+ ... */` hints (they can lift the time limit), `@` variables and `INTO`.
+- Syntax that sqlglot and the server read differently is rejected: `!!a`, `interval 2.5 day`, `a <=> b < c`, `full join`, `QUALIFY` and a few more, listed in `guard/mysql.py`. They were found by running random expressions both ways.
+- Every name in the generated SQL is in backticks, so the server can't read one as a keyword.
+- Table names are compared with case, columns without. `LIMIT` must be a plain number, so the cap never wraps the query.
+- Writes are rejected until their executor exists.
 
 The guard has its own version string. It's recorded in traces and eval reports.
 
@@ -858,6 +870,7 @@ Applied to every database error before it goes to the LLM, a log, or a trace:
 - Postgres `DETAIL:` lines: replace values inside `Key (...)=(...)` with `<redacted>`. Drop every other `DETAIL:` line, because `Failing row contains (...)` prints the whole row. Drop `CONTEXT:` and the `LINE n:` excerpt with its caret.
 - Double-quoted values: Postgres quotes both names and values with `"`. Text after a colon (`invalid input syntax for type integer: "..."`) or after `value` is a value and becomes `"<str>"`; the rest are names and stay.
 - Quoted string literals `'...'` -> `'<str>'`.
+- MySQL uses single quotes for names and values alike. Known messages are matched whole, keeping names ("Unknown column 'x' in 'field list'") and dropping values ("Duplicate entry '<str>' for key 'customer.PRIMARY'"). An unknown message loses everything from its first quote on, and the "near '...'" excerpt of a syntax error always goes.
 - Numbers longer than 4 digits -> `<num>`.
 - Emails, phone numbers, IPs by regex -> placeholders.
 Identifiers (table and column names) are kept, because the model needs them to fix the query.
