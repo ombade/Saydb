@@ -376,7 +376,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - The sampling readers from P1-09 now always run in a read-only transaction; MySQL's didn't, and Postgres lost its time limit on an autocommit connection.
 
 ### P1-11 · Descriptions, chunks, embeddings and the local store
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-09, P1-02
 - **Steps:**
