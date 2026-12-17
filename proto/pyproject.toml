@@ -5,8 +5,10 @@ description = "Phase 1 prototype code. Moves into packages/sdk in phase 2, then 
 requires-python = ">=3.12"
 dependencies = [
   "certifi>=2025.1",
+  "fastembed>=0.10.0",
   "jinja2>=3.1.6",
   "networkx>=3.7",
+  "numpy>=2.5.5",
   "openai>=2",
   "psycopg[binary]>=3.2",
   "pydantic>=2.11",

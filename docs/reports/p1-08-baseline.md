@@ -2,7 +2,7 @@
 
 Date: 17 December 2026. Dataset: Pagila, 60 questions, K=3, variant seed 20221216. Guard 0.3.0, prompt `baseline.v1`.
 
-The baseline puts all 26 tables and views of Pagila, with keys and comments, into one prompt and takes the first answer. It has no retrieval, glossary, second try or way to ask back.
+The baseline puts all 22 tables and views of Pagila, with keys and comments, into one prompt and takes the first answer. It has no retrieval, glossary, second try or way to ask back.
 
 | Metric | `openai/gpt-oss-20b` |
 | --- | --- |

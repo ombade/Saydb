@@ -23,11 +23,11 @@ from proto.llm import (
     load_llm_config,
     load_prompt,
 )
+from proto.untrusted import neutralise
 
 PROMPT_VERSION = 1
 DIALECTS = {"postgres": "PostgreSQL", "mysql": "MySQL"}
 CODE_BLOCK = re.compile(r"```(?:\w+)?\s*\n(.*?)```", re.DOTALL)
-UNTRUSTED_TAG = re.compile(r"<(?=/?\s*untrusted)", re.IGNORECASE)
 
 
 def describe_tables(tables: Iterable[RawTable]) -> str:
@@ -35,7 +35,7 @@ def describe_tables(tables: Iterable[RawTable]) -> str:
 
     A comment can't close the untrusted block it is put in.
     """
-    return UNTRUSTED_TAG.sub("&lt;", "\n\n".join(_describe(table) for table in tables))
+    return neutralise("\n\n".join(_describe(table) for table in tables))
 
 
 def _describe(table: RawTable) -> str:

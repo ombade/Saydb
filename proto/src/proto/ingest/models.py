@@ -71,3 +71,38 @@ class Relationship(Frozen):
     confidence: float = Field(default=1.0, ge=0, le=1)
     confirmed: bool | None = None
     cardinality: Literal["many_to_one", "one_to_one"] = "many_to_one"
+
+
+class ColumnRecord(Frozen):
+    """A column as the rest of the pipeline sees it. Personal columns never carry values."""
+
+    name: str
+    data_type: str
+    nullable: bool
+    comment: str | None = None
+    pii: Pii = "none"
+    distinct_values: tuple[str, ...] | None = Field(default=None, repr=False)
+    values_complete: bool = False
+
+
+class TableRecord(Frozen):
+    ref: TableRef
+    kind: Literal["table", "view", "materialized_view"]
+    columns: tuple[ColumnRecord, ...]
+    primary_key: tuple[str, ...] = ()
+    comment: str | None = None
+    row_estimate: int | None = None
+    struct_hash: str
+    description: str | None = None
+    grain: str | None = None
+    terms: tuple[str, ...] = ()
+    description_source: Literal["llm", "user", "none"] = "none"
+
+
+class Chunk(Frozen):
+    """A piece of text to search. `ref` is the table's full name, or the id of a term or query."""
+
+    id: str
+    kind: Literal["table", "column", "glossary", "verified_query", "pattern"]
+    ref: str
+    text: str
