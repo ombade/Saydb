@@ -3,8 +3,8 @@
 from collections.abc import Callable
 
 import psycopg
+from dbsay.errors import ConnectionFailed, DbSayError, QueryFailed, QueryTimeout, WriteConflict
 
-from proto.errors import ConnectionFailed, DbSayError, QueryFailed, QueryTimeout, WriteConflict
 from proto.scrub import scrub
 from proto.writes.models import WriteLimits
 

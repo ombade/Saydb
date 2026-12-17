@@ -7,9 +7,9 @@ untrusted text, so the worst it can do is make a table harder to find.
 
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 
+from dbsay.models import Relationship, TableRecord
 from pydantic import BaseModel, Field
 
-from proto.ingest.models import Relationship, TableRecord
 from proto.llm import BudgetConfig, LLMClient, QuestionBudget, load_prompt
 from proto.untrusted import neutralise
 

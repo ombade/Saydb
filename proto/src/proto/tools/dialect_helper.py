@@ -4,10 +4,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
+from dbsay.models import Frozen
 from pydantic import BaseModel, Field, TypeAdapter
 
 from proto.guard import Dialect
-from proto.ingest.models import Frozen
 from proto.tools.base import Tool, echo
 from proto.tools.search import Ranker, keyword_rank
 

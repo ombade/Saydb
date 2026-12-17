@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from dbsay.errors import ConfigError, DbSayError, GenerationFailed, LLMUnavailable
 from openai import (
     APIConnectionError,
     APIStatusError,
@@ -21,7 +22,6 @@ from openai.types.chat import ChatCompletion
 from pydantic import BaseModel, ValidationError
 from tenacity import RetryCallState, Retrying, retry_if_exception, stop_after_attempt
 
-from proto.errors import ConfigError, DbSayError, GenerationFailed, LLMUnavailable
 from proto.llm.budget import QuestionBudget
 from proto.llm.config import LLMConfig
 from proto.llm.models import LLMResponse, Message, ToolCall, ToolSpec, prompts_used

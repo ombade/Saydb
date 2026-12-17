@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 import sqlglot
+from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable
 from proto.guard import TableRef
 from proto.guard.fanout import KeyFacts, find_fanout
-from proto.ingest.models import ForeignKey, IndexRecord, RawColumn, RawTable
 from proto.ingest.sampling import DistinctValues
 from sqlglot import exp
 

@@ -6,10 +6,10 @@ from typing import Any
 
 import psycopg
 import pymysql
+from dbsay.errors import DbSayError, QueryFailed, QueryTimeout
 from pymysql.constants import ER, SERVER_STATUS
 from pymysql.cursors import SSCursor
 
-from proto.errors import DbSayError, QueryFailed, QueryTimeout
 from proto.guard import GuardedSQL
 from proto.scrub import scrub
 

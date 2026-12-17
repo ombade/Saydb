@@ -14,11 +14,11 @@ from typing import Literal
 import psycopg
 import pymysql
 import sqlglot
+from dbsay.errors import DbSayError, GuardRejected, LLMUnavailable
 from sqlglot import exp
 
 from proto.config import REPO_ROOT, Database, Settings, load_settings
 from proto.db import connect, connect_postgres, load_columns
-from proto.errors import DbSayError, GuardRejected, LLMUnavailable
 from proto.evals.compare import compare
 from proto.evals.metrics import summarise
 from proto.evals.models import (

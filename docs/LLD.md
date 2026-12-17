@@ -103,7 +103,8 @@ src/dbsay/
 ├── client.py              # DbSay: the public entry point
 ├── config.py              # DbSayConfig and sub-configs
 ├── errors.py              # error classes (section 18)
-├── types.py               # public result types: Answer, Clarification, WritePreview ...
+├── models.py              # tables, columns and links, shared by every module
+├── types.py               # public result types: Answer, Clarification, Refusal ...
 ├── ids.py                 # uuid7 helper
 ├── adapters/
 │   ├── base.py            # DatabaseAdapter protocol, shared models
@@ -263,7 +264,7 @@ class DbSayConfig(BaseModel):
     dev_llm_cache: bool = False
 ```
 
-Loading order: explicit arguments, then `DBSAY_*` environment variables, then `dbsay.toml`. Secrets never appear in `repr` or logs (`SecretStr`).
+Loading order: explicit arguments, then `DBSAY_*` environment variables, then `dbsay.toml`. A variable for a section has two underscores: `DBSAY_LLM__API_KEY`. An unknown setting is an error, except a variable whose first part names no setting. Secrets never appear in `repr` or logs (`SecretStr`).
 
 ---
 
@@ -477,7 +478,7 @@ class WriteProposal(BaseModel):
     trace_id: str
 ```
 
-`DbSay.ask()` returns `Answer | Clarification | WriteProposal`.
+`DbSay.ask()` returns `Answer | Clarification | Refusal | WriteProposal`. A `Refusal` has the question and a reason: the database doesn't hold the answer.
 
 ---
 

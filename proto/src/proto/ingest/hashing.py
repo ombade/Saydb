@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from proto.ingest.models import RawTable
+from dbsay.models import RawTable
 
 
 def structural_hash(table: RawTable) -> str:

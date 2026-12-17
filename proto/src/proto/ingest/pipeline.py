@@ -15,14 +15,14 @@ from typing import Protocol
 import numpy as np
 import psycopg
 import pymysql
+from dbsay.errors import GenerationFailed, LLMUnavailable
+from dbsay.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord
 
 from proto.embed import Embedder, Vectors
-from proto.errors import GenerationFailed, LLMUnavailable
 from proto.ingest.chunker import chunk_table
 from proto.ingest.describe import BATCH_TABLES, batches, describe, link_names
 from proto.ingest.hashing import structural_hash
 from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.ingest.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord
 from proto.ingest.relationships import (
     MySQLOverlapReader,
     OverlapReader,

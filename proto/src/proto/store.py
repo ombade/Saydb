@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
+from dbsay.models import Chunk, Relationship, TableRecord
 
 from proto.embed import Vectors
-from proto.ingest.models import Chunk, Relationship, TableRecord
 
 SCHEMA = """
 create table if not exists schema_versions (

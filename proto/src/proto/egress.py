@@ -18,8 +18,7 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 import certifi
 import psycopg
 import pymysql
-
-from proto.errors import ConnectionFailed, EgressBlocked
+from dbsay.errors import ConnectionFailed, EgressBlocked
 
 Address = IPv4Address | IPv6Address
 Resolver = Callable[[str, int], list[str]]

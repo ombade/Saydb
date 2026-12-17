@@ -3,9 +3,9 @@
 from typing import Any
 
 import pytest
+from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable
 from proto.guard.models import TableRef
 from proto.ingest.hashing import structural_hash
-from proto.ingest.models import ForeignKey, IndexRecord, RawColumn, RawTable
 from proto.ingest.pii import has_personal_name, has_personal_values, is_free_text
 from proto.ingest.sampling import DistinctValues, profile_columns
 

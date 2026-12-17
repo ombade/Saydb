@@ -1,10 +1,8 @@
-"""A table as the database describes it, before anything is generated or inferred."""
+"""Tables, columns and links, as the database describes them and as dbsay stores them (LLD 7)."""
 
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-
-from proto.guard.models import TableRef
 
 Dialect = Literal["postgres", "mysql"]
 Pii = Literal["none", "likely", "confirmed"]
@@ -12,6 +10,14 @@ Pii = Literal["none", "likely", "confirmed"]
 
 class Frozen(BaseModel):
     model_config = ConfigDict(frozen=True)
+
+
+class TableRef(Frozen):
+    schema_: str = Field(alias="schema")
+    name: str
+
+    def __str__(self) -> str:
+        return f"{self.schema_}.{self.name}"
 
 
 class RawColumn(Frozen):

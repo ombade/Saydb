@@ -10,12 +10,12 @@ from typing import Any
 import psycopg
 import pytest
 import sqlglot
+from dbsay.models import RawTable
 from proto.config import load_settings
 from proto.db import connect_postgres
 from proto.guard import GuardContext, check
 from proto.guard.fanout import KeyFacts, find_fanout
 from proto.ingest.introspect import introspect_postgres
-from proto.ingest.models import RawTable
 from proto.ingest.sampling import PostgresValueReader, profile_columns
 from sqlglot import exp
 

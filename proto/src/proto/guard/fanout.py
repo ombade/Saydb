@@ -47,8 +47,9 @@ from proto.guard.join_graph import (
 )
 from proto.guard.models import TableRef
 
-if TYPE_CHECKING:  # proto.ingest.models imports this package, so a real import would be circular
-    from proto.ingest.models import ForeignKey, RawTable
+if TYPE_CHECKING:  # dbsay.models imports this package, so a real import would be circular
+    from dbsay.models import ForeignKey, RawTable
+
     from proto.ingest.sampling import DistinctValues
 
 MAX_QUOTED = 120

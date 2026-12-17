@@ -6,8 +6,8 @@ from typing import Any
 
 import httpx2
 import pytest
+from dbsay.errors import BudgetExceeded, ConfigError, GenerationFailed, LLMUnavailable
 from openai import DefaultHttpxClient
-from proto.errors import BudgetExceeded, ConfigError, GenerationFailed, LLMUnavailable
 from proto.llm import (
     BudgetConfig,
     CachedLLMClient,
@@ -77,7 +77,9 @@ class Provider:
 
     def client(self, **config: Any) -> OpenAICompatClient:
         return OpenAICompatClient(
-            LLMConfig(api_key=SecretStr(KEY), **config),
+            LLMConfig(
+                base_url="https://llm.example/v1", model="m", api_key=SecretStr(KEY), **config
+            ),
             http_client=DefaultHttpxClient(transport=httpx2.MockTransport(self)),
             sleep=self.waits.append,
         )

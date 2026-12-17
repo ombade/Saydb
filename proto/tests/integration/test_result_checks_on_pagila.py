@@ -4,12 +4,12 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
+from dbsay.models import RawTable
 from proto.config import load_settings
 from proto.db import connect_postgres
 from proto.execute import ReadLimits, run_read
 from proto.guard import GuardContext, TableRef, check
 from proto.ingest.introspect import introspect_postgres
-from proto.ingest.models import RawTable
 from proto.ingest.sampling import DistinctValues, PostgresValueReader, profile_columns
 from proto.result_checks import ResultWarning, check_result
 

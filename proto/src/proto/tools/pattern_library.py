@@ -3,9 +3,9 @@
 from collections.abc import Sequence
 
 import yaml
+from dbsay.models import Frozen
 from pydantic import BaseModel, Field, TypeAdapter
 
-from proto.ingest.models import Frozen
 from proto.tools.base import Tool, echo
 from proto.tools.dialect_helper import DATA, EXAMPLE_TABLES
 from proto.tools.search import Ranker, keyword_rank

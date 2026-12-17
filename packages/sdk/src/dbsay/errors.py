@@ -89,3 +89,19 @@ class GenerationFailed(DbSayError):
     """The model didn't produce something usable within the limits."""
 
     code = "generation_failed"
+
+
+class InsecureCredentials(DbSayError):
+    """The read credential can write. The hint holds SQL that creates a role that can't."""
+
+    code = "insecure_credentials"
+
+
+class IngestionIncomplete(DbSayError):
+    """The database hasn't been read yet, or not completely."""
+
+    code = "ingestion_incomplete"
+
+
+class PermissionDenied(DbSayError):
+    code = "permission_denied"

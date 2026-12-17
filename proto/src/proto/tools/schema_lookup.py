@@ -4,11 +4,11 @@ import difflib
 from collections.abc import Iterator, Mapping
 from typing import Protocol
 
+from dbsay.models import Frozen, RawColumn, RawTable, Relationship
 from pydantic import BaseModel, Field
 from sqlglot import exp
 
 from proto.guard import Dialect, GuardContext, TableRef
-from proto.ingest.models import Frozen, RawColumn, RawTable, Relationship
 from proto.ingest.sampling import ColumnProfile
 from proto.tools.base import Tool, echo
 from proto.untrusted import one_line, wrap_untrusted

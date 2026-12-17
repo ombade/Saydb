@@ -3,8 +3,8 @@
 from collections.abc import Mapping
 
 import pytest
+from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable, Relationship
 from proto.guard.models import TableRef
-from proto.ingest.models import ForeignKey, IndexRecord, RawColumn, RawTable, Relationship
 from proto.ingest.relationships import (
     UNCHECKED_RATIO,
     declared_relationships,

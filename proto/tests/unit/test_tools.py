@@ -5,9 +5,9 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 import pytest
+from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable, Relationship
 from proto.guard import Dialect, GuardContext, TableRef, check
 from proto.guard.fanout import KeyFacts
-from proto.ingest.models import ForeignKey, IndexRecord, RawColumn, RawTable, Relationship
 from proto.ingest.sampling import ColumnProfile, DistinctValues
 from proto.llm import ToolCall
 from proto.tools import (

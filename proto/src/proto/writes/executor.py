@@ -3,8 +3,8 @@
 from collections.abc import Callable
 
 import psycopg
+from dbsay.errors import DbSayError, WriteConflict, WriteOutcomeUnknown
 
-from proto.errors import DbSayError, WriteConflict, WriteOutcomeUnknown
 from proto.guard import GuardContext, GuardedSQL
 from proto.guard.writes import ParsedWrite, key_select
 from proto.writes.database import translate

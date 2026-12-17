@@ -10,10 +10,10 @@ from typing import Any, Protocol
 
 import psycopg
 import pymysql
+from dbsay.models import Dialect, Frozen, Pii, RawTable
 from pydantic import Field
 
 from proto.guard.models import TableRef
-from proto.ingest.models import Dialect, Frozen, Pii, RawTable
 from proto.ingest.pii import SAMPLE_SIZE, has_personal_name, has_personal_values, is_free_text
 from proto.quoting import quote_identifier
 

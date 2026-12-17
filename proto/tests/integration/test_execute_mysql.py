@@ -9,9 +9,9 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
+from dbsay.errors import QueryFailed, QueryTimeout
 from proto.config import load_settings
 from proto.db import connect_mysql, connect_postgres
-from proto.errors import QueryFailed, QueryTimeout
 from proto.execute import ReadLimits, run_read
 from proto.guard import GuardContext, GuardedSQL, TableRef, check
 

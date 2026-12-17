@@ -3,20 +3,8 @@
 import time
 from collections.abc import Callable
 
-from pydantic import BaseModel, ConfigDict
-
-from proto.errors import BudgetExceeded
-
-
-class BudgetConfig(BaseModel):
-    """`question_deadline_s` is None for evals, where waiting for a rate limit is fine."""
-
-    model_config = ConfigDict(frozen=True)
-
-    max_llm_calls_per_question: int = 8
-    max_tool_calls_per_question: int = 6
-    max_tokens_per_question: int = 60_000
-    question_deadline_s: float | None = 45
+from dbsay.config import BudgetConfig
+from dbsay.errors import BudgetExceeded
 
 
 class QuestionBudget:

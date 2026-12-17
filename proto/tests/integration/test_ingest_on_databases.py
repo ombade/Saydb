@@ -7,12 +7,12 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
+from dbsay.models import RawTable
 from proto.config import load_settings
 from proto.db import connect_mysql, connect_postgres
 from proto.guard.models import TableRef
 from proto.ingest.hashing import structural_hash
 from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.ingest.models import RawTable
 from proto.ingest.sampling import MySQLValueReader, PostgresValueReader, profile_columns
 
 pytestmark = pytest.mark.integration

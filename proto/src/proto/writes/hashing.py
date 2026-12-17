@@ -16,7 +16,8 @@ from ipaddress import (
 from typing import Any
 from uuid import UUID
 
-from proto.errors import GuardRejected
+from dbsay.errors import GuardRejected
+
 from proto.guard import GuardedSQL
 
 TEXT_FORM_TYPES = (

@@ -5,10 +5,9 @@ data, never values from the result rows.
 """
 
 from collections.abc import Iterator, Mapping
-from typing import Literal
 
 import sqlglot
-from pydantic import BaseModel, ConfigDict
+from dbsay.types import ResultWarning
 from sqlglot import exp
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
@@ -16,23 +15,9 @@ from proto.execute import ReadResult
 from proto.guard import GuardedSQL, TableRef
 from proto.ingest.sampling import DistinctValues
 
-Check = Literal[
-    "row_explosion", "truncated_without_order", "unseen_filter_value", "empty", "null_aggregates"
-]
 EXPLOSION_FACTOR = 2
 # sqlglot files these under aggregates, but they pick a value from another row.
 ROW_PICKERS = (exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue, exp.NthValue)
-
-
-class ResultWarning(BaseModel):
-    """`blocking` means ask the user before showing the result. `options` are answers to offer."""
-
-    model_config = ConfigDict(frozen=True)
-
-    check: Check
-    message: str
-    blocking: bool
-    options: tuple[str, ...] = ()
 
 
 def check_result(

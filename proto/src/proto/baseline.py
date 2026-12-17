@@ -6,13 +6,14 @@ Everything later (retrieval, clarification, tools) has to score better than this
 import re
 from collections.abc import Iterable
 
+from dbsay.errors import DbSayError, LLMUnavailable
+from dbsay.models import RawTable
+
 from proto.config import load_settings
 from proto.db import connect_postgres
-from proto.errors import DbSayError, LLMUnavailable
 from proto.evals.models import Answer, Ask, Error, SystemInfo, Usage
 from proto.evals.systems import LoadedSystem, SystemOptions
 from proto.ingest.introspect import introspect_postgres
-from proto.ingest.models import RawTable
 from proto.llm import (
     BudgetConfig,
     CachedLLMClient,

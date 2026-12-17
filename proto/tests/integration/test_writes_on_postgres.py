@@ -18,9 +18,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from proto.config import Role, load_settings
-from proto.db import USERS, connect_postgres
-from proto.errors import (
+from dbsay.errors import (
     ApprovalExpired,
     GuardRejected,
     QueryFailed,
@@ -28,6 +26,8 @@ from proto.errors import (
     WriteConflict,
     WriteOutcomeUnknown,
 )
+from proto.config import Role, load_settings
+from proto.db import USERS, connect_postgres
 from proto.guard import GuardContext, GuardedSQL, TableRef, check
 from proto.ingest.introspect import introspect_postgres
 from proto.writes import SqliteWriteStore, WriteFlow, WriteLimits, WriteRequest, WriteState

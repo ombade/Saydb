@@ -5,7 +5,8 @@ from datetime import date
 from typing import Any
 
 import pytest
-from proto.errors import BudgetExceeded, GenerationFailed
+from dbsay.errors import BudgetExceeded, GenerationFailed
+from dbsay.models import RawColumn, RawTable
 from proto.generate import (
     LAST_CHANCE,
     Draft,
@@ -16,7 +17,6 @@ from proto.generate import (
     generate,
 )
 from proto.guard import GuardContext, TableRef
-from proto.ingest.models import RawColumn, RawTable
 from proto.llm import (
     BudgetConfig,
     FakeLLMClient,

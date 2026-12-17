@@ -1,11 +1,11 @@
 from datetime import date
 
 import pytest
+from dbsay.errors import GenerationFailed, LLMUnavailable
+from dbsay.models import ForeignKey, RawColumn, RawTable
 from proto.baseline import FullSchemaBaseline, describe_tables, extract_sql
-from proto.errors import GenerationFailed, LLMUnavailable
 from proto.evals.models import Answer, Ask, Error
 from proto.guard.models import TableRef
-from proto.ingest.models import ForeignKey, RawColumn, RawTable
 from proto.llm import FakeLLMClient, LLMResponse
 
 pytestmark = pytest.mark.unit

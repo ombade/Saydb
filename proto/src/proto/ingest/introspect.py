@@ -11,9 +11,9 @@ from typing import Any, Literal
 
 import psycopg
 import pymysql
+from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable
 
 from proto.guard.models import TableRef
-from proto.ingest.models import ForeignKey, IndexRecord, RawColumn, RawTable
 
 BATCH = 100
 MYSQL_SYSTEM_SCHEMAS = ("mysql", "information_schema", "performance_schema", "sys")

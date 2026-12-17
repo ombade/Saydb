@@ -7,8 +7,8 @@ from typing import Any
 
 import psycopg
 import pytest
+from dbsay.errors import ConnectionFailed, EgressBlocked
 from proto.egress import EgressConfig, PinnedTarget, open_mysql, open_postgres, resolve_and_check
-from proto.errors import ConnectionFailed, EgressBlocked
 
 pytestmark = pytest.mark.unit
 

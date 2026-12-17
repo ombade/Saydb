@@ -5,9 +5,9 @@ from datetime import date
 
 import psycopg
 import pytest
+from dbsay.errors import LLMUnavailable
 from proto.config import load_settings
 from proto.db import connect_postgres
-from proto.errors import LLMUnavailable
 from proto.evals import run
 from proto.evals.dataset import load_dataset
 from proto.evals.models import Answer, Ask, Clarification, Dataset, Error, Outcome, RunReport

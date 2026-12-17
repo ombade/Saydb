@@ -21,11 +21,11 @@ import logging
 from dataclasses import dataclass
 from datetime import date
 
+from dbsay.errors import BudgetExceeded, GenerationFailed
+from dbsay.models import Frozen
 from pydantic import BaseModel, Field
 
-from proto.errors import BudgetExceeded, GenerationFailed
 from proto.guard import Dialect, GuardContext, GuardedSQL, TableRef, check
-from proto.ingest.models import Frozen
 from proto.llm import (
     LLMClient,
     LLMResponse,

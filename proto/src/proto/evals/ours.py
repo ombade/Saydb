@@ -9,10 +9,11 @@ from contextlib import closing
 from dataclasses import replace
 from functools import partial
 
+from dbsay.errors import DbSayError, LLMUnavailable
+
 from proto.config import REPO_ROOT, load_settings
 from proto.db import connect, connect_mysql, connect_postgres
 from proto.embed import FastEmbedder
-from proto.errors import DbSayError, LLMUnavailable
 from proto.evals.dataset import load_glossary, load_verified_queries
 from proto.evals.leakage import find_leaks
 from proto.evals.models import Answer, Ask, Clarification, Error, SystemInfo, Usage

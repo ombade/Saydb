@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Mapping
 
-from proto.ingest.models import Chunk, ColumnRecord, Relationship, TableRecord
+from dbsay.models import Chunk, ColumnRecord, Relationship, TableRecord
 
 WIDE_TABLE_COLUMNS = 40
 SHORT_TYPES = {

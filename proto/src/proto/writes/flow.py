@@ -12,7 +12,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from uuid import uuid4
 
-from proto.errors import (
+from dbsay.errors import (
     ApprovalExpired,
     DbSayError,
     GuardRejected,
@@ -20,6 +20,7 @@ from proto.errors import (
     WriteOutcomeUnknown,
     WritesDisabled,
 )
+
 from proto.guard import GuardContext, GuardedSQL, check
 from proto.guard.writes import parse_write
 from proto.writes.database import Connect, open_connection

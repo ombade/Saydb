@@ -7,9 +7,9 @@ from math import log
 from typing import cast
 
 import networkx as nx
+from dbsay.models import Frozen, Relationship
 
 from proto.guard.models import TableRef
-from proto.ingest.models import Frozen, Relationship
 
 DECLARED_WEIGHT = 1.0
 CONFIRMED_WEIGHT = 1.1

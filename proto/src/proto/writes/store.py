@@ -7,7 +7,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from proto.errors import WriteConflict
+from dbsay.errors import WriteConflict
+
 from proto.writes.models import (
     TRANSITIONS,
     ApprovalKind,

@@ -3,9 +3,9 @@
 import difflib
 from collections.abc import Iterable
 
+from dbsay.models import Frozen
 from pydantic import BaseModel, Field
 
-from proto.ingest.models import Frozen
 from proto.tools.base import Tool, echo
 from proto.untrusted import one_line, wrap_untrusted
 

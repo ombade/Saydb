@@ -2280,6 +2280,7 @@ version = "0.0.0"
 source = { editable = "proto" }
 dependencies = [
     { name = "certifi" },
+    { name = "dbsay" },
     { name = "fastembed" },
     { name = "jinja2" },
     { name = "networkx" },
@@ -2297,6 +2298,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "certifi", specifier = ">=2025.1" },
+    { name = "dbsay", editable = "packages/sdk" },
     { name = "fastembed", specifier = ">=0.10.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "networkx", specifier = ">=3.7" },

@@ -7,9 +7,11 @@ from dataclasses import dataclass, field
 from math import sqrt
 from typing import Literal
 
+from dbsay.config import RetrievalConfig
+from dbsay.models import Relationship, TableRecord
+
 from proto.embed import Embedder
 from proto.guard.models import TableRef
-from proto.ingest.models import Relationship, TableRecord
 from proto.ingest.pii import words
 from proto.retrieval.joinpaths import find_join_paths
 from proto.store import ScoredChunk, SqliteStore
@@ -23,24 +25,6 @@ STOP_WORDS = frozenset(
     they this to us was we were what when where which who with you your
     """.split()  # noqa: SIM905 - easier to read than 70 quoted words
 )
-
-
-@dataclass(frozen=True)
-class RetrievalConfig:
-    top_k_tables: int = 10
-    candidates_per_method: int = 30
-    rrf_k: int = 60
-    exact_boost: float = 0.05
-    # How much of its score a table passes to the tables it has a key to or from, and how many
-    # times. "customers in Japan" finds customer and country; address and city are in between.
-    link_spread: float = 1.0
-    link_steps: int = 3
-    # The best hits of the search itself always stay. Without this, a table that matches perfectly
-    # but has no keys loses to weak matches that have many.
-    keep_best: int = 3
-    max_bridge_tables: int = 5
-    hub_penalty: float = 0.5
-    methods: tuple[Method, ...] = ("vector", "keyword")
 
 
 @dataclass(frozen=True)

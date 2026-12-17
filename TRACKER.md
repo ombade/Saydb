@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 1 | in progress |
+| 2. SDK | 26 | 2 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -558,11 +558,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 18 Dec 2026. `uv build` gives a wheel and an sdist. The prototype stays until P2-24, but its code is moved, not copied: each task below moves its modules and changes the imports in `proto`, the tests and the notebooks.
 
 ### P2-02 · Config, errors, public types
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-01
 - **Steps:** `config.py` (LLD 5) with env and TOML loading; `errors.py` (LLD 18); `types.py` (LLD 7); `ids.py`.
 - **Done when:** tests for load order, validation errors, and that `repr(config)` never contains a secret.
+- **Notes:** 18 Dec 2026. Config, errors, public types and ids are in. `ask()` can also return a `Refusal`, which LLD 7 didn't have. Pydantic's own error text quotes values, so `DbSayConfig.load` raises `ConfigError` with setting names only.
 
 ### P2-03 · Interfaces and fakes
 - **Status:** todo

@@ -13,7 +13,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
-from proto.errors import (
+from dbsay.errors import (
     ApprovalExpired,
     ConnectionFailed,
     GuardRejected,

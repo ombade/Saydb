@@ -4,9 +4,9 @@ from collections.abc import Sequence
 from datetime import date
 from typing import Literal
 
+from dbsay.models import Frozen, TableRecord
 from pydantic import BaseModel, Field
 
-from proto.ingest.models import Frozen, TableRecord
 from proto.llm import LLMClient, QuestionBudget, load_prompt
 from proto.tools.glossary_lookup import GlossaryTerm, describe_term
 from proto.untrusted import one_line, wrap_untrusted

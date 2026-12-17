@@ -10,12 +10,12 @@ from typing import Literal
 
 import psycopg
 import pymysql
+from dbsay.models import RawTable, Relationship, TableRecord
 
 from proto.execute import ReadLimits, ReadResult, run_read
 from proto.generate import Draft, Knowledge, Question, Refusal, generate
 from proto.guard import Dialect, GuardContext, TableRef
 from proto.guard.fanout import KeyFacts
-from proto.ingest.models import RawTable, Relationship, TableRecord
 from proto.ingest.sampling import ColumnProfile, DistinctValues
 from proto.llm import LLMClient, QuestionBudget
 from proto.result_checks import ResultWarning, check_result

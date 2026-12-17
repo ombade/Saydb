@@ -5,9 +5,9 @@ with require_tls both have to be refused.
 """
 
 import pytest
+from dbsay.errors import ConnectionFailed, EgressBlocked
 from proto.config import Settings, load_settings
 from proto.egress import EgressConfig, open_mysql, open_postgres, resolve_and_check
-from proto.errors import ConnectionFailed, EgressBlocked
 
 pytestmark = pytest.mark.integration
 

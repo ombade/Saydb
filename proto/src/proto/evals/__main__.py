@@ -3,7 +3,8 @@
 import argparse
 import sys
 
-from proto.errors import LLMUnavailable
+from dbsay.errors import LLMUnavailable
+
 from proto.evals.dataset import load_dataset
 from proto.evals.report import to_markdown, write_report
 from proto.evals.runner import run

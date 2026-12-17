@@ -5,9 +5,9 @@ from dataclasses import replace
 from typing import Any
 
 import psycopg
+from dbsay.errors import DbSayError, GuardRejected
 from sqlglot import exp
 
-from proto.errors import DbSayError, GuardRejected
 from proto.execute import ReadLimits, run_read
 from proto.guard import GuardContext, GuardedSQL, check
 from proto.guard.writes import DIALECT, Assignment, ParsedWrite, SampleColumn, preview_select

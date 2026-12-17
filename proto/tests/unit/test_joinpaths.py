@@ -3,8 +3,8 @@
 import random
 
 import pytest
+from dbsay.models import Relationship
 from proto.guard.models import TableRef
-from proto.ingest.models import Relationship
 from proto.retrieval.joinpaths import JoinPaths, find_join_paths
 
 pytestmark = pytest.mark.unit

@@ -1,6 +1,6 @@
 import pytest
+from dbsay.models import Chunk, ColumnRecord, Relationship, TableRecord
 from proto.guard.models import TableRef
-from proto.ingest.models import Chunk, ColumnRecord, Relationship, TableRecord
 from proto.retrieval.search import RetrievalConfig, Retriever, keywords
 from proto.store import SqliteStore
 from proto.testing import FakeEmbedder

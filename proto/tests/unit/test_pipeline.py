@@ -6,13 +6,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from proto.errors import GenerationFailed
+from dbsay.errors import GenerationFailed
+from dbsay.models import RawColumn, RawTable
 from proto.evals.dataset import load_dataset, load_verified_queries
 from proto.evals.leakage import find_leaks
 from proto.execute import ReadResult
 from proto.generate import Example, Refusal
 from proto.guard import GuardContext, TableRef
-from proto.ingest.models import RawColumn, RawTable
 from proto.ingest.pipeline import ingest
 from proto.llm import FakeLLMClient
 from proto.pipeline import Answer, Catalog, Clarification, Pipeline, PipelineConfig

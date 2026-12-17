@@ -4,24 +4,12 @@ from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from dbsay.models import Dialect, TableRef
 
 if TYPE_CHECKING:  # fanout.py imports this module
     from proto.guard.fanout import KeyFacts
 
-Dialect = Literal["postgres", "mysql"]
-
 GUARD_TOKEN = object()  # only sql_guard.py may use this
-
-
-class TableRef(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    schema_: str = Field(alias="schema")
-    name: str
-
-    def __str__(self) -> str:
-        return f"{self.schema_}.{self.name}"
 
 
 @dataclass(frozen=True)

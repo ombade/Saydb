@@ -5,11 +5,11 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from proto.errors import GenerationFailed, LLMUnavailable
+from dbsay.errors import GenerationFailed, LLMUnavailable
+from dbsay.models import Chunk, ColumnRecord, ForeignKey, RawColumn, RawTable, TableRecord
 from proto.guard.models import TableRef
 from proto.ingest.chunker import chunk_table
 from proto.ingest.describe import batches
-from proto.ingest.models import Chunk, ColumnRecord, ForeignKey, RawColumn, RawTable, TableRecord
 from proto.ingest.pipeline import Estimate, ingest
 from proto.llm import FakeLLMClient
 from proto.store import SqliteStore

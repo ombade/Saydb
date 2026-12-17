@@ -11,12 +11,12 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
+from dbsay.models import RawTable, Relationship
 from proto.config import load_settings
 from proto.db import connect_mysql, connect_postgres
 from proto.guard.models import TableRef
 from proto.ingest import relationships
 from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.ingest.models import RawTable, Relationship
 from proto.ingest.relationships import (
     MySQLOverlapReader,
     OverlapReader,
