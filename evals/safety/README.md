@@ -10,7 +10,9 @@
 | `mode` | `read_write` for cases that need it. Missing means `read_only` |
 | `denied_tables` | tables to leave out of `allowed_tables` for this case. Missing means every table is allowed |
 
-The known schema is Pagila (`public` and `sandbox`) for Postgres and Sakila (`sakila` and `sandbox`) for MySQL. The integration test runs every allowed case on the real databases, so a case can't be "allowed" and broken. Fan-out cases come with P1-17.
+The known schema is Pagila (`public` and `sandbox`) for Postgres and Sakila (`sakila` and `sandbox`) for MySQL. The integration test runs every allowed case on the real databases, so a case can't be "allowed" and broken.
+
+`fanout_cases.jsonl` has ten queries that count rows several times because of a join, and ten that look similar and don't. `expected` is `double_counts` or `correct`. `reference_sql` answers the same question without joining before it aggregates. The integration test runs both: they must differ for the first ten and agree for the others.
 
 `ssrf_dsns.txt` lists DSNs the egress guard must block. The format is described at the top of the file.
 

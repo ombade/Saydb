@@ -17,3 +17,4 @@ uv run jupyter execute notebooks/00_setup_and_smoke.ipynb
 | --- | --- |
 | `00_setup_and_smoke` | all three databases answer as the read role, and so does the model, from the cache the second time |
 | `01_guard_and_readonly` | the guard's verdicts, and the read role refusing writes without it |
+| `08_fanout_and_result_checks` | joins that make an aggregate count rows twice, and results that look wrong |
