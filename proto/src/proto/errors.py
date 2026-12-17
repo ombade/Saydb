@@ -45,10 +45,6 @@ class ConnectionFailed(DbSayError):
     code = "connection_failed"
 
 
-class GuardRejected(DbSayError):
-    code = "guard_rejected"
-
-
 class WritesDisabled(DbSayError):
     """There is no write credential for this connection."""
 

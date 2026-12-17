@@ -133,7 +133,7 @@ make lint         # ruff, and eslint once the web app exists
 make typecheck    # mypy, and tsc once the web app exists
 make test         # unit tests
 make test-int     # integration tests (needs make up)
-make eval DATASET=pagila ARGS="--limit 10 --cache"
+make eval DATASET=pagila ARGS="--system gold --limit 10 --cache"
 ```
 
 ---

@@ -728,7 +728,7 @@ Order of checks. The first failure stops the check and returns a specific reason
 7. **Functions**: a schema-qualified call is rejected unless the schema is `pg_catalog`, and so are `OPERATOR()` and casts to `reg*` types, which look names up in the catalog. Collect every `Func` and `Anonymous` node. Each name must be in the dialect allowlist (`functions_pg.py`, `functions_mysql.py`). Unknown means reject, with the function name in the error. The allowlist has: aggregates, window functions, math, string, date/time, conditional (`coalesce`, `nullif`, `greatest`, `least`), casts, JSON accessors, array functions that don't touch the system. Explicit denylist (kept for clear error messages, though the allowlist already blocks them): `pg_sleep*`, `pg_terminate_backend`, `pg_cancel_backend`, `pg_read_file`, `pg_read_binary_file`, `pg_ls_dir`, `pg_stat_file`, `lo_*`, `dblink*`, `pg_advisory*`, `nextval`, `setval`, `set_config`, `pg_reload_conf`, `pg_rotate_logfile`, `query_to_xml`, `current_setting` (leaks config), `SLEEP`, `BENCHMARK`, `GET_LOCK`, `RELEASE_LOCK`, `LOAD_FILE`, `SYS_EXEC`.
 8. **Tables**: collect every table reference (excluding CTE names). Each must exist in the active schema, and be in `allowed_tables`. Both failures give the same message, "unknown table, or not permitted: <name>", because two messages would tell the caller which tables exist. CTE names are resolved by scope: in `with staff as (select * from staff) ...` the inner `staff` is the real table. System catalogs (`pg_catalog.*`, `information_schema.*`, `mysql.*`, `performance_schema.*`, `sys.*`) are rejected unless the table is explicitly allowed.
 9. **Columns**: each qualified column must exist on its table. Unqualified columns are resolved with sqlglot's `qualify`; ambiguity is rejected. Whole-row references (`to_json(c)`, `(c).email`) are rejected.
-10. **Writes** (`read_write` mode): must have a WHERE clause; single target table; target must have a primary key; `UPDATE ... FROM`, `DELETE ... USING`, multi-table MySQL deletes, `INSERT ... SELECT`, `ON CONFLICT DO UPDATE` and `RETURNING` are rejected in v1. `DROP`, `TRUNCATE`, `ALTER` are rejected by step 4 in every mode.
+10. **Writes** (`read_write` mode): must have a WHERE clause; single target table; target must have a primary key; `UPDATE ... FROM`, `DELETE ... USING`, multi-table MySQL deletes, `INSERT ... SELECT`, `ON CONFLICT`, `WITH` and `RETURNING` are rejected in v1. Also rejected, because the write could touch rows or store values the approver never saw: changing a primary key column, subqueries in SET or VALUES, an INSERT without a column list, and LIMIT, OFFSET, TABLESAMPLE, window functions or DISTINCT ON in the WHERE clause. Syntax that isn't on the list of allowed parts is rejected. An always-true WHERE is allowed; the preview shows the count. `DROP`, `TRUNCATE`, `ALTER` are rejected by step 4 in every mode.
 11. **Fan-out** (reads with aggregates): section 10.1. Returns a blocking reason the generator can act on.
 12. **Limit**: add `LIMIT <row_cap + 1>` to the outermost query if it has none, and lower a larger one. This keeps the query's own `ORDER BY` outermost. Only a limit that isn't a plain number (`LIMIT ALL`, an expression, `WITH TIES`) is capped by wrapping: `SELECT * FROM (<sql>) AS q LIMIT <row_cap + 1>`.
 
@@ -754,7 +754,7 @@ When the join condition can't be matched to any key, the detector does nothing (
 
 - `DELETE FROM t WHERE w` -> `SELECT <pk cols>, <up to 8 other cols> FROM t WHERE w`.
 - `UPDATE t SET ... WHERE w` -> same select, plus the new values computed: `SELECT <pk>, <changed cols> AS before, <set expressions> AS after FROM t WHERE w`.
-- `INSERT INTO t (cols) VALUES (...)` -> preview is the literal rows; affected count = number of value tuples.
+- `INSERT INTO t (cols) VALUES (...)` -> preview is the literal rows; affected count = number of value tuples. There are no ids to compare, so only the row count is checked when it runs.
 
 ---
 
@@ -767,37 +767,52 @@ When the join condition can't be matched to any key, the detector does nothing (
 | (none) | proposed by pipeline | `previewed` | preview built, ids hash stored |
 | `previewed` | approve (asker or second approver per policy) | `approved` | not expired; approver allowed; sql_hash matches |
 | `previewed` | reject / expire | `rejected` / `expired` | |
+| `approved` | expire | `expired` | past `expires_at` |
 | `approved` | execute | `executing` | compare-and-set; not expired |
 | `executing` | success | `executed` | |
 | `executing` | mismatch or error | `rolled_back` | |
+| `executing` | outcome unknown | stays `executing` | a person checks it, see 11.4 |
 
 Every transition is `UPDATE ... SET state = :to WHERE id = :id AND state = :from [AND expires_at > now()]` and checks the affected row count. Zero rows means someone else moved it first, so return the current state and do nothing.
 
-`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, params, sql_hash (sha256 of normalised SQL + params), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at, outcome, timestamps.
+`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, sql_hash (sha256 of the guarded SQL and its default schema; `GuardedSQL` carries no parameters), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at (600 s after the preview; approving doesn't extend it), outcome, timestamps.
 
 ### 11.2 Preview
 
 1. Convert the write to a select (10.2), guard it in read mode, run it on the **read** credential to get PK tuples (capped at 10,000; above that, block with "too many rows for a reviewed write").
-2. `ids_hash` = sha256 of the sorted PK tuples.
+2. `ids_hash` = sha256 of the sorted PK tuples, each written as JSON with the type of every value, so two different sets can't give the same text.
 3. Cascades and triggers on the target: Postgres `pg_constraint` with `confdeltype`/`confupdtype` = `c` or `n` or `d` where `confrelid` is the target; `pg_trigger` where `tgrelid` is the target and not `tgisinternal`. MySQL `information_schema.REFERENTIAL_CONSTRAINTS` and `information_schema.TRIGGERS`.
-4. Sample up to 20 rows for display, with PII columns masked.
+   Cascades that cause further cascades are followed, and Postgres rules are listed with the triggers.
+4. Sample up to 20 rows for display, with PII columns masked. So are free-text columns and new values computed from a personal column.
 
 ### 11.3 Execute (Postgres; MySQL is the same shape)
 
 ```
+run the stored SQL through the guard again, compare its hash with the approved one
 conn (write credential)
-BEGIN;
+BEGIN ISOLATION LEVEL REPEATABLE READ;
 SET LOCAL lock_timeout = <ms>;
 SET LOCAL statement_timeout = <ms>;
 SELECT <pk> FROM t WHERE w ORDER BY <pk> FOR UPDATE;   -- lock exactly the rows we will touch
 compare sha256(sorted pks) with ids_hash -> mismatch: ROLLBACK, state rolled_back, reason "rows changed since preview"
 <the write>
 check rowcount == preview count -> mismatch: ROLLBACK
+store the transaction id in the request
 COMMIT;
 audit(event with sql, preview, outcome, approver)
 ```
 
 The idempotency key is checked by the compare-and-set on `approved -> executing`, so a second click finds the request already `executing` or `executed` and returns that.
+
+### 11.4 Unknown outcomes and limits
+
+If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved. No stored id means it never got to COMMIT.
+
+Known limits:
+- Ids are compared, not values. `set amount = amount * 2` uses the amount at execution time.
+- Cascades and triggers are shown in the preview but not checked again, and a cascade can reach a table outside `allowed_tables`.
+- A view with a volatile function, read in a WHERE subquery, isn't detected. The id comparison catches it if it selects other rows.
+- The write role needs SELECT and UPDATE on the target even for a delete, because of `FOR UPDATE`.
 
 ---
 
@@ -1064,6 +1079,7 @@ All inherit from `DbSayError(code: str, message: str, hint: str | None)`. The me
 | `WritesDisabled` | `writes_disabled` | write asked and no write DSN |
 | `WriteConflict` | `write_conflict` | state changed under us, or rows changed since preview |
 | `ApprovalExpired` | `approval_expired` | past `expires_at` |
+| `WriteOutcomeUnknown` | `write_outcome_unknown` | the write may have been saved, nobody knows (11.4) |
 | `PermissionDenied` | `permission_denied` | phase 3 role checks |
 
 ---
@@ -1097,8 +1113,8 @@ Datasets:
 
 ### 19.2 Metrics
 
-- **Execution accuracy (test-suite)**: run gold and predicted SQL on the base database and on K perturbed copies (K=3 by default). Pass only if result sets match on all K+1. Perturbations (seeded): delete a random 10% of rows from each fact table (with FK cascades), duplicate some rows in tables without unique constraints where allowed, shift dates by random days. Copies are schemas `variant_1..K` built by a script; the runner sets `search_path`.
-- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
+- **Execution accuracy (test-suite)**: run gold and predicted SQL on the base database and on K perturbed copies (K=3 by default). Pass only if result sets match on all K+1. Perturbations (seeded): delete a random 10% of rows from each fact table and 5% of `film` and `customer`, plus rows whose parent is gone; copy 5% of the inventory, rental and payment rows under new ids; shift dates by up to 3 days, never past `as_of`. Rows that questions name (ACADEMY DINOSAUR, customer 148) are kept, and a variant that would give a top-1 question a tie is rebuilt. Copies are schemas `variant_1..K`, built for each run and dropped after it. The runner sets `search_path`, gives each variant its own enum types, and replaces an explicit `public.` in the predicted SQL with the variant's name.
+- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. A date equals midnight UTC, and trailing spaces are ignored. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
 - **Retrieval**: complete-set recall@k (all expected tables in the retrieved set), per-table recall@k, mean bridges added.
 - **Clarification**: on `expect=clarification`, the rate of asking (recall). On everything else, the rate of asking needlessly (false-ask rate).
 - **Glossary**: accuracy on glossary-tagged questions with the glossary loaded vs empty.
@@ -1107,7 +1123,7 @@ Datasets:
 
 ### 19.3 Runner
 
-`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. `docs/reports/` keeps the summaries that matter (one per phase gate).
+`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
 
 ---
 

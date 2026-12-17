@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 6 | open |
+| 0. Foundations | 11 | 7 | open |
 | 1. Notebook | 21 | 6 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
@@ -112,7 +112,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Notes:** 16 Dec 2026. 886 tables visible to `dbsay_read` (857 generated, 29 from Pagila). 1,132 relationships between generated tables, 340 undeclared (30%), 326 pointing at `core.users`. Twelve decoy columns look like foreign keys but hold outside ids; `ground_truth.json` lists them under `not_relationships` so P1-10 can check precision. Some `core.users` links are named `created_by`, which name matching can't find, so recall in P1-10 can't reach 100%. Generated files are gitignored and rebuilt by `make up`. `scale` has no sandbox, so `dbsay_write` has no tables there. Pagila's `public` schema is included, with the same roles as before.
 
 ### P0-06 · LLM provider and model choice
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-03
 - **Owner action:** create the API key(s) and put them in `.env`. Approve the model choice.
@@ -123,6 +123,9 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - Smoke script passes for the chosen model.
   - ADR 0001 is written and the owner has approved it.
+- **Notes:** 16 Dec 2026. The owner approved ADR 0001. Groq key is in `.env` as `GROQ_KEY`. `scripts/llm_smoke.py` passes 9 of 9 checks on each of `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and `qwen/qwen3.8-27b`. 120b is the main model, 20b the small one.
+  - The limit is 100 requests a day and 8,000 tokens a minute per model. That fits the P1-08 baseline, but P1-11 on the scale database (886 tables) and the P1-16 evals would take days. Decide before P1-11 whether to batch tables or pay.
+  - The `openai` dependency went in with commit c26062c (P1-09: start). P1-02 uses it too.
 
 ### P0-07 · CI skeleton
 - **Status:** todo
@@ -306,7 +309,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Notebook runs and shows results for ten questions.
 
 ### P1-08 · Eval harness v1
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P1-07, P0-08
 - **Steps:**
@@ -318,6 +321,12 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Unit tests for result comparison (order, numeric rounding, NULLs, column permutation).
   - A test that a deliberately wrong query which happens to match on the base data fails on at least one variant.
   - Baseline report saved with execution accuracy, cost and latency.
+- **Notes:** 16 Dec 2026, commit `d41b76f`: everything that needs no model is in. Still open: the baseline run, notebook 03 and the saved report, all waiting for P1-07.
+  - Self-check with the gold SQL as the system, K=3, guard 0.1.0, seed 20221216: 54/54 answers and 6/6 clarifications, about 21 s. Run it with `make eval ARGS="--system gold"`.
+  - Four wrong queries (for pg-001, 010, 045, 048) match on the base data and each fails on a variant.
+  - Eight gold answers are the same on all three variants, so the variants add nothing there: pg-003, 008, 009, 013, 022, 029, 034, 060.
+  - For the owner, gold SQL not changed: pg-007 counts only rentals without a return date (183). Another 2,907 have a return date on or after the fixed today, so "still out" could also mean 3,090. pg-025, pg-037 and pg-050 have the same question in them.
+  - Not supported yet: Sakila (P1-19), `write_proposal` and `refusal` questions (P0-11), a `--tools` option.
 
 ### P1-09 · Introspection, hashing, PII and sampling
 - **Status:** done
@@ -439,7 +448,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - All 20 crafted cases classified correctly; no false positives on the eval gold SQL.
 
 ### P1-18 · Write flow
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P1-16
 - **Steps:**
@@ -451,6 +460,12 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Race and double-execute tests pass as integration tests.
   - All 12 write cases give the expected affected counts.
+- **Notes:** 16 Dec 2026, commits `8a2a333` and `46e076c`, Postgres only. Written before P1-16 because it doesn't depend on the model. The race and double-execute tests pass, also with two threads executing at once. Still open: notebook 09 and the 12 write cases (P0-11).
+  - `guard/` and `writes/` have 98% coverage with unit and integration tests together.
+  - LLD 11.3 as first written had a race: in READ COMMITTED, a change to a table the WHERE clause reads can swap one row for another after the comparison. It now runs in REPEATABLE READ (ADR 0003).
+  - The race tests use a throwaway database, because grants in `pagila` would break the privilege tests.
+  - Known limits are listed in LLD 11.4.
+  - `check_columns` rejects quoted mixed-case columns such as `"Store"`. It fails on the safe side; to fix together with the MySQL guard work.
 
 ### P1-19 · MySQL pass
 - **Status:** todo
