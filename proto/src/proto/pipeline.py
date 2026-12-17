@@ -214,8 +214,8 @@ class Pipeline:
         budget = budget or QuestionBudget()
         context = replace(self._context, allowed_tables=allowed_tables)
         standalone = rewrite(self._client, question, history, budget, config.small_model)
-        tables = self._retriever.retrieve(standalone, allowed_tables)
         found = self._knowledge.find(standalone, context)
+        tables = self._retriever.retrieve(standalone, allowed_tables, found.needed_tables)
         verdict = None
         if config.completeness:
             verdict = check_completeness(

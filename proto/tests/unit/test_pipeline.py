@@ -182,6 +182,15 @@ def test_a_named_term_is_found_whatever_its_score(question: str):
     assert base.find(question, context("rental")).glossary == (GLOSSARY[0],)
 
 
+def test_tables_of_a_named_term_are_always_there(monkeypatch: pytest.MonkeyPatch):
+    pipeline, _ = build(monkeypatch, completeness=False)
+    prepared = pipeline.prepare("wage bill", TODAY)
+    assert prepared.knowledge.needed_tables == (ref("staff"),)
+    assert prepared.tables.seeds[0].ref == ref("staff")
+    hidden = pipeline.prepare("wage bill", TODAY, allowed_tables=frozenset({ref("rental")}))
+    assert hidden.knowledge.needed_tables == ()
+
+
 def test_examples_on_hidden_tables_are_left_out():
     examples = [
         Example(question="salary list", sql="select salary from staff"),

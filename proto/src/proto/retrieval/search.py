@@ -75,9 +75,12 @@ class Retriever:
         self._links = store.relationships(version)
 
     def retrieve(
-        self, question: str, allowed_tables: frozenset[TableRef] | None = None
+        self,
+        question: str,
+        allowed_tables: frozenset[TableRef] | None = None,
+        needed: Iterable[TableRef] = (),
     ) -> RetrievedTables:
-        """Return the best tables and what connects them.
+        """Return the best tables and what connects them, with the `needed` ones first.
 
         A table outside `allowed_tables` has no effect on the result: it isn't scored, doesn't
         take up a place, and is never a bridge.
@@ -89,7 +92,10 @@ class Retriever:
         }
         found = self._scores(question, permitted)
         scores = self._spread(found, permitted)
-        ranked = dict.fromkeys(_best_first(found)[: self._config.keep_best] + _best_first(scores))
+        wanted = [str(table) for table in needed if str(table) in permitted]
+        ranked = dict.fromkeys(
+            wanted + _best_first(found)[: self._config.keep_best] + _best_first(scores)
+        )
         seeds = [permitted[name] for name in list(ranked)[: self._config.top_k_tables]]
         visible = {table.ref for table in permitted.values()}
         paths = find_join_paths(

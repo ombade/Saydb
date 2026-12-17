@@ -9,7 +9,7 @@ from sqlglot import exp
 
 from proto.embed import Embedder, Vectors
 from proto.generate import Example
-from proto.guard import GuardContext, check
+from proto.guard import GuardContext, TableRef, check
 from proto.tools import GlossaryTerm, Pattern, load_patterns
 
 
@@ -27,9 +27,12 @@ class KnowledgeConfig:
 
 @dataclass(frozen=True)
 class FoundKnowledge:
+    """`needed_tables` are in the SQL of a term the question names, so the query needs them."""
+
     glossary: tuple[GlossaryTerm, ...]
     examples: tuple[Example, ...]
     patterns: tuple[Pattern, ...]
+    needed_tables: tuple[TableRef, ...] = ()
 
 
 class KnowledgeBase:
@@ -90,6 +93,7 @@ class KnowledgeBase:
                     config.min_pattern_score,
                 )
             ),
+            needed_tables=_needed(named, context),
         )
 
 
@@ -114,11 +118,23 @@ def _names(question: str, term: GlossaryTerm) -> bool:
 def _permitted(term: GlossaryTerm, context: GuardContext) -> bool:
     if context.allowed_tables is None or not term.sql_hint:
         return True
-    try:
-        hint = sqlglot.parse_one(term.sql_hint, read=context.dialect)
-    except sqlglot.errors.SqlglotError:
-        return False
-    mentioned = {table.name for table in hint.find_all(exp.Table)}
-    mentioned |= {column.table for column in hint.find_all(exp.Column) if column.table}
     permitted = {table.name for table in context.tables if context.permits(table)}
-    return mentioned <= permitted
+    mentioned = _tables(term, context)
+    return bool(mentioned) and set(mentioned) <= permitted
+
+
+def _needed(terms: Sequence[GlossaryTerm], context: GuardContext) -> tuple[TableRef, ...]:
+    names = dict.fromkeys(name for term in terms for name in _tables(term, context))
+    tables = (TableRef(schema=context.default_schema, name=name) for name in names)
+    return tuple(filter(context.permits, tables))
+
+
+def _tables(term: GlossaryTerm, context: GuardContext) -> list[str]:
+    """Return the names of the tables in the term's SQL, or nothing if it can't be read."""
+    try:
+        hint = sqlglot.parse_one(term.sql_hint or "", read=context.dialect)
+    except sqlglot.errors.SqlglotError:
+        return []
+    names = [table.name for table in hint.find_all(exp.Table)]
+    names += [column.table for column in hint.find_all(exp.Column)]
+    return list(dict.fromkeys(filter(None, names)))
