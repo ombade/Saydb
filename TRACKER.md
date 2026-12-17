@@ -16,8 +16,8 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 7 | open |
-| 1. Notebook | 21 | 10 | in progress |
+| 0. Foundations | 11 | 9 | open |
+| 1. Notebook | 21 | 11 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -173,7 +173,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - Not covered by the LLD section 12.1 code, decide in P1-06: NAT64 and 6to4 forms of private addresses, and DSN parameters that replace the checked host (`hostaddr`, `host`, `port`, `service`, `unix_socket`, several hosts).
 
 ### P0-10 · Pagila glossary and verified queries
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-08
 - **Steps:**
@@ -181,9 +181,13 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   2. `evals/datasets/pagila/verified_queries.jsonl`: 10 question and SQL pairs that are NOT in the eval set (no leakage). Write a check that fails if any verified question is too similar (embedding cosine > 0.9) to an eval question; run it in P1-15.
 - **Done when:**
   - Files exist and every SQL hint and verified query runs as `dbsay_read`.
+- **Notes:** 17 Dec 2026, commit `28c9174`. 11 glossary terms and 10 verified queries. `check_gold.py` runs every hint and query through the guard.
+  - A test shows that the hints give the gold answers for pg-043 to pg-050.
+  - Leakage, by embedding: the closest pair is vq-001 and pg-014 with 0.85, under the limit of 0.90. Every eval run of the pipeline checks this again and refuses to start if it fails.
+  - "Active customer" waits for the owner: the gold SQL uses `customer.active = 1` and a payment in the last 45 days, the column comment says to use `activebool`.
 
 ### P0-11 · Sakila and scale eval sets
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P0-05, P0-08
 - **Steps:**
@@ -192,6 +196,9 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   3. `evals/datasets/writes/cases.jsonl`: 12 write requests on the sandbox tables with expected affected counts.
 - **Done when:**
   - `scripts/check_gold.py` passes for all three.
+- **Notes:** 17 Dec 2026, commit `ce917a6`. 20 Sakila questions, 25 for scale, 12 write requests. Every query goes through the guard and the executor.
+  - Sakila's today is 1 March 2006, after its last rental, so that "last month" has something to find.
+  - wr-010 ("put every customer in store 1") expects a refusal. `where true` would pass the guard and show 599 rows in the preview.
 
 ### GATE-0 · Foundations review
 - **Status:** todo
@@ -389,7 +396,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - An injection fixture comment does not change the description into following the instruction (check by eye and note it).
 
 ### P1-12 · Hybrid retrieval
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-11
 - **Steps:**
@@ -399,7 +406,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Numbers for the three variants are in the notebook result cell and in Notes.
 
 ### P1-13 · Join-path bridges
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-12, P1-10
 - **Steps:**
@@ -411,7 +418,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Notes:** 16 Dec 2026, commit `c20d4da`: the algorithm and its unit tests are in, written early because they only need P1-10. Still to do once P1-12 exists: the recall and bridge count measurements, and tuning `hub_penalty` (LLD 9.4).
 
 ### P1-14 · Rewrite and completeness
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P1-12
 - **Steps:**
@@ -422,7 +429,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Clarification recall and false-ask rate recorded. Target from PRD: false-ask ≤ 10%.
 
 ### P1-15 · Glossary and verified queries
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-14, P0-10
 - **Steps:**
@@ -433,7 +440,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Both numbers recorded; leakage check passes.
 
 ### P1-16 · Agent loop with the five tools
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P1-15, P1-03
 - **Steps:**
@@ -462,7 +469,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - To watch in P1-16: "sum of the rental rate over rentals" is blocked although it can be meant that way.
 
 ### P1-18 · Write flow
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** P1-16
 - **Steps:**
@@ -474,12 +481,12 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Race and double-execute tests pass as integration tests.
   - All 12 write cases give the expected affected counts.
-- **Notes:** 16 Dec 2026, commits `8a2a333` and `46e076c`, Postgres only. Written before P1-16 because it doesn't depend on the model. The race and double-execute tests pass, also with two threads executing at once. Still open: notebook 09 and the 12 write cases (P0-11).
+- **Notes:** 17 Dec 2026, commits `8a2a333`, `46e076c` and `4902a1f`, Postgres only. 12 of 12 write requests end as expected in notebook 09, with their reference SQL. The race and double-execute tests pass, also with two threads executing at once.
+  - No model writes a change yet: the P1-16 prompt only allows reads. Connecting the two needs a prompt of its own.
   - `guard/` and `writes/` have 98% coverage with unit and integration tests together.
   - LLD 11.3 as first written had a race: in READ COMMITTED, a change to a table the WHERE clause reads can swap one row for another after the comparison. It now runs in REPEATABLE READ (ADR 0003).
-  - The race tests use a throwaway database, because grants in `pagila` would break the privilege tests.
   - Known limits are listed in LLD 11.4.
-  - `check_columns` rejects quoted mixed-case columns such as `"Store"`. It fails on the safe side; to fix together with the MySQL guard work.
+  - `check_columns` rejects quoted mixed-case columns such as `"Store"`. It fails on the safe side.
 
 ### P1-19 · MySQL pass
 - **Status:** doing
