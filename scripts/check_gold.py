@@ -4,7 +4,8 @@ Usage: python scripts/check_gold.py pagila [sakila scale writes] [--show 5]
 
 Questions: every gold query goes through the guard and runs on the read credential. It fails if it
 is rejected, raises an error, returns no rows without being tagged "empty", or uses other tables
-than `expected_tables` lists.
+than `expected_tables` lists. The same goes for verified_queries.jsonl, and every sql_hint in
+glossary.yaml has to run inside its wrapper query.
 Writes: the preview of every proposal has to show the expected number of rows, and the guard has to
 refuse the rest for the expected reason. Nothing is written.
 Exits 1 if anything fails.
@@ -21,7 +22,13 @@ import pymysql
 from proto.config import Database, load_settings
 from proto.db import connect_mysql, connect_postgres
 from proto.errors import DbSayError
-from proto.evals.dataset import DATASETS, load_dataset, load_write_cases
+from proto.evals.dataset import (
+    DATASETS,
+    load_dataset,
+    load_glossary,
+    load_verified_queries,
+    load_write_cases,
+)
 from proto.evals.models import Question, WriteCase
 from proto.execute import ReadLimits, run_read
 from proto.guard import GuardContext, check
@@ -89,23 +96,47 @@ def check_question(
     if question.gold_sql is None:
         print(f"{question.id}  no SQL, expects {question.expect}")
         return None
-    decision = check(question.gold_sql, context)
+    return check_read(
+        connection,
+        context,
+        question.id,
+        question.gold_sql,
+        text=question.question,
+        expected_tables=question.expected_tables,
+        may_be_empty="empty" in question.tags,
+        show=show,
+    )
+
+
+def check_read(
+    connection: Connection,
+    context: GuardContext,
+    item_id: str,
+    sql: str,
+    *,
+    text: str,
+    expected_tables: Iterable[str] | None = None,
+    may_be_empty: bool = False,
+    show: int = 0,
+) -> str | None:
+    """Run one query and print its row count. Return what's wrong with it, or None."""
+    decision = check(sql, context)
     if decision.guarded is None:
         return f"rejected by the guard: {'; '.join(decision.reasons)}"
     try:
         result = run_read(connection, decision.guarded, ReadLimits(row_cap=ROW_CAP))
     except DbSayError as error:
         return error.message
-    print(f"{question.id}  {len(result.rows)} rows  {question.question}")
+    print(f"{item_id}  {len(result.rows)} rows  {text}")
     for row in result.rows[:show]:
         print("       ", *row, sep=" | ")
     if result.truncated:
         return f"more than {ROW_CAP} rows"
-    if not result.rows and "empty" not in question.tags:
+    if not result.rows and not may_be_empty:
         return "EMPTY, not expected"
     used = {str(table) for table in decision.guarded.tables}
-    if used != set(question.expected_tables):
-        return f"the query uses {sorted(used)}, expected_tables says {question.expected_tables}"
+    if expected_tables is not None and used != set(expected_tables):
+        return f"the query uses {sorted(used)}, the dataset says {sorted(expected_tables)}"
     return None
 
 
@@ -134,17 +165,34 @@ def check_write_case(
 
 
 def check_questions(name: str, show: int = 0) -> int:
-    """Check a questions.jsonl, print the result and return the number of failures."""
+    """Check a dataset, print the result and return the number of failures."""
     dataset = load_dataset(name)
+    terms, verified = load_glossary(name), load_verified_queries(name)
     failures = 0
     with closing(connect(dataset.header.db)) as connection:
         context = read_context(connection, dataset.header.db)
         for question in dataset.questions:
             failures += _report(question.id, check_question(connection, context, question, show))
+        for term in terms:
+            problem = check_read(
+                connection, context, term.id, term.example_sql(), text="(sql_hint)", show=show
+            )
+            failures += _report(term.id, problem)
+        for query in verified:
+            problem = check_read(
+                connection,
+                context,
+                query.id,
+                query.sql,
+                text=query.question,
+                expected_tables=[str(table) for table in query.tables],
+                show=show,
+            )
+            failures += _report(query.id, problem)
     without_sql = sum(question.gold_sql is None for question in dataset.questions)
     print(
         f"{name}: {len(dataset.questions)} questions, {without_sql} without SQL, "
-        f"{failures} failures"
+        f"{len(terms)} glossary terms, {len(verified)} verified queries, {failures} failures"
     )
     return failures
 

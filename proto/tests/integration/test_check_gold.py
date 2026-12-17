@@ -15,7 +15,7 @@ import sqlglot
 from proto.config import load_settings
 from proto.db import connect_postgres
 from proto.evals import run
-from proto.evals.dataset import load_dataset, load_write_cases
+from proto.evals.dataset import load_dataset, load_glossary, load_write_cases
 from proto.evals.models import Question, WriteCase
 from proto.evals.systems import SystemOptions, load_system
 from proto.guard import GuardContext
@@ -64,7 +64,7 @@ def test_dataset_passes(
         ({"gold_sql": "select count(*) from no_such_table"}, "rejected by the guard"),
         ({"gold_sql": "select 'a'::int from film"}, "invalid input syntax"),
         ({"gold_sql": "select title from film where length > 240"}, "EMPTY, not expected"),
-        ({"expected_tables": ("public.film", "public.rental")}, "expected_tables says"),
+        ({"expected_tables": ("public.film", "public.rental")}, "the dataset says"),
         (
             {
                 "gold_sql": "select sum(f.length) from film f"
@@ -80,6 +80,64 @@ def test_bad_question_is_noticed(check_gold: ModuleType, changes: dict[str, Any]
     with connect_postgres(load_settings(), "pagila") as connection:
         context = check_gold.read_context(connection, "pagila")
         assert problem in (check_gold.check_question(connection, context, question) or "")
+
+
+PARTS = {
+    "{joins}": "join inventory on inventory.inventory_id = rental.inventory_id"
+    " join film on film.film_id = inventory.film_id",
+    "{categories}": "join film_category on film_category.film_id = inventory.film_id"
+    " join category on category.category_id = film_category.category_id",
+    "{june}": "payment.payment_date >= '2022-06-01' and payment.payment_date < '2022-07-01'",
+    "{july}": "rental.rental_date >= '2022-07-01' and rental.rental_date < '2022-08-01'",
+}
+
+
+@pytest.mark.parametrize(
+    ("question_id", "term", "query"),
+    [
+        ("pg-043", "revenue", "select {hint} from payment where {june}"),
+        (
+            "pg-044",
+            "revenue",
+            "select category.name, {hint} from payment"
+            " join rental on rental.rental_id = payment.rental_id {joins} {categories}"
+            " group by category.name order by 2 desc",
+        ),
+        ("pg-045", "active customer", "select count(*) from customer where {hint}"),
+        (
+            "pg-046",
+            "active customer",
+            "select store_id, count(*) from customer where {hint} group by 1",
+        ),
+        ("pg-047", "late return", "select count(*) from rental {joins} where {july} and {hint}"),
+        (
+            "pg-048",
+            "top film",
+            "select film.title from rental {joins} group by film.film_id order by {hint} desc"
+            " limit 1",
+        ),
+        ("pg-049", "churned customer", "select count(*) from customer where {hint}"),
+        (
+            "pg-050",
+            "late return rate",
+            "select category.name, round({hint}, 1) from rental {joins} {categories}"
+            " group by category.name",
+        ),
+    ],
+)
+def test_glossary_agrees_with_the_gold_sql(question_id: str, term: str, query: str):
+    """Using the term's hint has to give the gold answer, with today set to as_of."""
+    dataset = load_dataset("pagila")
+    gold = next(question.gold_sql for question in dataset.questions if question.id == question_id)
+    hint = next(entry.sql_hint for entry in load_glossary("pagila") if entry.term == term)
+    hint = hint.replace("current_date", f"date '{dataset.header.as_of}'")
+    assert gold is not None
+    for name, part in {**PARTS, "{hint}": hint}.items():
+        query = query.replace(name, part)
+    with connect_postgres(load_settings(), "pagila") as connection:
+        expected = connection.execute(gold.encode()).fetchall()
+        actual = connection.execute(query.encode()).fetchall()
+    assert sorted(actual) == sorted(expected)
 
 
 @pytest.mark.parametrize(
@@ -127,6 +185,15 @@ def test_inserts_run(admin: psycopg.Connection, case: WriteCase):
     )
     target.replace(exp.to_table("pg_temp.copy"))
     assert admin.execute(statement.sql(dialect="postgres").encode()).rowcount == case.affected_rows
+
+
+def test_broken_glossary_hint_is_noticed(
+    check_gold: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+):
+    entry = load_glossary("pagila")[0].model_copy(update={"sql_hint": "sum(payment.total)"})
+    monkeypatch.setattr(check_gold, "load_glossary", lambda _: (entry,))
+    assert check_gold.check_questions("pagila") == 1
+    assert "revenue  FAILED rejected by the guard" in capsys.readouterr().out
 
 
 def test_scale_questions_have_no_second_answer_in_the_distractors():

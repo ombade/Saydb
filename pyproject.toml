@@ -16,6 +16,7 @@ dev = [
   "jupyterlab>=4.7.0",
   "nbconvert>=7.18.0",
   "types-networkx>=3.6",
+  "types-pyyaml>=6.0",
 ]
 
 [tool.uv]
