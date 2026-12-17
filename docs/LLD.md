@@ -125,6 +125,8 @@ src/dbsay/
 │   ├── functions_pg.py    # allowlist
 │   ├── functions_mysql.py # allowlist
 │   ├── fanout.py          # join fan-out detector
+│   ├── join_graph.py      # keys and join equalities the detector reasons over
+│   ├── writes.py          # rules for INSERT, UPDATE, DELETE and their previews
 │   └── rewrite.py         # limit injection, write-to-select conversion
 ├── llm/
 │   ├── base.py            # LLMClient protocol, Message, ToolSpec, LLMResponse
@@ -709,6 +711,8 @@ Database errors are mapped to `QueryFailed` with a scrubbed message (section 12.
 | Empty otherwise | Empty result | no, it's an answer |
 | Null-heavy aggregate | Every aggregate column is NULL | no, warn |
 
+A partial list of known values never blocks; a value missing from it may exist. Two gaps: the row explosion check can't fire once the largest table has more than half as many rows as the row cap, and `count(*) ... where name = 'Horor'` returns one row with 0, so the unseen value isn't noticed.
+
 ### 9.9 Answer assembly
 
 The explanation comes from the `submit_sql` call, so no extra LLM call. Assumptions from completeness and generation are merged and de-duplicated. Glossary terms used are the ones the model cited and that exist.
@@ -717,7 +721,7 @@ The explanation comes from the `submit_sql` call, so no extra LLM call. Assumpti
 
 ## 10. SQL guard
 
-Entry: `guard.check(sql: str, ctx: GuardContext) -> GuardDecision`. `GuardContext` has dialect, allowed tables, known tables (active schema), mode (`read_only` or `read_write`), relationships (for fan-out).
+Entry: `guard.check(sql: str, ctx: GuardContext) -> GuardDecision`. `GuardContext` has dialect, allowed tables, known tables (active schema), mode (`read_only` or `read_write`), primary keys (for writes), and keys and relationships (for fan-out; without them step 11 is skipped).
 
 Order of checks. The first failure stops the check and returns a specific reason.
 
@@ -742,15 +746,23 @@ The guard has its own version string. It's recorded in traces and eval reports.
 
 ### 10.1 Fan-out detector
 
-For each SELECT scope that has aggregate functions:
+For each `SUM`, `AVG`, `COUNT(col)`, `STDDEV` and `VARIANCE` without `DISTINCT`, the question is: within one group, can the row that holds the value appear more than once?
 
-1. Build the join tree from its FROM and JOIN clauses, with join conditions.
-2. For each join, find the relationship it uses by matching the condition columns to a known relationship (declared or confirmed/inferred) or to a PK/unique key. If side A's columns are a PK or unique key and side B's are not, the join is one-to-many from A to B.
-3. A table T is "multiplied" if, walking the join tree, it is on the "one" side of at least one one-to-many join to a table that is not pre-aggregated (a subquery or CTE with GROUP BY on the join key counts as pre-aggregated).
-4. If any `SUM`, `AVG`, or `COUNT(col)` without `DISTINCT` reads a column of a multiplied table, flag it: "SUM(orders.total) is computed after joining orders to order_items (one-to-many), so each order total is counted once per item. Aggregate order_items in a subquery first, or sum at the order level."
-5. `COUNT(*)` with a one-to-many join is flagged only if the select's GROUP BY keys come from the "one" side (counting children is usually intended; counting parents isn't).
+1. Start with what is fixed inside a group: the row the value comes from, the GROUP BY columns (PARTITION BY for a window), and columns compared with a constant in WHERE, FILTER or a one-branch CASE.
+2. Follow keys and join equalities. A table whose primary or unique key is fixed has one row, and that row fixes the columns joined to it. Relationships count whether declared or inferred.
+3. If a joined table is left over, its rows repeat the value. Flag it: "avg(film.length) is computed after a join in which one row of film matches several rows of film_category, so its value is counted once for each of them. Aggregate film_category in a subquery first, ..."
+4. Subqueries that only join and filter are read as part of the join. For GROUP BY, DISTINCT, LIMIT 1 and `row_number() = 1` subqueries the detector works out which columns are the key.
+5. `COUNT(*)` counts joined rows, which is normally what is meant. It is flagged only if no table in the join is the one being counted, as when customer is joined to both rental and payment.
 
-When the join condition can't be matched to any key, the detector does nothing (it never blocks on guesses).
+Grouping matters: `avg(film.length)` over film and film_category double counts, but grouped by `category_id` it doesn't, because the film and the category together are the key of film_category.
+
+A name is not a key, but people group by `category.name`. A text column stands for its row if the query uses its table as a lookup and its sampled values don't show it repeating.
+
+When a join can't be matched to a key, or a source has unknown keys (a view, a table function, a set operation), the detector does nothing. It never blocks on guesses.
+
+Known limits:
+- `sum(film.rental_rate)` over rentals, meant as "the rate of each rental", is blocked. It has the same shape as adding up order totals over order items.
+- `COUNT(*)` that was meant to count parents isn't noticed, nor are repeated values inside percentiles, `string_agg` or `SUM(DISTINCT)`.
 
 ### 10.2 Write to select conversion (preview)
 

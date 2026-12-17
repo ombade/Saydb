@@ -3,11 +3,12 @@
 from sqlglot import exp
 
 from proto.guard import rules
+from proto.guard.fanout import find_fanout
 from proto.guard.models import GUARD_TOKEN, GuardContext, GuardDecision, GuardedSQL, Rejected
 from proto.guard.rewrite import cap_rows
 from proto.guard.writes import check_write
 
-GUARD_VERSION = "0.1.0"
+GUARD_VERSION = "0.2.0"
 
 
 def check(sql: str, context: GuardContext) -> GuardDecision:
@@ -37,6 +38,7 @@ def _check(sql: str, context: GuardContext) -> GuardedSQL:
         final: exp.Expr = statement
     else:
         rules.check_columns(statement, context)
+        _check_fanout(statement, context)
         final = cap_rows(statement, context.row_cap + 1)
     return GuardedSQL(
         sql=final.sql(dialect=rules.DIALECT, comments=False),
@@ -46,3 +48,13 @@ def _check(sql: str, context: GuardContext) -> GuardedSQL:
         guard_version=GUARD_VERSION,
         token=GUARD_TOKEN,
     )
+
+
+def _check_fanout(statement: exp.Expression, context: GuardContext) -> None:
+    if context.key_facts is None:
+        return
+    found = find_fanout(
+        statement, context.key_facts, default_schema=context.default_schema, dialect=rules.DIALECT
+    )
+    if found:
+        raise Rejected("fan_out", " ".join(found))

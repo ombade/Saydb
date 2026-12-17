@@ -125,3 +125,13 @@ def test_unit_test_keys_match_the_database(tables: list[RawTable]):
         for table in tables
     }
     assert found == fixture
+
+
+def test_guard_rejects_only_the_double_counts(facts: KeyFacts, tables: list[RawTable]):
+    columns = {table.ref: {c.name: c.data_type for c in table.columns} for table in tables}
+    context = GuardContext(tables=columns, key_facts=facts)
+    assert [sql for sql in GOLD if not check(sql, context).ok] == []
+    for case in CASES:
+        decision = check(case["sql"], context)
+        expected = "fan_out" if case["expected"] == "double_counts" else None
+        assert (case["id"], decision.rule) == (case["id"], expected)

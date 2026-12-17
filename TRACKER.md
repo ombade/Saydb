@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 7 | open |
-| 1. Notebook | 21 | 7 | in progress |
+| 1. Notebook | 21 | 8 | in progress |
 | 2. SDK | 26 | 0 | not started |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -442,7 +442,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - The pipeline beats the P1-08 baseline on execution accuracy, or the reason it doesn't is understood and written down.
 
 ### P1-17 · Fan-out detector and result checks
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P1-16
 - **Steps:**
@@ -451,6 +451,11 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   3. `notebooks/08_fanout_and_result_checks.ipynb`.
 - **Done when:**
   - All 20 crafted cases classified correctly; no false positives on the eval gold SQL.
+- **Notes:** 17 Dec 2026, commits `f593bb0` to `29a1d45`, then wired in as guard step 11 (guard 0.2.0). Done before P1-16, because neither part needs the model. `result_checks.py` gets connected to the pipeline in P1-16.
+  - 20 of 20 crafted cases are right, and the database confirms each label against a query that aggregates before joining. No false positives on the 54 gold queries or the 45 allowed Postgres reads.
+  - On 482 random foreign-key joins over Pagila it missed no real double count. It flagged 49 that don't repeat in today's data, though the schema allows it (customers sharing an address).
+  - LLD 10.1 as first written ignored GROUP BY and would have blocked pg-024, pg-037 and pg-044, and its COUNT(*) rule would have blocked five more. Rewritten.
+  - To watch in P1-16: "sum of the rental rate over rentals" is blocked although it can be meant that way.
 
 ### P1-18 · Write flow
 - **Status:** doing

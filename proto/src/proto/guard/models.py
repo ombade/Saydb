@@ -2,9 +2,12 @@
 
 from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:  # fanout.py imports this module
+    from proto.guard.fanout import KeyFacts
 
 GUARD_TOKEN = object()  # only sql_guard.py may use this
 
@@ -26,7 +29,8 @@ class GuardContext:
     `tables` maps every known table to its columns and their types. `allowed_tables` narrows that
     for one caller; None means all of them. Unqualified names resolve to `default_schema`, so the
     connection that runs the statement must use the same search_path. `primary_keys` is needed
-    for writes only: a table without an entry can't be written to.
+    for writes only: a table without an entry can't be written to. Without `key_facts` the fan-out
+    check is skipped.
     """
 
     tables: Mapping[TableRef, Mapping[str, str]]
@@ -35,6 +39,7 @@ class GuardContext:
     default_schema: str = "public"
     row_cap: int = 1_000
     primary_keys: Mapping[TableRef, tuple[str, ...]] = field(default_factory=dict)
+    key_facts: "KeyFacts | None" = None
 
     def permits(self, table: TableRef) -> bool:
         return table in self.tables and (
