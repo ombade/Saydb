@@ -4,18 +4,20 @@ import logging
 import subprocess
 import time
 import traceback
-from collections.abc import Sequence
-from contextlib import nullcontext
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+import psycopg
+import pymysql
 import sqlglot
 from sqlglot import exp
 
-from proto.config import REPO_ROOT, Settings, load_settings
-from proto.db import connect_postgres, load_columns
+from proto.config import REPO_ROOT, Database, Settings, load_settings
+from proto.db import connect, connect_postgres, load_columns
 from proto.errors import DbSayError, GuardRejected, LLMUnavailable
 from proto.evals.compare import compare
 from proto.evals.metrics import summarise
@@ -45,6 +47,7 @@ from proto.evals.variants import (
 )
 from proto.execute import ReadLimits, ReadResult, run_read
 from proto.guard import GUARD_VERSION, GuardContext, TableRef, check
+from proto.ingest.introspect import introspect_mysql
 from proto.scrub import scrub
 
 logger = logging.getLogger(__name__)
@@ -71,28 +74,20 @@ def run(
     LLMUnavailable if the provider gives up: there is no score for half a run.
     """
     header = dataset.header
-    if header.db == "sakila":
-        raise ValueError("only Postgres datasets can be run; MySQL execution comes with P1-19")
     if k < 0 or (limit is not None and limit < 1):
         raise ValueError("k must be 0 or more and limit 1 or more")
     if k and header.db not in RULES:
         raise ValueError(f"there are no variant rules for {header.db}; run with k=0")
     settings = settings or load_settings()
     started_at = datetime.now(UTC)
-    with connect_postgres(settings, header.db, "admin") as admin:
-        admin.autocommit = True
-        variants = (
-            temporary_variants(
-                admin, RULES[header.db], count=k, as_of=header.as_of, seed=seed, prefix=prefix
-            )
-            if k
-            else nullcontext(())
+    with (
+        _variants(settings, header, k, seed, prefix) as names,
+        Scorer(settings, header.db, names) as scorer,
+    ):
+        results = tuple(
+            _run_question(system, dataset, question, scorer)
+            for question in dataset.questions[:limit]
         )
-        with variants as names, Scorer(settings, header.db, names) as scorer:
-            results = tuple(
-                _run_question(system, dataset, question, scorer)
-                for question in dataset.questions[:limit]
-            )
     return RunReport(
         header=RunHeader(
             dataset=header.dataset,
@@ -108,6 +103,21 @@ def run(
         metrics=summarise(results),
         results=results,
     )
+
+
+@contextmanager
+def _variants(
+    settings: Settings, header: DatasetHeader, count: int, seed: int, prefix: str
+) -> Iterator[Sequence[str]]:
+    if not count or header.db == "sakila":  # run() has refused variants of MySQL
+        yield ()
+        return
+    with connect_postgres(settings, header.db, "admin") as admin:
+        admin.autocommit = True
+        with temporary_variants(
+            admin, RULES[header.db], count=count, as_of=header.as_of, seed=seed, prefix=prefix
+        ) as names:
+            yield names
 
 
 def git_commit() -> str:
@@ -232,14 +242,15 @@ class Scorer:
     def __init__(
         self,
         settings: Settings,
-        database: Literal["pagila", "scale"],
+        database: Database,
         variants: Sequence[str],
     ) -> None:
         self._settings = settings
         self._database = database
-        self._connection = connect_postgres(settings, database)
+        self._base = "sakila" if database == "sakila" else BASE_SCHEMA
+        self._connection = connect(settings, database)
         try:
-            self._targets = [self._load_target(name) for name in (BASE_SCHEMA, *variants)]
+            self._targets = [self._load_target(name) for name in (self._base, *variants)]
         except BaseException:
             self._connection.close()
             raise
@@ -296,17 +307,25 @@ class Scorer:
         )
 
     def _execute(self, sql: str, target: _Target) -> ReadResult:
-        if target.name != BASE_SCHEMA:
+        if target.name != self._base:
             sql = move_to_schema(sql, target.name)
         decision = check(sql, target.context)
         if decision.guarded is None:
             raise GuardRejected("; ".join(decision.reasons))
-        if self._connection.closed:
-            self._connection = connect_postgres(self._settings, self._database)
+        if isinstance(self._connection, psycopg.Connection) and self._connection.closed:
+            self._connection = connect(self._settings, self._database)
         return run_read(self._connection, decision.guarded, ReadLimits(row_cap=ROW_CAP))
 
     def _load_target(self, schema: str) -> _Target:
         """Leave out partitions, as ingestion does. The variants have none."""
+        if isinstance(self._connection, pymysql.Connection):
+            found = list(introspect_mysql(self._connection, [schema]))
+            self._connection.rollback()
+            columns = {t.ref: {c.name: c.data_type for c in t.columns} for t in found}
+            return _Target(
+                schema,
+                GuardContext(columns, default_schema=schema, row_cap=ROW_CAP, dialect="mysql"),
+            )
         partitions = {
             name
             for (name,) in self._connection.execute(

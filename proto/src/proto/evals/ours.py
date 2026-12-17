@@ -5,11 +5,12 @@
 The database has to be ingested first (notebook 04).
 """
 
+from contextlib import closing
 from dataclasses import replace
 from functools import partial
 
 from proto.config import REPO_ROOT, load_settings
-from proto.db import connect_postgres
+from proto.db import connect, connect_mysql, connect_postgres
 from proto.embed import FastEmbedder
 from proto.errors import DbSayError, LLMUnavailable
 from proto.evals.dataset import load_glossary, load_verified_queries
@@ -18,7 +19,7 @@ from proto.evals.models import Answer, Ask, Clarification, Error, SystemInfo, Us
 from proto.evals.systems import LoadedSystem, SystemOptions
 from proto.execute import ReadLimits
 from proto.generate import SYSTEM_PROMPT_VERSION, Example, Refusal
-from proto.ingest.introspect import introspect_postgres
+from proto.ingest.introspect import introspect_mysql, introspect_postgres
 from proto.llm import (
     BudgetConfig,
     CachedLLMClient,
@@ -44,16 +45,20 @@ def build_pipeline(
 ) -> Pipeline:
     """Raises ValueError if the database isn't ingested or a verified query is an eval question."""
     database = options.dataset.header.db
-    if database == "sakila":
-        raise ValueError("the pipeline only knows Postgres so far")
     store = SqliteStore(STATE / f"{database}.sqlite")
     version = store.active_version(database)
     if version is None:
         raise ValueError(f"{database} is not ingested yet, run notebook 04 first")
     settings = load_settings()
-    schemas = ["public"] if database == "pagila" else None
-    with connect_postgres(settings, database) as connection:
-        raw = list(introspect_postgres(connection, schemas))
+    if database == "sakila":
+        config = replace(config, dialect="mysql", default_schema="sakila")
+        with closing(connect_mysql(settings)) as mysql:
+            raw = list(introspect_mysql(mysql, ["sakila"]))
+    else:
+        with connect_postgres(settings, database) as connection:
+            raw = list(
+                introspect_postgres(connection, ["public"] if database == "pagila" else None)
+            )
     embedder = FastEmbedder()
     verified = load_verified_queries(database)
     leaks = find_leaks(embedder, verified, options.dataset.questions)
@@ -76,7 +81,7 @@ def build_pipeline(
             terms if glossary else (),
             [Example(question=query.question, sql=query.sql) for query in verified],
         ),
-        partial(connect_postgres, settings, database),
+        partial(connect, settings, database),
         replace(config, small_model=config.small_model or llm_config.small_model),
     )
 

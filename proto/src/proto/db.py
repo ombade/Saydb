@@ -5,7 +5,7 @@ from typing import Literal
 import psycopg
 import pymysql
 
-from proto.config import Role, Settings
+from proto.config import Database, Role, Settings
 
 USERS: dict[Role, str] = {"read": "dbsay_read", "write": "dbsay_write", "admin": "postgres"}
 
@@ -33,6 +33,14 @@ def connect_mysql(settings: Settings, role: Role = "read") -> pymysql.Connection
         password=settings.passwords[role],
         init_command="set time_zone = '+00:00'",
     )
+
+
+def connect(
+    settings: Settings, database: Database, role: Role = "read"
+) -> psycopg.Connection | pymysql.Connection:
+    if database == "sakila":
+        return connect_mysql(settings, role)
+    return connect_postgres(settings, database, role)
 
 
 def load_columns(connection: psycopg.Connection, schemas: list[str]) -> list[tuple[str, ...]]:

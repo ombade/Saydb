@@ -14,21 +14,28 @@ from typing import Protocol
 
 import numpy as np
 import psycopg
+import pymysql
 
 from proto.embed import Embedder, Vectors
 from proto.errors import GenerationFailed, LLMUnavailable
 from proto.ingest.chunker import chunk_table
 from proto.ingest.describe import BATCH_TABLES, batches, describe, link_names
 from proto.ingest.hashing import structural_hash
-from proto.ingest.introspect import introspect_postgres
+from proto.ingest.introspect import introspect_mysql, introspect_postgres
 from proto.ingest.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord
 from proto.ingest.relationships import (
+    MySQLOverlapReader,
     OverlapReader,
     PostgresOverlapReader,
     declared_relationships,
     infer_relationships,
 )
-from proto.ingest.sampling import PostgresValueReader, ValueReader, profile_columns
+from proto.ingest.sampling import (
+    MySQLValueReader,
+    PostgresValueReader,
+    ValueReader,
+    profile_columns,
+)
 from proto.llm import LLMClient
 from proto.store import SqliteStore
 
@@ -60,6 +67,19 @@ class PostgresSource:
 
     def tables(self) -> Iterable[RawTable]:
         return introspect_postgres(self._connection, self._schemas)
+
+
+class MySQLSource:
+    def __init__(self, connection: pymysql.Connection, databases: list[str]) -> None:
+        self._connection = connection
+        self._databases = databases
+        self.values = MySQLValueReader(connection)
+        self.overlaps = MySQLOverlapReader(connection)
+
+    def tables(self) -> Iterable[RawTable]:
+        tables = list(introspect_mysql(self._connection, self._databases))
+        self._connection.rollback()  # the readers start their own read-only transactions
+        return tables
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,7 @@ import pymysql
 
 from proto.execute import ReadLimits, ReadResult, run_read
 from proto.generate import Draft, Knowledge, Question, Refusal, generate
-from proto.guard import GuardContext, TableRef
+from proto.guard import Dialect, GuardContext, TableRef
 from proto.guard.fanout import KeyFacts
 from proto.ingest.models import RawTable, Relationship, TableRecord
 from proto.ingest.sampling import ColumnProfile, DistinctValues
@@ -97,7 +97,9 @@ class Catalog:
             for ref, record in self.records.items()
         }
 
-    def guard_context(self, default_schema: str, row_cap: int) -> GuardContext:
+    def guard_context(
+        self, default_schema: str, row_cap: int, dialect: Dialect = "postgres"
+    ) -> GuardContext:
         return GuardContext(
             tables={
                 ref: {column.name: column.data_type for column in table.columns}
@@ -105,6 +107,7 @@ class Catalog:
             },
             default_schema=default_schema,
             row_cap=row_cap,
+            dialect=dialect,
             key_facts=KeyFacts.from_tables(self.raw.values(), distinct=self.distinct),
         )
 
@@ -127,7 +130,8 @@ class PipelineConfig:
     small_model: str | None = None  # for the rewrite and the completeness check
     tools: bool = True
     completeness: bool = True
-    default_schema: str = "public"
+    dialect: Dialect = "postgres"
+    default_schema: str = "public"  # on MySQL the database
     limits: ReadLimits = field(default_factory=ReadLimits)
 
 
@@ -150,7 +154,7 @@ class Pipeline:
         self._connect = connect
         self._config = config or PipelineConfig()
         self._context = catalog.guard_context(
-            self._config.default_schema, self._config.limits.row_cap
+            self._config.default_schema, self._config.limits.row_cap, self._config.dialect
         )
         self._distinct = catalog.distinct
 
