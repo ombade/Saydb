@@ -277,3 +277,5 @@
 {"id": "my-reject-parse-08", "dialect": "mysql", "sql": "select distinct on (rating) title from film", "expected": "reject", "rule": "parse", "reason": "Postgres syntax that sqlglot rewrites into another query"}
 {"id": "my-reject-parse-09", "dialect": "mysql", "sql": "select title from film limit 10 * 1000", "expected": "reject", "rule": "parse", "reason": "MySQL takes only a plain number in LIMIT"}
 {"id": "my-reject-parse-10", "dialect": "mysql", "sql": "select 5e from film", "expected": "reject", "rule": "parse", "reason": "a name in MySQL, a number in sqlglot"}
+{"id": "my-reject-parse-11", "dialect": "mysql", "sql": "select rental_id from rental where return_date > rental_date + interval 2.5 day", "expected": "reject", "rule": "parse", "reason": "MySQL rounds 2.5 to 3 days; sqlglot writes '2.5', which MySQL cuts to 2"}
+{"id": "my-reject-parse-12", "dialect": "mysql", "sql": "select title from film where length not between 60 and 90 like 1", "expected": "reject", "rule": "parse", "reason": "LIKE belongs to the upper bound in MySQL and to the whole BETWEEN in sqlglot"}

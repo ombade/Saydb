@@ -203,6 +203,25 @@ def test_syntax_the_mysql_generator_cannot_write_is_rejected():
     assert guard("select rental_date at time zone 'UTC' from rental").rule == "parse"
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "select date_add('2006-01-01', interval 1.5 hour)",
+        "select date_sub('2006-01-01', interval -1.5 month)",
+        "select timestampadd(week, 1.5, '2006-01-01')",
+    ],
+)
+def test_fraction_of_a_unit_is_rejected(sql: str):
+    assert guard(sql).rule == "parse"
+
+
+def test_fraction_of_a_second_and_bracketed_between_are_fine():
+    accepted(
+        "select '2006-01-01' + interval 1.5 second, interval '1.5' minute_second + '2006-01-01'"
+    )
+    accepted("select (length between 60 and 90) in (0, 1), length between 60 and 90 = 1 from film")
+
+
 def test_denied_prefixes_do_not_shadow_allowed_names():
     assert not [name for name in ALLOWED_NAMES if name.startswith(tuple(DENIED_PREFIXES))]
 

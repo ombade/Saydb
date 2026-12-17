@@ -58,6 +58,10 @@ JOIN_WORDS = frozenset(
 )
 # These two work against the limits: one counts every row despite LIMIT, one jumps ahead of writes.
 DENIED_MODIFIERS = frozenset({"SQL_CALC_FOUND_ROWS", "HIGH_PRIORITY"})
+# MySQL rounds `interval 2.5 day` to 3 days and cuts `interval '2.5' day` to 2. sqlglot reads both
+# as the second. Fractions of a second are kept either way.
+WHOLE_UNITS = frozenset({"MINUTE", "HOUR", "DAY", "WEEK", "MONTH", "QUARTER", "YEAR"})
+PREDICATES = (exp.Like, exp.RegexpLike, exp.In, exp.Between, exp.JSONArrayContains)
 COMPARISONS = (exp.GT, exp.GTE, exp.LT, exp.LTE)
 
 
@@ -127,6 +131,29 @@ def check_syntax(statement: exp.Expression) -> None:
             # `a <=> b < c` is `(a <=> b) < c` in MySQL. sqlglot binds < first, and puts in
             # brackets that can't be told from the writer's own.
             raise Rejected("parse", "<=> can't be followed by < or >; use = and IS NULL instead")
+        elif isinstance(node, PREDICATES) and _is_between(node.this):
+            # `a between b and c like d` is `a between b and (c like d)` in MySQL.
+            raise Rejected("parse", "write the test after a BETWEEN as a condition of its own")
+        elif "unit" in node.args:
+            _check_interval(node)
+
+
+def _is_between(node: exp.Expr) -> bool:
+    # sqlglot adds brackets to NOT BETWEEN here, so they don't show what the writer meant.
+    negated = node.unnest()
+    return isinstance(negated.this if isinstance(negated, exp.Not) else node, exp.Between)
+
+
+def _check_interval(node: exp.Expr) -> None:
+    amount = node.this if isinstance(node, exp.Interval) else node.expression
+    if isinstance(amount, exp.Neg):
+        amount = amount.this
+    if (
+        isinstance(amount, exp.Literal)
+        and "." in amount.name
+        and node.text("unit").upper() in WHOLE_UNITS
+    ):
+        raise Rejected("parse", f"an INTERVAL in {node.text('unit').upper()}s takes a whole number")
 
 
 def _clause_name(key: str) -> str:
@@ -149,14 +176,18 @@ def drop_dual(statement: exp.Expression) -> None:
             select.set("from_", None)
 
 
-def bracket_not(statement: exp.Expr) -> None:
-    """Add the brackets sqlglot leaves out.
+def add_brackets(statement: exp.Expr) -> None:
+    """Add the brackets sqlglot leaves out when it writes a condition inside another one.
 
-    It writes `a not in (1) = b` as `NOT a IN (1) = b`, which means `NOT (a IN (1) = b)`.
+    It writes `a not in (1) = b` as `NOT a IN (1) = b`, which means `NOT (a IN (1) = b)`, and
+    `a = b sounds like c` as `a = SOUNDEX(b) = SOUNDEX(c)`.
     """
-    for node in list(statement.find_all(exp.Not)):
-        if isinstance(node.parent, (exp.Binary, exp.Between, exp.In)) and not isinstance(
-            node.parent, exp.Connector
+    for node in list(statement.find_all(exp.Not, exp.EQ)):
+        sounds_like = isinstance(node.this, exp.Soundex) and node.arg_key == "expression"
+        if (
+            (isinstance(node, exp.Not) or sounds_like)
+            and isinstance(node.parent, (exp.Binary, exp.Between, exp.In))
+            and not isinstance(node.parent, exp.Connector)
         ):
             node.replace(exp.paren(node.copy(), copy=False))
 

@@ -129,7 +129,8 @@ SYNTAX = [
     r"select title from film where title like 'A\_%' or title like 'B|%%' escape '|'",
     "select title from film where (film_id, length) in ((1, 86), (2, 48))",
     "select title from film where rating = 'PG' && length > 180 || film_id = 1",
-    "select 2 not regexp 7 >= 1, 3 < 1 not regexp 'b', 0 < 'a' not in (-7, 7), not 1 = 2",
+    "select 2 not regexp 7 >= 1, 3 < 1 not regexp 'b', 0 < 'a' not in (-7, 7), not 1 = 2,"
+    " 7 < 1 sounds like true, 1 sounds like '1' = 0",
     "select customer_id, sum(amount) over (order by payment_id rows between 2 preceding and"
     " current row) from payment where payment_id < 50",
     "select fc.film_id, x.name from film_category fc, lateral"

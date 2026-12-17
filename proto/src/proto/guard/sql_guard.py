@@ -61,7 +61,7 @@ def _check(sql: str, context: GuardContext) -> GuardedSQL:
 def _written_out(statement: exp.Expr, dialect: Dialect) -> str:
     if dialect == "postgres":
         return statement.sql(dialect=dialect, comments=False)
-    mysql.bracket_not(statement)
+    mysql.add_brackets(statement)
     try:
         # Quoting every name means the server can't read one as a keyword or as more SQL.
         return statement.sql(
