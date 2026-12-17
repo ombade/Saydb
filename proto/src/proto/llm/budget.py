@@ -32,6 +32,7 @@ class QuestionBudget:
         self.tool_calls = 0
         self.input_tokens = 0
         self.output_tokens = 0
+        self.latency_ms = 0.0
 
     def charge_llm_call(self) -> None:
         """Count a call before it is sent."""
@@ -54,8 +55,12 @@ class QuestionBudget:
             )
         self.tool_calls += 1
 
-    def add_tokens(self, input_tokens: int, output_tokens: int) -> None:
-        """Record what a call used. Only known afterwards, so the next call is what gets refused."""
+    def add_tokens(self, input_tokens: int, output_tokens: int, latency_ms: float = 0) -> None:
+        """Record what a call used. Only known afterwards, so the next call is what gets refused.
+
+        `latency_ms` is the model's own time, without waits for a rate limit.
+        """
+        self.latency_ms += latency_ms
         self.input_tokens += input_tokens
         self.output_tokens += output_tokens
 

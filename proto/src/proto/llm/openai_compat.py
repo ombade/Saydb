@@ -155,7 +155,7 @@ class OpenAICompatClient:
             output_tokens=usage.completion_tokens if usage else 0,
             latency_ms=latency_ms,
         )
-        budget.add_tokens(response.input_tokens, response.output_tokens)
+        budget.add_tokens(response.input_tokens, response.output_tokens, latency_ms)
         if response_schema is None or response.tool_calls:
             return response
         try:

@@ -47,7 +47,7 @@ class CachedLLMClient:
             stored = LLMResponse.model_validate_json(path.read_text())
             for _ in range(stored.llm_calls):
                 budget.charge_llm_call()
-            budget.add_tokens(stored.input_tokens, stored.output_tokens)
+            budget.add_tokens(stored.input_tokens, stored.output_tokens, stored.latency_ms)
             self.hits += 1
             parsed = None
             if response_schema is not None and not stored.tool_calls:
