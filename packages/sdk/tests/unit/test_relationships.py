@@ -3,12 +3,12 @@
 from collections.abc import Mapping
 
 import pytest
-from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable, Relationship, TableRef
-from proto.ingest.relationships import (
+from dbsay.ingestion.relationships import (
     UNCHECKED_RATIO,
     declared_relationships,
     infer_relationships,
 )
+from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable, Relationship, TableRef
 
 pytestmark = pytest.mark.unit
 

@@ -24,11 +24,11 @@ from dbsay.errors import (
 )
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef
-from proto.writes import SqliteWriteStore, WriteFlow, WritePreview, WriteRequest, WriteState
-from proto.writes.database import open_connection, translate
-from proto.writes.executor import run_write
-from proto.writes.hashing import hash_ids, hash_sql
-from proto.writes.models import TRANSITIONS, WriteLimits, WriteOutcome
+from dbsay.writes import SqliteWriteStore, WriteFlow, WritePreview, WriteRequest, WriteState
+from dbsay.writes.database import open_connection, translate
+from dbsay.writes.executor import run_write
+from dbsay.writes.hashing import hash_ids, hash_sql
+from dbsay.writes.models import TRANSITIONS, WriteLimits, WriteOutcome
 
 pytestmark = pytest.mark.unit
 

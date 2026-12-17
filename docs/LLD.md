@@ -73,7 +73,6 @@ dbsay/
 │   ├── docker-compose.yml     # local databases (phase 0-2), full stack (phase 3)
 │   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, seed scripts
 │   └── deploy/                # Dockerfiles and deploy scripts (phase 4)
-├── prompts/                   # versioned prompt templates (shared by proto and SDK)
 ├── evals/
 │   ├── datasets/              # questions.jsonl per dataset
 │   ├── safety/                # red-team SQL and injection fixtures
@@ -158,6 +157,7 @@ src/dbsay/
 │   ├── keyword.py         # FTS / BM25
 │   ├── hybrid.py          # RRF fusion and boosts
 │   ├── joinpaths.py       # FK graph and bridge search
+│   ├── knowledge.py       # glossary terms, patterns and verified queries for a question
 │   └── context.py         # builds the schema context handed to the LLM
 ├── pipeline/
 │   ├── orchestrator.py    # ask(): runs the five stages
@@ -174,6 +174,7 @@ src/dbsay/
 │   ├── glossary_lookup.py
 │   ├── dialect_helper.py
 │   ├── pattern_library.py
+│   ├── search.py          # ranking shared by the lookups
 │   └── data/              # dialect cheat sheets, seed patterns (YAML)
 ├── writes/
 │   ├── models.py          # WriteRequest, WriteState
@@ -186,7 +187,7 @@ src/dbsay/
 ├── observability/
 │   ├── trace.py           # Trace, Span
 │   └── logging.py
-├── prompts.py             # loads templates from the packaged prompts/
+├── prompts/               # versioned prompt templates (*.md) and their loader
 └── cli.py                 # `dbsay` command line
 ```
 
@@ -905,7 +906,7 @@ Any text that came from the customer database (comments, names, distinct values,
 
 ### 13.1 Prompts
 
-Files in `prompts/` named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`) in TOML between `+++` lines, which the standard library can read. Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
+Files in `packages/sdk/src/dbsay/prompts/`, so they ship in the wheel, named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`) in TOML between `+++` lines, which the standard library can read. Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
 
 Prompts: `rewrite`, `completeness`, `describe_tables`, `generate_system`, `generate_user`.
 
@@ -921,7 +922,7 @@ tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, ex
 
 ### 13.4 Dev cache
 
-`CachedLLMClient` wraps any client. Key: sha256 of provider URL, model, temperature, output limit, messages, tools and the response schema itself. Store: one JSON file per reply in `.cache/llm`. (diskcache was the first plan. It unpickles what it reads, and plain files need no dependency.) A hit counts against the budget like the original call, so a second run takes the same path. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
+`CachedLLMClient` wraps any client. Key: sha256 of provider URL, model, temperature, output limit, messages, tools and the response schema itself. Store: one JSON file per reply, in `~/.cache/dbsay/llm` unless told otherwise (this repo uses its own `.cache/llm`). (diskcache was the first plan. It unpickles what it reads, and plain files need no dependency.) A hit counts against the budget like the original call, so a second run takes the same path. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
 
 ---
 

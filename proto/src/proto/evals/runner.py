@@ -14,6 +14,8 @@ from typing import Literal
 import psycopg
 import pymysql
 import sqlglot
+from dbsay.adapters.sql.common import ReadLimits, ReadResult, run_read
+from dbsay.adapters.sql.introspect import introspect_mysql
 from dbsay.errors import DbSayError, GuardRejected, LLMUnavailable
 from dbsay.guard import GUARD_VERSION, GuardContext, check
 from dbsay.models import TableRef
@@ -48,8 +50,6 @@ from proto.evals.variants import (
     RULES,
     temporary_variants,
 )
-from proto.execute import ReadLimits, ReadResult, run_read
-from proto.ingest.introspect import introspect_mysql
 
 logger = logging.getLogger(__name__)
 

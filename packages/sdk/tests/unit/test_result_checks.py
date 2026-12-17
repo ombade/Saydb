@@ -3,11 +3,11 @@
 from typing import Any
 
 import pytest
+from dbsay.adapters.sql.common import ReadResult
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import DistinctValues, TableRef
+from dbsay.pipeline.result_checks import check_result
 from dbsay.types import ResultWarning
-from proto.execute import ReadResult
-from proto.result_checks import check_result
 
 pytestmark = pytest.mark.unit
 

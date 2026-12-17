@@ -9,33 +9,28 @@ from contextlib import closing
 from dataclasses import replace
 from functools import partial
 
+from dbsay.adapters.sql.common import ReadLimits
+from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
 from dbsay.config import BudgetConfig
+from dbsay.embeddings.fastembed_impl import FastEmbedder
 from dbsay.errors import DbSayError, LLMUnavailable
+from dbsay.llm import CachedLLMClient, LLMClient, OpenAICompatClient, QuestionBudget
+from dbsay.pipeline.generate import SYSTEM_PROMPT_VERSION, Example, Refusal
+from dbsay.pipeline.orchestrator import Answer as PipelineAnswer
+from dbsay.pipeline.orchestrator import Catalog, Pipeline, PipelineConfig
+from dbsay.pipeline.understand import COMPLETENESS_VERSION, Calendar
+from dbsay.retrieval.hybrid import Retriever
+from dbsay.retrieval.knowledge import KnowledgeBase
+from dbsay.store.sqlite import SqliteStore
+from dbsay.tools import GlossaryTerm
 
 from proto.config import REPO_ROOT, load_settings
 from proto.db import connect, connect_mysql, connect_postgres
-from proto.embed import FastEmbedder
 from proto.evals.dataset import load_glossary, load_verified_queries
 from proto.evals.leakage import find_leaks
 from proto.evals.models import Answer, Ask, Clarification, Error, SystemInfo, Usage
 from proto.evals.systems import LoadedSystem, SystemOptions
-from proto.execute import ReadLimits
-from proto.generate import SYSTEM_PROMPT_VERSION, Example, Refusal
-from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.llm import (
-    CachedLLMClient,
-    LLMClient,
-    OpenAICompatClient,
-    QuestionBudget,
-    load_llm_config,
-)
-from proto.pipeline import Answer as PipelineAnswer
-from proto.pipeline import Catalog, Pipeline, PipelineConfig
-from proto.retrieval.knowledge import KnowledgeBase
-from proto.retrieval.search import Retriever
-from proto.store import SqliteStore
-from proto.tools import GlossaryTerm
-from proto.understand import COMPLETENESS_VERSION, Calendar
+from proto.llm_config import LLM_CACHE, load_llm_config
 
 STATE = REPO_ROOT / ".cache" / "state"
 ROW_CAP = 10_000  # the gold queries get the same
@@ -72,7 +67,7 @@ def build_pipeline(
     llm_config = load_llm_config()
     client: LLMClient = OpenAICompatClient(llm_config)
     if options.cache:
-        client = CachedLLMClient(client)
+        client = CachedLLMClient(client, LLM_CACHE)
     return Pipeline(
         client,
         Catalog(raw, store.tables(version), store.relationships(version)),

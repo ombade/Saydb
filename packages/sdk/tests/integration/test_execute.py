@@ -7,12 +7,12 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from dbsay.adapters.sql.common import ReadLimits, run_read
 from dbsay.errors import QueryFailed, QueryTimeout
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef
 from proto.config import load_settings
 from proto.db import connect_postgres
-from proto.execute import ReadLimits, run_read
 
 pytestmark = pytest.mark.integration
 

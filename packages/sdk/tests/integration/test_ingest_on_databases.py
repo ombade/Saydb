@@ -7,12 +7,12 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
+from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
+from dbsay.ingestion.hashing import structural_hash
+from dbsay.ingestion.sampling import MySQLValueReader, PostgresValueReader, profile_columns
 from dbsay.models import RawTable, TableRef
 from proto.config import load_settings
 from proto.db import connect_mysql, connect_postgres
-from proto.ingest.hashing import structural_hash
-from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.ingest.sampling import MySQLValueReader, PostgresValueReader, profile_columns
 
 pytestmark = pytest.mark.integration
 
@@ -108,7 +108,7 @@ def test_schema_without_tables_is_empty(sakila: pymysql.Connection, pagila: psyc
 
 
 def test_slow_column_gives_nothing(pagila: psycopg.Connection, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("proto.ingest.sampling.SAMPLE_TIMEOUT_MS", 1)
+    monkeypatch.setattr("dbsay.ingestion.sampling.SAMPLE_TIMEOUT_MS", 1)
     reader = PostgresValueReader(pagila)
     view = TableRef(schema="public", name="actor_info")
     assert reader.first_values(view, "film_info", 200) == []
@@ -140,17 +140,17 @@ def test_postgres_sampling_is_read_only_and_timed_on_autocommit(monkeypatch: pyt
         reader = PostgresValueReader(connection)
 
         def run(query: str) -> list[str]:
-            monkeypatch.setattr("proto.ingest.sampling._first_query", lambda *_: query)
+            monkeypatch.setattr("dbsay.ingestion.sampling._first_query", lambda *_: query)
             return reader.first_values(TableRef(schema="public", name="film"), "title", 1)
 
         assert run("select current_setting('transaction_read_only')") == ["on"]
-        monkeypatch.setattr("proto.ingest.sampling.SAMPLE_TIMEOUT_MS", 50)
+        monkeypatch.setattr("dbsay.ingestion.sampling.SAMPLE_TIMEOUT_MS", 50)
         assert run("select 'late' from pg_sleep(1)") == []
 
 
 def test_mysql_sampling_is_read_only(monkeypatch: pytest.MonkeyPatch):
     delete = "delete from sandbox.payment where false"
-    monkeypatch.setattr("proto.ingest.sampling._first_query", lambda *_: delete)
+    monkeypatch.setattr("dbsay.ingestion.sampling._first_query", lambda *_: delete)
     with (
         connect_mysql(load_settings(), "write") as connection,
         pytest.raises(pymysql.err.MySQLError, match="READ ONLY"),

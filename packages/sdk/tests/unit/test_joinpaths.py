@@ -4,7 +4,7 @@ import random
 
 import pytest
 from dbsay.models import Relationship, TableRef
-from proto.retrieval.joinpaths import JoinPaths, find_join_paths
+from dbsay.retrieval.joinpaths import JoinPaths, find_join_paths
 
 pytestmark = pytest.mark.unit
 

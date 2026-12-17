@@ -3,10 +3,10 @@
 from typing import Any
 
 import pytest
+from dbsay.ingestion.hashing import structural_hash
+from dbsay.ingestion.pii import has_personal_name, has_personal_values, is_free_text
+from dbsay.ingestion.sampling import profile_columns
 from dbsay.models import DistinctValues, ForeignKey, IndexRecord, RawColumn, RawTable, TableRef
-from proto.ingest.hashing import structural_hash
-from proto.ingest.pii import has_personal_name, has_personal_values, is_free_text
-from proto.ingest.sampling import profile_columns
 
 pytestmark = pytest.mark.unit
 

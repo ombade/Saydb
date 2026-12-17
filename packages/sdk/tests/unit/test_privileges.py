@@ -1,5 +1,5 @@
 import pytest
-from proto.privileges import mysql_fix_script, parse_mysql_grant, postgres_fix_script
+from dbsay.adapters.sql.privileges import mysql_fix_script, parse_mysql_grant, postgres_fix_script
 
 pytestmark = pytest.mark.unit
 

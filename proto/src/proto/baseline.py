@@ -6,25 +6,19 @@ Everything later (retrieval, clarification, tools) has to score better than this
 import re
 from collections.abc import Iterable
 
+from dbsay.adapters.sql.introspect import introspect_postgres
 from dbsay.config import BudgetConfig
 from dbsay.errors import DbSayError, LLMUnavailable
+from dbsay.llm import CachedLLMClient, LLMClient, Message, OpenAICompatClient, QuestionBudget
 from dbsay.models import RawTable
+from dbsay.prompts import load_prompt
 from dbsay.security.untrusted import neutralise, one_line
 
 from proto.config import load_settings
 from proto.db import connect_postgres
 from proto.evals.models import Answer, Ask, Error, SystemInfo, Usage
 from proto.evals.systems import LoadedSystem, SystemOptions
-from proto.ingest.introspect import introspect_postgres
-from proto.llm import (
-    CachedLLMClient,
-    LLMClient,
-    Message,
-    OpenAICompatClient,
-    QuestionBudget,
-    load_llm_config,
-    load_prompt,
-)
+from proto.llm_config import LLM_CACHE, load_llm_config
 
 PROMPT_VERSION = 1
 DIALECTS = {"postgres": "PostgreSQL", "mysql": "MySQL"}
@@ -107,7 +101,7 @@ def full_schema(options: SystemOptions) -> LoadedSystem:
     config = load_llm_config()
     client: LLMClient = OpenAICompatClient(config)
     if options.cache:
-        client = CachedLLMClient(client)
+        client = CachedLLMClient(client, LLM_CACHE)
     database = options.dataset.header.db
     if database == "sakila":
         raise ValueError("the baseline only knows Postgres so far")

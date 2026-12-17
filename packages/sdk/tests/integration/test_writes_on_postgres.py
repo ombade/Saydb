@@ -18,6 +18,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from dbsay.adapters.sql.introspect import introspect_postgres
 from dbsay.errors import (
     ApprovalExpired,
     GuardRejected,
@@ -28,12 +29,11 @@ from dbsay.errors import (
 )
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef
+from dbsay.writes import SqliteWriteStore, WriteFlow, WriteLimits, WriteRequest, WriteState
+from dbsay.writes import executor as executor_module
+from dbsay.writes.side_effects import find_side_effects
 from proto.config import Role, load_settings
 from proto.db import USERS, connect_postgres
-from proto.ingest.introspect import introspect_postgres
-from proto.writes import SqliteWriteStore, WriteFlow, WriteLimits, WriteRequest, WriteState
-from proto.writes import executor as executor_module
-from proto.writes.side_effects import find_side_effects
 
 pytestmark = pytest.mark.integration
 

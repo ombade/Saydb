@@ -1,9 +1,9 @@
 import pytest
 from dbsay.config import RetrievalConfig
+from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.models import Chunk, ColumnRecord, Relationship, TableRecord, TableRef
-from proto.retrieval.search import Retriever, keywords
-from proto.store import SqliteStore
-from proto.testing import FakeEmbedder
+from dbsay.retrieval.hybrid import Retriever, keywords
+from dbsay.store.sqlite import SqliteStore
 
 pytestmark = pytest.mark.unit
 

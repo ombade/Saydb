@@ -10,15 +10,15 @@ import psycopg
 import pymysql
 import pytest
 import sqlglot
+from dbsay.adapters.sql.common import ReadResult, run_read
+from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
 from dbsay.guard import GuardContext, check
 from dbsay.guard.fanout import KeyFacts
 from dbsay.models import Dialect, RawTable
+from dbsay.tools import load_patterns
+from dbsay.tools.dialect_helper import load_dialect_help
 from proto.config import load_settings
 from proto.db import connect_mysql, connect_postgres
-from proto.execute import ReadResult, run_read
-from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.tools import load_patterns
-from proto.tools.dialect_helper import load_dialect_help
 from sqlglot import exp
 
 pytestmark = pytest.mark.integration

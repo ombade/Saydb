@@ -11,18 +11,18 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
-from dbsay.models import RawTable, Relationship, TableRef
-from proto.config import load_settings
-from proto.db import connect_mysql, connect_postgres
-from proto.ingest import relationships
-from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.ingest.relationships import (
+from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
+from dbsay.ingestion import relationships
+from dbsay.ingestion.relationships import (
     MySQLOverlapReader,
     OverlapReader,
     PostgresOverlapReader,
     declared_relationships,
     infer_relationships,
 )
+from dbsay.models import RawTable, Relationship, TableRef
+from proto.config import load_settings
+from proto.db import connect_mysql, connect_postgres
 
 pytestmark = pytest.mark.integration
 

@@ -8,8 +8,9 @@ import pytest
 from dbsay.config import BudgetConfig
 from dbsay.errors import BudgetExceeded, GenerationFailed
 from dbsay.guard import GuardContext
+from dbsay.llm import FakeLLMClient, LLMResponse, Message, QuestionBudget, ToolCall, ToolSpec
 from dbsay.models import RawColumn, RawTable, TableRef
-from proto.generate import (
+from dbsay.pipeline.generate import (
     LAST_CHANCE,
     Draft,
     Example,
@@ -18,8 +19,7 @@ from proto.generate import (
     Refusal,
     generate,
 )
-from proto.llm import FakeLLMClient, LLMResponse, Message, QuestionBudget, ToolCall, ToolSpec
-from proto.tools import GlossaryTerm, TableDetails, build_toolbox, load_patterns
+from dbsay.tools import GlossaryTerm, TableDetails, build_toolbox, load_patterns
 
 pytestmark = pytest.mark.unit
 

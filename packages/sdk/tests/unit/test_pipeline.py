@@ -6,24 +6,23 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from dbsay.adapters.sql.common import ReadResult
+from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.errors import GenerationFailed
 from dbsay.guard import GuardContext
+from dbsay.ingestion.pipeline import ingest
+from dbsay.llm import FakeLLMClient
 from dbsay.models import RawColumn, RawTable, TableRef
+from dbsay.pipeline import orchestrator as module
+from dbsay.pipeline.generate import Example, Refusal
+from dbsay.pipeline.orchestrator import Answer, Catalog, Clarification, Pipeline, PipelineConfig
+from dbsay.pipeline.understand import Calendar, Turn
+from dbsay.retrieval.hybrid import Retriever
+from dbsay.retrieval.knowledge import KnowledgeBase, KnowledgeConfig
+from dbsay.store.sqlite import SqliteStore
+from dbsay.tools import GlossaryTerm
 from proto.evals.dataset import load_dataset, load_verified_queries
 from proto.evals.leakage import find_leaks
-from proto.execute import ReadResult
-from proto.generate import Example, Refusal
-from proto.ingest.pipeline import ingest
-from proto.llm import FakeLLMClient
-from proto.pipeline import Answer, Catalog, Clarification, Pipeline, PipelineConfig
-from proto.retrieval.knowledge import KnowledgeBase, KnowledgeConfig
-from proto.retrieval.search import Retriever
-from proto.store import SqliteStore
-from proto.testing import FakeEmbedder
-from proto.tools import GlossaryTerm
-from proto.understand import Calendar, Turn
-
-from proto import pipeline as module
 
 pytestmark = pytest.mark.unit
 
@@ -65,7 +64,9 @@ class Source:
 def build(
     monkeypatch: pytest.MonkeyPatch, *replies: str, rows: int = 1, **config: Any
 ) -> tuple[Pipeline, FakeLLMClient]:
-    monkeypatch.setattr("proto.ingest.pipeline.profile_columns", lambda raw, _: _no_profiles(raw))
+    monkeypatch.setattr(
+        "dbsay.ingestion.pipeline.profile_columns", lambda raw, _: _no_profiles(raw)
+    )
     monkeypatch.setattr(
         module,
         "run_read",

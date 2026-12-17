@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from dbsay.guard import GuardContext, check
 from dbsay.guard.fanout import KeyFacts
+from dbsay.llm import ToolCall
 from dbsay.models import (
     ColumnProfile,
     Dialect,
@@ -19,8 +20,7 @@ from dbsay.models import (
     TableRef,
 )
 from dbsay.security.untrusted import one_line, wrap_untrusted
-from proto.llm import ToolCall
-from proto.tools import (
+from dbsay.tools import (
     GlossaryTerm,
     TableDetails,
     Toolbox,
@@ -33,7 +33,7 @@ from proto.tools import (
     lookup_schema,
     validate_sql,
 )
-from proto.tools.dialect_helper import load_dialect_help
+from dbsay.tools.dialect_helper import load_dialect_help
 
 pytestmark = pytest.mark.unit
 

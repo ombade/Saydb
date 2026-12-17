@@ -6,9 +6,14 @@ from collections.abc import Iterator
 import psycopg
 import pymysql
 import pytest
+from dbsay.adapters.sql.privileges import (
+    check_mysql,
+    check_postgres,
+    mysql_fix_script,
+    postgres_fix_script,
+)
 from proto.config import Role, Settings, load_settings
 from proto.db import connect_mysql, connect_postgres
-from proto.privileges import check_mysql, check_postgres, mysql_fix_script, postgres_fix_script
 
 pytestmark = pytest.mark.integration
 

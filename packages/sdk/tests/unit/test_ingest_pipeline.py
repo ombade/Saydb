@@ -5,14 +5,14 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.errors import GenerationFailed, LLMUnavailable
+from dbsay.ingestion.chunker import chunk_table
+from dbsay.ingestion.describer import batches
+from dbsay.ingestion.pipeline import Estimate, ingest
+from dbsay.llm import FakeLLMClient
 from dbsay.models import Chunk, ColumnRecord, ForeignKey, RawColumn, RawTable, TableRecord, TableRef
-from proto.ingest.chunker import chunk_table
-from proto.ingest.describe import batches
-from proto.ingest.pipeline import Estimate, ingest
-from proto.llm import FakeLLMClient
-from proto.store import SqliteStore
-from proto.testing import FakeEmbedder
+from dbsay.store.sqlite import SqliteStore
 
 pytestmark = pytest.mark.unit
 
@@ -186,7 +186,7 @@ def test_saying_no_to_the_estimate_makes_no_calls(store: SqliteStore):
 def test_batches_are_limited_by_size(monkeypatch: pytest.MonkeyPatch):
     tables = [record(f"t{number}") for number in range(5)]
     assert [len(batch) for batch in batches(tables, {})] == [5]
-    monkeypatch.setattr("proto.ingest.describe.BATCH_CHARACTERS", 1)
+    monkeypatch.setattr("dbsay.ingestion.describer.BATCH_CHARACTERS", 1)
     assert [len(batch) for batch in batches(tables, {})] == [1] * 5
 
 

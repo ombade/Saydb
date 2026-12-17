@@ -10,13 +10,13 @@ from typing import Any
 import psycopg
 import pytest
 import sqlglot
+from dbsay.adapters.sql.introspect import introspect_postgres
 from dbsay.guard import GuardContext, check
 from dbsay.guard.fanout import KeyFacts, find_fanout
+from dbsay.ingestion.sampling import PostgresValueReader, profile_columns
 from dbsay.models import RawTable
 from proto.config import load_settings
 from proto.db import connect_postgres
-from proto.ingest.introspect import introspect_postgres
-from proto.ingest.sampling import PostgresValueReader, profile_columns
 from sqlglot import exp
 
 pytestmark = pytest.mark.integration

@@ -4,15 +4,15 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
+from dbsay.adapters.sql.common import ReadLimits, run_read
+from dbsay.adapters.sql.introspect import introspect_postgres
 from dbsay.guard import GuardContext, check
+from dbsay.ingestion.sampling import PostgresValueReader, profile_columns
 from dbsay.models import DistinctValues, RawTable, TableRef
+from dbsay.pipeline.result_checks import check_result
 from dbsay.types import ResultWarning
 from proto.config import load_settings
 from proto.db import connect_postgres
-from proto.execute import ReadLimits, run_read
-from proto.ingest.introspect import introspect_postgres
-from proto.ingest.sampling import PostgresValueReader, profile_columns
-from proto.result_checks import check_result
 
 pytestmark = pytest.mark.integration
 
