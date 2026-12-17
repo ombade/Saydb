@@ -59,6 +59,14 @@ class QuestionBudget:
         self.input_tokens += input_tokens
         self.output_tokens += output_tokens
 
+    @property
+    def llm_calls_left(self) -> int:
+        return max(0, self._config.max_llm_calls_per_question - self.llm_calls)
+
+    @property
+    def tool_calls_left(self) -> int:
+        return max(0, self._config.max_tool_calls_per_question - self.tool_calls)
+
     def remaining_s(self) -> float | None:
         if self._config.question_deadline_s is None:
             return None
