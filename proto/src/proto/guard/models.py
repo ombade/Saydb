@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+Dialect = Literal["postgres", "mysql"]
+
 GUARD_TOKEN = object()  # only sql_guard.py may use this
 
 
@@ -25,7 +27,8 @@ class GuardContext:
 
     `tables` maps every known table to its columns and their types. `allowed_tables` narrows that
     for one caller; None means all of them. Unqualified names resolve to `default_schema`, so the
-    connection that runs the statement must use the same search_path.
+    connection that runs the statement must use the same search_path. On MySQL a schema is a
+    database, and `default_schema` is the one the connection uses, such as "sakila".
     """
 
     tables: Mapping[TableRef, Mapping[str, str]]
@@ -33,6 +36,7 @@ class GuardContext:
     mode: Literal["read_only", "read_write"] = "read_only"
     default_schema: str = "public"
     row_cap: int = 1_000
+    dialect: Dialect = "postgres"
 
     def permits(self, table: TableRef) -> bool:
         return table in self.tables and (
@@ -50,6 +54,7 @@ class GuardedSQL:
     default_schema: str  # what unqualified names were resolved to; the executor sets search_path
     guard_version: str
     token: InitVar[object]
+    dialect: Dialect = "postgres"  # the executor refuses a connection of another kind
 
     def __post_init__(self, token: object) -> None:
         if token is not GUARD_TOKEN:
