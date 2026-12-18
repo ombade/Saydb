@@ -104,12 +104,13 @@ class MySQLValueReader:
                 cursor.execute("start transaction read only")
                 cursor.execute(query.replace("select", hint, 1))
                 return cursor.fetchall()
-            except pymysql.err.OperationalError as error:
-                if error.args[0] in MYSQL_TIMEOUT_ERRORS:
-                    return ()
-                raise
+            except pymysql.MySQLError as error:
+                if error.args and error.args[0] in MYSQL_TIMEOUT_ERRORS:
+                    return ()  # a slow column has no values; the others still do
+                failure = _translate_mysql(error, ReadLimits(SAMPLE_TIMEOUT_MS))
             finally:
                 self._connection.rollback()
+        raise failure
 
 
 class MySQLOverlapReader:

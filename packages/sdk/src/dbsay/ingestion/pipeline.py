@@ -8,21 +8,25 @@ as it is done, and the next run starts from it.
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
 from math import ceil
+from threading import Event
+from typing import Literal
 
 import numpy as np
 
 from dbsay.adapters.base import Source
 from dbsay.embeddings.base import Embedder, Vectors
-from dbsay.errors import GenerationFailed, LLMUnavailable
+from dbsay.errors import GenerationFailed, IngestionIncomplete, LLMUnavailable, QueryFailed
 from dbsay.ingestion.chunker import chunk_table
-from dbsay.ingestion.describer import BATCH_TABLES, batches, describe, link_names
+from dbsay.ingestion.describer import BATCH_TABLES, Description, batches, describe, link_names
 from dbsay.ingestion.hashing import structural_hash
 from dbsay.ingestion.relationships import declared_relationships, infer_relationships
 from dbsay.ingestion.sampling import ValueReader, profile_columns
+from dbsay.jobs.base import Cancelled
 from dbsay.llm import LLMClient
-from dbsay.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord
+from dbsay.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord, TableRef
 from dbsay.store.base import StateStore
 
 logger = logging.getLogger(__name__)
@@ -44,6 +48,17 @@ class Estimate:
 
 
 @dataclass(frozen=True)
+class Progress:
+    """`done` of `total` in the current stage. `failed` counts tables read without values."""
+
+    stage: Literal["reading", "describing", "indexing", "done"]
+    done: int
+    total: int
+    current: str | None = None
+    failed: int = 0
+
+
+@dataclass(frozen=True)
 class IngestionReport:
     version_id: str
     estimate: Estimate
@@ -52,7 +67,19 @@ class IngestionReport:
     described: int = 0
     undescribed: int = 0
     embedded: int = 0
+    failed: int = 0
     problems: tuple[str, ...] = field(default=())
+
+
+@dataclass(frozen=True)
+class IngestionOptions:
+    """`concurrency` is how many description calls run at once."""
+
+    batch_tables: int = BATCH_TABLES
+    concurrency: int = 1
+    sample_values: bool = True
+    max_distinct: int = 25
+    sample_rows: int = 10_000
 
 
 def ingest(
@@ -63,58 +90,115 @@ def ingest(
     *,
     llm: LLMClient | None = None,
     model: str | None = None,
-    batch_tables: int = BATCH_TABLES,
+    options: IngestionOptions | None = None,
     confirm: Callable[[Estimate], bool] = lambda _: True,
-    on_progress: Callable[[int, int], None] = lambda _done, _total: None,
+    on_progress: Callable[[Progress], None] = lambda _: None,
+    should_stop: Callable[[], bool] = lambda: False,
 ) -> IngestionReport:
     """Build a new version of the schema and make it the active one.
+
+    Each table is saved as soon as it is read, and each batch of descriptions as soon as it is
+    back. A run that stops, by a crash or by `should_stop`, leaves them in the store, and the
+    next run starts from there. A table whose values can't be read is kept without them and
+    counted in `failed`.
 
     Without `llm`, or if `confirm` says no, tables keep the descriptions they have and new ones get
     none. If the provider gives up halfway, the rest stay undescribed until the next run. The
     report says how many. A description takes about 75 output tokens, so lower `batch_tables` for a
-    model with a small limit on those.
+    model with a small limit on those. Raises Cancelled when `should_stop` says so.
     """
+    options = options or IngestionOptions()
     raw = list(source.tables())
     known = store.known_tables(connection_id)
-    tables = [_record(table, known, source.values) for table in raw]
-    links = [*declared_relationships(raw), *infer_relationships(raw, source.overlaps)]
     version = store.create_version(connection_id)
-    store.save_tables(version, tables)
+    reader = source.values if options.sample_values else _NO_VALUES
+    tables: list[TableRecord] = []
+    problems: list[str] = []
+    for number, table in enumerate(raw):
+        _check(should_stop)
+        on_progress(Progress("reading", number, len(raw), str(table.ref), len(problems)))
+        record, problem = _record(table, known, reader, options)
+        store.save_tables(version, [record])  # the checkpoint
+        tables.append(record)
+        problems += [problem] if problem else []
+    failed = len(problems)
+    links = [*declared_relationships(raw), *infer_relationships(raw, source.overlaps)]
     store.save_relationships(version, links)
 
     pending = [table for table in tables if table.description_source == "none"]
-    groups = list(batches(pending, link_names(links), batch_tables))
+    groups = list(batches(pending, link_names(links), options.batch_tables))
     estimate = _estimate(tables, pending, groups)
-    report = IngestionReport(
+    if llm is not None and groups and confirm(estimate):
+        tables, more = _describe_all(
+            tables, groups, llm, model, store, version, options, on_progress, should_stop
+        )
+        problems += more
+    _check(should_stop)
+    on_progress(Progress("indexing", 0, len(tables), None, failed))
+    embedded = _index(tables, links, store, embedder, version)
+    store.activate(version)
+    on_progress(Progress("done", len(tables), len(tables), None, failed))
+    missing = sum(table.description_source == "none" for table in tables)
+    for problem in problems:
+        logger.warning("ingestion", extra={"problem": problem})
+    return IngestionReport(
         version,
         estimate,
         declared=sum(link.kind == "declared" for link in links),
         inferred=sum(link.kind == "inferred" for link in links),
+        described=len(pending) - missing,
+        undescribed=missing,
+        embedded=embedded,
+        failed=failed,
+        problems=tuple(problems),
     )
-    if llm is not None and groups and confirm(estimate):
-        tables, problems = _describe_all(tables, groups, llm, model, store, version, on_progress)
-        report = replace(report, problems=problems)
-    embedded = _index(tables, links, store, embedder, version)
-    store.activate(version)
-    missing = sum(table.description_source == "none" for table in tables)
-    return replace(report, described=len(pending) - missing, undescribed=missing, embedded=embedded)
+
+
+def _check(should_stop: Callable[[], bool]) -> None:
+    if should_stop():
+        raise Cancelled("ingestion was stopped; what it finished is kept for the next run")
+
+
+class _NoValues:
+    """For `sample_values` off: names decide about personal data, and no value is read."""
+
+    def first_values(self, table: TableRef, column: str, limit: int) -> list[str]:
+        return []
+
+    def distinct_values(
+        self, table: TableRef, column: str, limit: int, sample_rows: int
+    ) -> tuple[list[str], int]:
+        return [], 0
+
+
+_NO_VALUES = _NoValues()
 
 
 def _record(
-    raw: RawTable, known: dict[tuple[str, str], TableRecord], reader: ValueReader
-) -> TableRecord:
+    raw: RawTable,
+    known: dict[tuple[str, str], TableRecord],
+    reader: ValueReader,
+    options: IngestionOptions,
+) -> tuple[TableRecord, str | None]:
     digest = structural_hash(raw)
     earlier = known.get((str(raw.ref), digest))
     if earlier is not None:
         # Keys and indexes aren't part of the hash, so they are taken fresh every time.
-        return earlier.model_copy(
-            update={
-                "row_estimate": raw.row_estimate,
-                "foreign_keys": raw.foreign_keys,
-                "indexes": raw.indexes,
-            }
+        update = {
+            "row_estimate": raw.row_estimate,
+            "foreign_keys": raw.foreign_keys,
+            "indexes": raw.indexes,
+        }
+        return earlier.model_copy(update=update), None
+    problem = None
+    try:
+        profiles = profile_columns(
+            raw, reader, max_distinct=options.max_distinct, sample_rows=options.sample_rows
         )
-    profiles = profile_columns(raw, reader)
+    except QueryFailed as error:
+        # Names alone decide what is personal, and no values are kept.
+        profiles = profile_columns(raw, _NO_VALUES)
+        problem = f"{raw.ref}: its values couldn't be read ({error.message})"
     columns = []
     for column in raw.columns:
         profile = profiles[column.name]
@@ -130,7 +214,7 @@ def _record(
                 values_complete=profile.distinct.complete if profile.distinct else False,
             )
         )
-    return TableRecord(
+    record = TableRecord(
         ref=raw.ref,
         kind=raw.kind,
         columns=tuple(columns),
@@ -141,6 +225,7 @@ def _record(
         foreign_keys=raw.foreign_keys,
         indexes=raw.indexes,
     )
+    return record, problem
 
 
 def _estimate(
@@ -164,37 +249,56 @@ def _describe_all(
     model: str | None,
     store: StateStore,
     version: str,
-    on_progress: Callable[[int, int], None],
-) -> tuple[list[TableRecord], tuple[str, ...]]:
+    options: IngestionOptions,
+    on_progress: Callable[[Progress], None],
+    should_stop: Callable[[], bool],
+) -> tuple[list[TableRecord], list[str]]:
     by_name = {str(table.ref): table for table in tables}
-    problems = []
-    for number, group in enumerate(groups, start=1):
+    problems: dict[int, str] = {}
+    unavailable = Event()
+
+    def run(number: int, group: dict[str, str]) -> list[Description]:
+        if unavailable.is_set() or should_stop():
+            return []
         try:
-            found = describe(llm, group, model)
+            return describe(llm, group, model)
         except GenerationFailed as error:
-            problems.append(f"{len(group)} tables from {next(iter(group))} on: {error.message}")
-            continue
+            problems[number] = f"{len(group)} tables from {next(iter(group))} on: {error.message}"
         except LLMUnavailable as error:
-            problems.append(f"stopped at call {number} of {len(groups)}: {error.message}")
-            break
-        for item in found:
-            record = by_name[item.table].model_copy(
-                update={
-                    "description": item.summary,
-                    "grain": item.grain or None,
-                    "terms": tuple(item.business_terms),
-                    "description_source": "llm",
-                }
-            )
-            by_name[item.table] = record
-        store.save_tables(version, [by_name[item.table] for item in found])
-        left_out = len(group) - len({item.table for item in found})
-        if left_out:
-            problems.append(f"call {number}: the model left out {left_out} of {len(group)} tables")
-        on_progress(number, len(groups))
-    for problem in problems:
-        logger.warning("describing tables", extra={"problem": problem})
-    return list(by_name.values()), tuple(problems)
+            # The first one is reported; calls already running may fail the same way.
+            if not unavailable.is_set():
+                unavailable.set()
+                problems[number] = f"stopped at call {number} of {len(groups)}: {error.message}"
+        return []
+
+    finished = 0
+    with ThreadPoolExecutor(max(1, options.concurrency)) as pool:
+        futures = {
+            pool.submit(run, number, group): (number, group)
+            for number, group in enumerate(groups, start=1)
+        }
+        for future in as_completed(futures):
+            number, group = futures[future]
+            found = future.result()
+            for item in found:
+                by_name[item.table] = by_name[item.table].model_copy(
+                    update={
+                        "description": item.summary,
+                        "grain": item.grain or None,
+                        "terms": tuple(item.business_terms),
+                        "description_source": "llm",
+                    }
+                )
+            store.save_tables(version, [by_name[item.table] for item in found])
+            left_out = len(group) - len({item.table for item in found})
+            if found and left_out:
+                problems[number] = (
+                    f"call {number}: the model left out {left_out} of {len(group)} tables"
+                )
+            finished += 1
+            on_progress(Progress("describing", finished, len(groups), next(iter(group))))
+    _check(should_stop)
+    return list(by_name.values()), [problems[number] for number in sorted(problems)]
 
 
 def _index(
@@ -224,3 +328,22 @@ def save_with_vectors(
         matrix = np.stack([vectors[chunk.text] for chunk in chunks])
         store.save_chunks(version, chunks, matrix, embedder.model_name)
     return len(new)
+
+
+def ready_version(store: StateStore, connection_id: str) -> str:
+    """Return the active version. Raises IngestionIncomplete, with progress, if there is none."""
+    version = store.active_version(connection_id)
+    if version is not None:
+        return version
+    job = store.latest_job(connection_id, "ingest")
+    if job is None:
+        raise IngestionIncomplete("this database hasn't been read yet", hint="Run ingest() first.")
+    if job.active:
+        raise IngestionIncomplete(
+            f"this database is still being read: {job.message or 'starting'} ({job.progress:.0%})",
+            hint="Ask again when ingestion has finished.",
+        )
+    raise IngestionIncomplete(
+        f"the last ingestion ended as {job.state}: {job.error or job.message}",
+        hint="Run ingest() again; it continues where it stopped.",
+    )

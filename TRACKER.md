@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 9 | in progress |
+| 2. SDK | 26 | 10 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -624,7 +624,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** Moved with the other modules in 59a4d52. Prompt files now live in `dbsay/prompts/` and are in the wheel (checked with `uv build`). Every response lists the prompt versions behind it. The budget is charged before each call, so a call that would go over is never sent. The reply cache defaults to ~/.cache/dbsay/llm; this repo passes its own .cache/llm.
 
 ### P2-10 · Ingestion runner
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P2-06, P2-07, P2-08, P2-09
 - **Steps:** LLD 8.1 in full: checkpoints, bounded concurrency, progress and estimate callbacks, partial versions, hash reuse, `InProcessJobRunner` for background runs.
@@ -632,6 +632,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
   - Crash-resume test: fail on table N, rerun, only remaining tables are processed.
   - Refresh test: change one table's structure, only that table is re-described and re-embedded.
   - A question asked during ingestion gets `IngestionIncomplete` with progress in the message.
+- **Notes:** Crash test: a source that dies at the third table, then a rerun that reads only that one. Refresh test: one changed table among three is the only one sampled, described and embedded. A question before ingestion gets IngestionIncomplete with the job's progress, or the error it ended with. Description calls run in parallel (a test checks that three run at once and no more). A table whose values can't be read is kept without values. The job runner keeps state and progress in the store; a job left running by a process that ended shows as failed, and running it again continues from the checkpoints.
 
 ### P2-11 · Retrieval
 - **Status:** todo

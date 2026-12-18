@@ -87,7 +87,10 @@ class PostgresValueReader:
                 )
                 return self._connection.execute(query.encode()).fetchall()
         except psycopg.errors.QueryCanceled:
-            return []
+            return []  # a slow column has no values; the others still do
+        except psycopg.Error as error:
+            failure = QueryFailed(scrub(str(error)), sqlstate=error.sqlstate)
+        raise failure
 
 
 class PostgresOverlapReader:

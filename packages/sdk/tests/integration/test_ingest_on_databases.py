@@ -11,6 +11,7 @@ from dbsay.adapters.sql.introspect_mysql import introspect_mysql
 from dbsay.adapters.sql.introspect_pg import introspect_postgres
 from dbsay.adapters.sql.mysql import MySQLValueReader
 from dbsay.adapters.sql.postgres import PostgresValueReader
+from dbsay.errors import QueryFailed
 from dbsay.ingestion.hashing import structural_hash
 from dbsay.ingestion.sampling import profile_columns
 from dbsay.models import RawTable, TableRef
@@ -156,7 +157,7 @@ def test_mysql_sampling_is_read_only(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("dbsay.adapters.sql.mysql.first_query", lambda *_: delete)
     with (
         connect_mysql(load_settings(), "write") as connection,
-        pytest.raises(pymysql.err.MySQLError, match="READ ONLY"),
+        pytest.raises(QueryFailed, match="READ ONLY"),
     ):
         MySQLValueReader(connection).first_values(
             TableRef(schema="sandbox", name="payment"), "x", 1

@@ -63,7 +63,7 @@ def build(
     monkeypatch: pytest.MonkeyPatch, *replies: str, rows: int = 1, **config: Any
 ) -> tuple[Pipeline, FakeLLMClient]:
     monkeypatch.setattr(
-        "dbsay.ingestion.pipeline.profile_columns", lambda raw, _: _no_profiles(raw)
+        "dbsay.ingestion.pipeline.profile_columns", lambda raw, *_, **__: _no_profiles(raw)
     )
     embedder = FakeEmbedder()
     store = SqliteStateStore(None)

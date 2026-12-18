@@ -498,7 +498,11 @@ connect
 
 All tables are read before any is described, because a table's links belong in its description prompt and in its search text. Tables without a description are still searchable by name, columns and comment, and the next run describes them.
 
-Progress callback signature: `on_progress(done: int, total: int, current: TableRef | None, failed: int)`.
+Progress callback: `on_progress(Progress)`, where `Progress` has `stage` (`reading`, `describing`, `indexing`, `done`), `done`, `total`, `current` and `failed`. `should_stop()` is asked between tables and batches; a stop raises `Cancelled`.
+
+Checkpoints: each table record is saved to the building version as soon as it is read, and each batch of descriptions as soon as it is back. A rerun finds them through `known_tables` and reads or describes only what is missing. A table whose values can't be read (a `QueryFailed` from the value reader) is kept with names-only personal-data rules and no values, and counted in `failed`. Description calls run `ingestion.concurrency` at a time.
+
+Background runs use `InProcessJobRunner` (`jobs/inprocess.py`): a thread pool, with each job's state and progress in the state store. A question asked before the first version is active gets `IngestionIncomplete` naming the job's progress (`ready_version()`).
 
 Introspection reads only tables the credential can select from. Partitions are left out, and foreign keys declared on every partition are reported on the partitioned table (Pagila's `payment` is built this way). Materialized views that were never populated are skipped, because reading one is an error.
 
