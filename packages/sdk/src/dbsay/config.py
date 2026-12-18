@@ -112,6 +112,7 @@ class DbSayConfig(Section):
     write_dsn: SecretStr | None = None  # None means writes are off
     llm: LLMConfig
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_batch_size: int = 64
     state_path: Path = Field(default_factory=lambda: Path("~/.dbsay").expanduser())
     budget: BudgetConfig = BudgetConfig()
     execution: ExecutionConfig = ExecutionConfig()

@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 6 | in progress |
+| 2. SDK | 26 | 8 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -607,18 +607,20 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** One file for all connections instead of one per connection, so a write request, its audit log and the schema live together. The write store from phase 1 merged into it. Ids are uuid7 strings, as phase 3 will use. Activation keeps the previous version until the next one, since a question may still be reading it. The contract runs in memory and on disk; eight threads race for one transition and one wins, and so do two stores on one file. The prototype's state files in .cache/state (integer ids, no user_version) are not converted: the new store refuses them rather than changing them. A conversion script is needed before the next eval run.
 
 ### P2-08 · Embeddings
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-03
 - **Steps:** fastembed implementation with lazy model download into a cache dir, normalised vectors, batch size config.
 - **Done when:** a slow-marked test embeds and checks dimension and norm.
+- **Notes:** The model is downloaded on first use into ~/.cache/fastembed, and fastembed itself is imported only then, because loading the ONNX runtime takes a second that most commands don't need. The slow test checks shape, length one and that the right document wins.
 
 ### P2-09 · LLM layer
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:** move the client, budget, retries and cache; package `prompts/` inside the wheel; prompt version in every response.
 - **Done when:** tests from P1-02 moved and passing; `BudgetExceeded` raised before a call that would exceed a limit.
+- **Notes:** Moved with the other modules in 59a4d52. Prompt files now live in `dbsay/prompts/` and are in the wheel (checked with `uv build`). Every response lists the prompt versions behind it. The budget is charged before each call, so a call that would go over is never sent. The reply cache defaults to ~/.cache/dbsay/llm; this repo passes its own .cache/llm.
 
 ### P2-10 · Ingestion runner
 - **Status:** todo
