@@ -647,6 +647,12 @@ def test_transaction_id_that_cannot_be_stored_means_no_commit(shop: Shop, tmp_pa
     request = approved(flow, shop, "update customer set active = active + 1 where customer_id = 1")
     with pytest.raises(StateStoreFailed):
         flow.execute(request.id, shop.context(), "ana")
+    # Nothing was committed, so the request can say so.
     current = stored(store, request)
-    assert (current.state, current.outcome) == (WriteState.EXECUTING, None)
+    assert current.state == WriteState.ROLLED_BACK
+    assert current.outcome is not None
+    assert (current.outcome.error_code, current.outcome.transaction_id) == (
+        "state_store_failed",
+        None,
+    )
     assert shop.rows("select active from shop.customer where customer_id = 1") == [(1,)]
