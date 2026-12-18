@@ -145,8 +145,9 @@ class WriteFlow:
 
         def before_commit(transaction_id: str) -> None:
             nonlocal noted
-            noted = WriteOutcome(transaction_id=transaction_id)
-            self._move(request_id, WriteState.EXECUTING, executed_by, noted)
+            outcome = WriteOutcome(transaction_id=transaction_id)
+            self._move(request_id, WriteState.EXECUTING, executed_by, outcome)
+            noted = outcome  # only once it is stored, so the record never claims more
 
         try:
             guarded = self._approved_sql(request, context)
