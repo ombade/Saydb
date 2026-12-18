@@ -50,13 +50,14 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "ANN"]
 # Strict mode can't be set per module here, so `make typecheck` runs `mypy --strict` on the SDK.
 [tool.mypy]
 python_version = "3.12"
-mypy_path = "proto/src:packages/sdk/src"
+mypy_path = "proto/src:packages/sdk/src:packages/sdk/tests"
 warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["packages/sdk/tests"]
+pythonpath = ["packages/sdk/tests"]  # for the shared contract suites
 addopts = "--strict-markers --strict-config"
 markers = [
   "unit: fast, no network, no Docker",

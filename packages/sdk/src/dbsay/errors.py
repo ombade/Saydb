@@ -111,3 +111,9 @@ class DecryptionFailed(DbSayError):
     """A stored credential was changed, moved to another row, or sealed with another key."""
 
     code = "decryption_failed"
+
+
+class StateStoreFailed(DbSayError):
+    """dbsay couldn't read or write its own state."""
+
+    code = "state_store_failed"

@@ -37,7 +37,7 @@ from dbsay.ingestion.sampling import (
 )
 from dbsay.llm import LLMClient
 from dbsay.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord
-from dbsay.store.sqlite import SqliteStore
+from dbsay.store.base import StateStore
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ class Estimate:
 
 @dataclass(frozen=True)
 class IngestionReport:
-    version_id: int
+    version_id: str
     estimate: Estimate
     declared: int
     inferred: int
@@ -107,7 +107,7 @@ class IngestionReport:
 
 def ingest(
     source: Source,
-    store: SqliteStore,
+    store: StateStore,
     embedder: Embedder,
     connection_id: str,
     *,
@@ -202,8 +202,8 @@ def _describe_all(
     groups: list[dict[str, str]],
     llm: LLMClient,
     model: str | None,
-    store: SqliteStore,
-    version: int,
+    store: StateStore,
+    version: str,
     on_progress: Callable[[int, int], None],
 ) -> tuple[list[TableRecord], tuple[str, ...]]:
     by_name = {str(table.ref): table for table in tables}
@@ -240,9 +240,9 @@ def _describe_all(
 def _index(
     tables: list[TableRecord],
     links: list[Relationship],
-    store: SqliteStore,
+    store: StateStore,
     embedder: Embedder,
-    version: int,
+    version: str,
 ) -> int:
     by_source = defaultdict(list)
     for link in links:
@@ -252,7 +252,7 @@ def _index(
 
 
 def save_with_vectors(
-    store: SqliteStore, embedder: Embedder, version: int, chunks: list[Chunk]
+    store: StateStore, embedder: Embedder, version: str, chunks: list[Chunk]
 ) -> int:
     """Store the chunks, embedding only texts that are new. Return how many were."""
     vectors: dict[str, Vectors] = store.known_vectors(

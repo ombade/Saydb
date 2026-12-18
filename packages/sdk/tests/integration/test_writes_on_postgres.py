@@ -24,13 +24,16 @@ from dbsay.errors import (
     GuardRejected,
     QueryFailed,
     QueryTimeout,
+    StateStoreFailed,
     WriteConflict,
     WriteOutcomeUnknown,
 )
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef
-from dbsay.writes import SqliteWriteStore, WriteFlow, WriteLimits, WriteRequest, WriteState
+from dbsay.store.sqlite import SqliteStateStore
 from dbsay.writes import executor as executor_module
+from dbsay.writes.flow import WriteFlow
+from dbsay.writes.models import WriteLimits, WriteRequest, WriteState
 from dbsay.writes.side_effects import find_side_effects
 from proto.config import Role, load_settings
 from proto.db import USERS, connect_postgres
@@ -140,11 +143,11 @@ def shop(database: str) -> Shop:
 
 
 @pytest.fixture
-def store(tmp_path: Path) -> SqliteWriteStore:
-    return SqliteWriteStore(tmp_path / "writes.db")
+def store(tmp_path: Path) -> SqliteStateStore:
+    return SqliteStateStore(tmp_path / "writes.db")
 
 
-def make_flow(shop: Shop, store: SqliteWriteStore, **options: Any) -> WriteFlow:
+def make_flow(shop: Shop, store: SqliteStateStore, **options: Any) -> WriteFlow:
     settings: dict[str, Any] = {
         "connect_read": lambda: shop.connect("read"),
         # A different time zone from the read connection, which must not change the hash.
@@ -155,7 +158,7 @@ def make_flow(shop: Shop, store: SqliteWriteStore, **options: Any) -> WriteFlow:
 
 
 @pytest.fixture
-def flow(shop: Shop, store: SqliteWriteStore) -> WriteFlow:
+def flow(shop: Shop, store: SqliteStateStore) -> WriteFlow:
     return make_flow(shop, store)
 
 
@@ -171,8 +174,8 @@ def approved(flow: WriteFlow, shop: Shop, sql: str) -> WriteRequest:
     return flow.approve(request.id, "ana", request.sql_hash)
 
 
-def stored(store: SqliteWriteStore, request: WriteRequest) -> WriteRequest:
-    current = store.get(request.id)
+def stored(store: SqliteStateStore, request: WriteRequest) -> WriteRequest:
+    current = store.write(request.id)
     assert current is not None
     return current
 
@@ -239,7 +242,7 @@ def test_cascades_and_triggers_are_reported_at_every_level(shop: Shop, flow: Wri
     assert request.preview.triggers == ("rental_log on shop.rental (after delete)",)
 
 
-def test_sample_is_short_and_too_many_rows_are_refused(shop: Shop, store: SqliteWriteStore):
+def test_sample_is_short_and_too_many_rows_are_refused(shop: Shop, store: SqliteStateStore):
     context = shop.context()
     write = guarded("delete from rental where true", context)
     small = make_flow(shop, store, limits=WriteLimits(sample_rows=1, max_rows=4))
@@ -298,7 +301,7 @@ def test_side_effects_of_unusual_tables(shop: Shop):
 
 
 def test_approved_update_runs_once_and_is_audited(
-    shop: Shop, flow: WriteFlow, store: SqliteWriteStore
+    shop: Shop, flow: WriteFlow, store: SqliteStateStore
 ):
     request = approved(flow, shop, "update customer set active = 0 where customer_id in (1, 2)")
     done = flow.execute(request.id, shop.context(), "ana")
@@ -364,7 +367,7 @@ def test_insert(shop: Shop, flow: WriteFlow):
     ],
 )
 def test_race_rows_changed_since_the_preview(
-    shop: Shop, flow: WriteFlow, store: SqliteWriteStore, change: str
+    shop: Shop, flow: WriteFlow, store: SqliteStateStore, change: str
 ):
     request = approved(flow, shop, "delete from rental where return_date is null")
     assert request.preview.affected_rows == 2
@@ -429,7 +432,7 @@ def test_row_changed_by_a_transaction_that_commits_while_we_wait(shop: Shop, flo
     ]
 
 
-def test_locked_rows_stop_the_write_after_the_lock_timeout(shop: Shop, store: SqliteWriteStore):
+def test_locked_rows_stop_the_write_after_the_lock_timeout(shop: Shop, store: SqliteStateStore):
     flow = make_flow(shop, store, limits=WriteLimits(lock_timeout_ms=100))
     request = approved(flow, shop, "update customer set active = 5 where customer_id = 1")
     with shop.connect("admin") as other:
@@ -440,7 +443,7 @@ def test_locked_rows_stop_the_write_after_the_lock_timeout(shop: Shop, store: Sq
 
 
 def test_trigger_that_swallows_a_row_is_noticed_even_on_an_autocommit_connection(
-    shop: Shop, store: SqliteWriteStore
+    shop: Shop, store: SqliteStateStore
 ):
     shop.run("""
         create function shop.keep_two() returns trigger language plpgsql as
@@ -467,7 +470,7 @@ def test_second_execute_returns_the_result_of_the_first(shop: Shop, flow: WriteF
     assert shop.contents() == after
 
 
-def test_two_threads_execute_at_once(shop: Shop, store: SqliteWriteStore):
+def test_two_threads_execute_at_once(shop: Shop, store: SqliteStateStore):
     flow = make_flow(shop, store)
     request = approved(flow, shop, "update customer set active = active + 1 where customer_id = 1")
     context = shop.context()
@@ -493,7 +496,7 @@ def test_expired_approval(shop: Shop, tmp_path: Path):
     def clock() -> datetime:
         return now
 
-    store = SqliteWriteStore(tmp_path / "writes.db", clock)
+    store = SqliteStateStore(tmp_path / "writes.db", clock)
     flow = make_flow(shop, store, clock=clock)
     request = approved(flow, shop, "delete from rental where rental_id = 1")
     before = shop.contents()
@@ -526,7 +529,7 @@ def test_unapproved_and_rejected_requests_do_not_run(shop: Shop, flow: WriteFlow
     ],
 )
 def test_sql_changed_after_the_approval(
-    shop: Shop, flow: WriteFlow, store: SqliteWriteStore, tmp_path: Path, sql: str, error: Any
+    shop: Shop, flow: WriteFlow, store: SqliteStateStore, tmp_path: Path, sql: str, error: Any
 ):
     request = approved(flow, shop, "delete from rental where rental_id = 1")
     with sqlite3.connect(tmp_path / "writes.db") as database:
@@ -556,7 +559,7 @@ def test_a_different_default_schema_is_a_different_statement(shop: Shop, flow: W
 # ---- database errors and lost connections
 
 
-def test_delete_blocked_by_a_foreign_key(shop: Shop, flow: WriteFlow, store: SqliteWriteStore):
+def test_delete_blocked_by_a_foreign_key(shop: Shop, flow: WriteFlow, store: SqliteStateStore):
     request = approved(flow, shop, "delete from customer where customer_id = 1")
     before = shop.contents()
     with pytest.raises(QueryFailed) as caught:
@@ -571,7 +574,7 @@ def test_delete_blocked_by_a_foreign_key(shop: Shop, flow: WriteFlow, store: Sql
     assert current.outcome.error == caught.value.message
 
 
-def test_error_at_commit_is_a_rollback(shop: Shop, flow: WriteFlow, store: SqliteWriteStore):
+def test_error_at_commit_is_a_rollback(shop: Shop, flow: WriteFlow, store: SqliteStateStore):
     shop.run(
         "alter table shop.rental alter constraint rental_customer_id_fkey"
         " deferrable initially deferred"
@@ -592,7 +595,7 @@ class LosesTheAnswer(psycopg.Connection):
         raise psycopg.OperationalError("server closed the connection unexpectedly")
 
 
-def test_connection_lost_during_commit(shop: Shop, store: SqliteWriteStore):
+def test_connection_lost_during_commit(shop: Shop, store: SqliteStateStore):
     def connect() -> psycopg.Connection:
         with shop.connect("write") as plain:
             return LosesTheAnswer.connect(plain.info.dsn, password=shop.settings.passwords["write"])
@@ -611,19 +614,19 @@ def test_connection_lost_during_commit(shop: Shop, store: SqliteWriteStore):
     assert shop.rows("select active from shop.customer where customer_id = 1") == [(2,)]
 
 
-class FailingStore(SqliteWriteStore):
+class FailingStore(SqliteStateStore):
     """Stands in for a full disk, or a process that dies, at one step of the execution."""
 
     def __init__(self, path: Path, fails: Callable[[WriteState, WriteState], bool]) -> None:
         super().__init__(path)
         self._fails = fails
 
-    def transition(
+    def transition_write(
         self, request_id: str, from_state: WriteState, to_state: WriteState, **fields: Any
     ) -> bool:
         if self._fails(from_state, to_state):
-            raise sqlite3.OperationalError("database or disk is full")
-        return super().transition(request_id, from_state, to_state, **fields)
+            raise StateStoreFailed("database or disk is full")
+        return super().transition_write(request_id, from_state, to_state, **fields)
 
 
 def test_result_that_cannot_be_stored_after_commit(shop: Shop, tmp_path: Path):
@@ -642,7 +645,7 @@ def test_transaction_id_that_cannot_be_stored_means_no_commit(shop: Shop, tmp_pa
     )
     flow = make_flow(shop, store)
     request = approved(flow, shop, "update customer set active = active + 1 where customer_id = 1")
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(StateStoreFailed):
         flow.execute(request.id, shop.context(), "ana")
     current = stored(store, request)
     assert (current.state, current.outcome) == (WriteState.EXECUTING, None)

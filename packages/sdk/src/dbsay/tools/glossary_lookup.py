@@ -5,20 +5,11 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel, Field
 
-from dbsay.models import Frozen
+from dbsay.models import GlossaryTerm
 from dbsay.security.untrusted import one_line, wrap_untrusted
 from dbsay.tools.base import Tool, echo
 
 MAX_CLOSE_TERMS = 3
-
-
-class GlossaryTerm(Frozen):
-    """`sql_hint` is an example condition, like `last_login_at >= now() - interval '30 days'`."""
-
-    term: str
-    synonyms: tuple[str, ...] = ()
-    definition: str
-    sql_hint: str | None = None
 
 
 class GlossaryArguments(BaseModel):

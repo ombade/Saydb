@@ -1,5 +1,6 @@
 """Tables, columns and links, as the database describes them and as dbsay stores them (LLD 7)."""
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -85,6 +86,7 @@ class ColumnRecord(Frozen):
     name: str
     data_type: str
     nullable: bool
+    default: str | None = None
     comment: str | None = None
     pii: Pii = "none"
     distinct_values: tuple[str, ...] | None = Field(default=None, repr=False)
@@ -115,6 +117,31 @@ class TableRecord(Frozen):
     grain: str | None = None
     terms: tuple[str, ...] = ()
     description_source: Literal["llm", "user", "none"] = "none"
+    foreign_keys: tuple[ForeignKey, ...] = ()
+    indexes: tuple[IndexRecord, ...] = ()
+
+    @property
+    def raw(self) -> RawTable:
+        """The table as the database described it."""
+        return RawTable(
+            ref=self.ref,
+            kind=self.kind,
+            columns=tuple(
+                RawColumn(
+                    name=column.name,
+                    data_type=column.data_type,
+                    nullable=column.nullable,
+                    default=column.default,
+                    comment=column.comment,
+                )
+                for column in self.columns
+            ),
+            primary_key=self.primary_key,
+            foreign_keys=self.foreign_keys,
+            indexes=self.indexes,
+            comment=self.comment,
+            row_estimate=self.row_estimate,
+        )
 
 
 class Chunk(Frozen):
@@ -124,3 +151,38 @@ class Chunk(Frozen):
     kind: Literal["table", "column", "glossary", "verified_query", "pattern"]
     ref: str
     text: str
+
+
+class ScoredChunk(Frozen):
+    """Higher scores are better, but vector and keyword scores can't be compared."""
+
+    chunk: Chunk
+    score: float
+
+
+class GlossaryTerm(Frozen):
+    """`sql_hint` is an example condition, like `last_login_at >= now() - interval '30 days'`."""
+
+    term: str
+    synonyms: tuple[str, ...] = ()
+    definition: str
+    sql_hint: str | None = None
+    last_confirmed_at: datetime | None = None
+
+
+class VerifiedQuery(Frozen):
+    """A question with SQL that somebody checked."""
+
+    id: str
+    question: str
+    sql: str
+    tables: tuple[TableRef, ...] = ()
+    source: Literal["seed", "user_feedback", "eval"] = "seed"
+    last_confirmed_at: datetime | None = None
+
+
+class Turn(Frozen):
+    """An earlier question and its SQL. Result rows are never kept for the model."""
+
+    question: str
+    sql: str

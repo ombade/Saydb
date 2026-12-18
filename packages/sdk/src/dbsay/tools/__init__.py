@@ -3,9 +3,10 @@
 from collections.abc import Iterable
 
 from dbsay.guard import GuardContext
+from dbsay.models import GlossaryTerm
 from dbsay.tools.base import Tool, Toolbox
 from dbsay.tools.dialect_helper import dialect_help
-from dbsay.tools.glossary_lookup import GlossaryTerm, lookup_glossary
+from dbsay.tools.glossary_lookup import lookup_glossary
 from dbsay.tools.pattern_library import Pattern, find_patterns, load_patterns
 from dbsay.tools.schema_lookup import SchemaCatalog, TableDetails, lookup_schema
 from dbsay.tools.search import Ranker, keyword_rank

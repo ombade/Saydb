@@ -13,6 +13,7 @@ from dbsay.models import (
     Dialect,
     DistinctValues,
     ForeignKey,
+    GlossaryTerm,
     IndexRecord,
     RawColumn,
     RawTable,
@@ -21,7 +22,6 @@ from dbsay.models import (
 )
 from dbsay.security.untrusted import one_line, wrap_untrusted
 from dbsay.tools import (
-    GlossaryTerm,
     TableDetails,
     Toolbox,
     build_toolbox,

@@ -12,15 +12,14 @@ from dbsay.errors import GenerationFailed
 from dbsay.guard import GuardContext
 from dbsay.ingestion.pipeline import ingest
 from dbsay.llm import FakeLLMClient
-from dbsay.models import RawColumn, RawTable, TableRef
+from dbsay.models import GlossaryTerm, RawColumn, RawTable, TableRef, Turn
 from dbsay.pipeline import orchestrator as module
 from dbsay.pipeline.generate import Example, Refusal
 from dbsay.pipeline.orchestrator import Answer, Catalog, Clarification, Pipeline, PipelineConfig
-from dbsay.pipeline.understand import Calendar, Turn
+from dbsay.pipeline.understand import Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase, KnowledgeConfig
-from dbsay.store.sqlite import SqliteStore
-from dbsay.tools import GlossaryTerm
+from dbsay.store.sqlite import SqliteStateStore
 from proto.evals.dataset import load_dataset, load_verified_queries
 from proto.evals.leakage import find_leaks
 
@@ -73,7 +72,7 @@ def build(
         lambda *_: ReadResult(("status",), [(ROW_VALUE,)] * rows, False, 1.0),
     )
     embedder = FakeEmbedder()
-    store = SqliteStore(None)
+    store = SqliteStateStore(None)
     version = ingest(Source(), store, embedder, "shop").version_id
     client = FakeLLMClient(replies)
     catalog = Catalog(TABLES, store.tables(version), store.relationships(version))

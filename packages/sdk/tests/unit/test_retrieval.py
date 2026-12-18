@@ -3,7 +3,7 @@ from dbsay.config import RetrievalConfig
 from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.models import Chunk, ColumnRecord, Relationship, TableRecord, TableRef
 from dbsay.retrieval.hybrid import Retriever, keywords
-from dbsay.store.sqlite import SqliteStore
+from dbsay.store.sqlite import SqliteStateStore
 
 pytestmark = pytest.mark.unit
 
@@ -22,7 +22,7 @@ def ref(name: str) -> TableRef:
 
 
 def retriever(**config: object) -> Retriever:
-    store = SqliteStore(None)
+    store = SqliteStateStore(None)
     version = store.create_version("shop")
     store.save_tables(
         version,

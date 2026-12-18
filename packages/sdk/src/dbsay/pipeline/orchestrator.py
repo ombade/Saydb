@@ -23,10 +23,11 @@ from dbsay.models import (
     Relationship,
     TableRecord,
     TableRef,
+    Turn,
 )
 from dbsay.pipeline.generate import Draft, Knowledge, Question, Refusal, generate
 from dbsay.pipeline.result_checks import check_result
-from dbsay.pipeline.understand import Calendar, Turn, Verdict, check_completeness, rewrite
+from dbsay.pipeline.understand import Calendar, Verdict, check_completeness, rewrite
 from dbsay.retrieval.hybrid import RetrievedTables, Retriever
 from dbsay.retrieval.knowledge import FoundKnowledge, KnowledgeBase
 from dbsay.tools import TableDetails, build_toolbox

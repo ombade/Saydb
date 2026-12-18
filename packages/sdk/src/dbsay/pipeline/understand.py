@@ -7,23 +7,16 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from dbsay.llm import LLMClient, QuestionBudget
-from dbsay.models import Frozen, TableRecord
+from dbsay.models import Frozen, GlossaryTerm, TableRecord, Turn
 from dbsay.prompts import load_prompt
 from dbsay.security.untrusted import one_line, wrap_untrusted
-from dbsay.tools.glossary_lookup import GlossaryTerm, describe_term
+from dbsay.tools.glossary_lookup import describe_term
 
 REWRITE_VERSION = 1
 COMPLETENESS_VERSION = 1
 HISTORY_TURNS = 6
 MAX_COLUMNS = 40
 MAX_DESCRIPTION = 200
-
-
-class Turn(Frozen):
-    """An earlier question and its SQL. Result rows are never kept for the model."""
-
-    question: str
-    sql: str
 
 
 class Calendar(Frozen):

@@ -1,9 +1,6 @@
 """Hashing, the state machine and its store, and the parts of the flow that need no database."""
 
-import itertools
-import sqlite3
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from ipaddress import ip_address
@@ -24,11 +21,19 @@ from dbsay.errors import (
 )
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef
-from dbsay.writes import SqliteWriteStore, WriteFlow, WritePreview, WriteRequest, WriteState
+from dbsay.store.sqlite import SqliteStateStore
 from dbsay.writes.database import open_connection, translate
 from dbsay.writes.executor import run_write
+from dbsay.writes.flow import WriteFlow
 from dbsay.writes.hashing import hash_ids, hash_sql
-from dbsay.writes.models import TRANSITIONS, WriteLimits, WriteOutcome
+from dbsay.writes.models import (
+    TRANSITIONS,
+    WriteLimits,
+    WriteOutcome,
+    WritePreview,
+    WriteRequest,
+    WriteState,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -50,8 +55,8 @@ def clock() -> Clock:
 
 
 @pytest.fixture
-def store(tmp_path: Path, clock: Clock) -> SqliteWriteStore:
-    return SqliteWriteStore(tmp_path / "state" / "writes.db", clock)
+def store(tmp_path: Path, clock: Clock) -> SqliteStateStore:
+    return SqliteStateStore(tmp_path / "state" / "writes.db", clock)
 
 
 def make_request(**changes: Any) -> WriteRequest:
@@ -167,39 +172,6 @@ def test_sql_hash_covers_the_statement_and_where_its_names_point():
 # ---- store and state machine
 
 
-def test_request_survives_a_round_trip(store: SqliteWriteStore):
-    request = make_request()
-    store.create(request)
-    assert store.get("w1") == request
-    assert store.get("other") is None
-
-
-def test_idempotency_key_is_unique(store: SqliteWriteStore):
-    store.create(make_request())
-    with pytest.raises(WriteConflict, match="idempotency key"):
-        store.create(make_request(id="w2"))
-    assert store.get("w2") is None
-
-
-@pytest.mark.parametrize(("from_state", "to_state"), list(itertools.product(WriteState, repeat=2)))
-def test_only_listed_transitions_exist(
-    store: SqliteWriteStore, clock: Clock, from_state: WriteState, to_state: WriteState
-):
-    store.create(make_request(state=from_state))
-    if to_state == WriteState.EXPIRED:
-        clock.now = NOW + timedelta(hours=1)
-    if (from_state, to_state) in TRANSITIONS:
-        assert store.transition("w1", from_state, to_state, actor="ana")
-        expected = to_state
-    else:
-        with pytest.raises(ValueError, match="can't go from"):
-            store.transition("w1", from_state, to_state, actor="ana")
-        expected = from_state
-    request = store.get("w1")
-    assert request is not None
-    assert request.state == expected
-
-
 def test_nothing_leaves_a_final_state_and_executing_never_goes_back():
     final = {
         WriteState.REJECTED,
@@ -212,75 +184,6 @@ def test_nothing_leaves_a_final_state_and_executing_never_goes_back():
     assert into_executing == {WriteState.APPROVED, WriteState.EXECUTING}
 
 
-def test_transition_from_the_wrong_state_changes_nothing(store: SqliteWriteStore):
-    store.create(make_request())
-    assert not store.transition("w1", WriteState.APPROVED, WriteState.EXECUTING, actor="ana")
-    assert not store.transition("w2", WriteState.PREVIEWED, WriteState.APPROVED, actor="ana")
-    assert store.get("w1") == make_request()
-    assert [event.action for event in store.audit_events("w1")] == ["previewed"]
-
-
-@pytest.mark.parametrize(("age", "open_"), [(599.999999, True), (600, False), (601, False)])
-def test_the_deadline_is_exclusive(store: SqliteWriteStore, clock: Clock, age: float, open_: bool):
-    store.create(make_request())
-    clock.now = NOW + timedelta(seconds=age)
-    expired = store.transition("w1", WriteState.PREVIEWED, WriteState.EXPIRED, actor="ana")
-    assert expired is not open_
-    approved = store.transition("w1", WriteState.PREVIEWED, WriteState.APPROVED, actor="ana")
-    assert approved is open_
-
-
-def test_deadline_is_compared_in_utc(tmp_path: Path):
-    india = timezone(timedelta(hours=5, minutes=30))
-    store = SqliteWriteStore(
-        tmp_path / "w.db", lambda: (NOW + timedelta(minutes=5)).astimezone(india)
-    )
-    store.create(make_request())
-    assert store.transition("w1", WriteState.PREVIEWED, WriteState.APPROVED, actor="ana")
-
-
-def test_one_of_many_threads_wins(store: SqliteWriteStore, tmp_path: Path, clock: Clock):
-    store.create(make_request(state=WriteState.APPROVED))
-
-    def start(number: int) -> bool:
-        own = SqliteWriteStore(tmp_path / "state" / "writes.db", clock)
-        return own.transition(
-            "w1", WriteState.APPROVED, WriteState.EXECUTING, actor=f"worker {number}"
-        )
-
-    with ThreadPoolExecutor(8) as pool:
-        results = list(pool.map(start, range(8)))
-    assert results.count(True) == 1
-    assert len(store.audit_events("w1")) == 2
-
-
-def test_audit_log_records_every_step_and_cannot_be_changed(
-    store: SqliteWriteStore, tmp_path: Path
-):
-    store.create(make_request())
-    store.transition(
-        "w1", WriteState.PREVIEWED, WriteState.APPROVED, actor="ben", approved_by="ben"
-    )
-    first, second = store.audit_events("w1")
-    assert (first.actor, first.action, second.actor, second.action) == (
-        "ana",
-        "previewed",
-        "ben",
-        "approved",
-    )
-    assert second.details["sql"] == "DELETE FROM rental WHERE rental_id = 4"
-    assert second.details["approved_by"] == "ben"
-    assert "sample_rows" not in second.details["preview"]
-    with sqlite3.connect(tmp_path / "state" / "writes.db") as database:
-        for sql in ("update audit_log set actor = 'x'", "delete from audit_log"):
-            with pytest.raises(sqlite3.IntegrityError, match="append-only"):
-                database.execute(sql)
-
-
-def test_state_file_is_private(store: SqliteWriteStore, tmp_path: Path):
-    assert (tmp_path / "state" / "writes.db").stat().st_mode & 0o077 == 0
-
-
 # ---- flow, as far as it goes without a database
 
 RENTAL = TableRef(schema="sandbox", name="rental")
@@ -291,12 +194,12 @@ def no_database() -> psycopg.Connection:
 
 
 @pytest.fixture
-def flow(store: SqliteWriteStore, clock: Clock) -> WriteFlow:
+def flow(store: SqliteStateStore, clock: Clock) -> WriteFlow:
     return WriteFlow(store, "pagila", no_database, no_database, clock=clock)
 
 
-def test_writes_are_disabled_without_a_write_credential(store: SqliteWriteStore):
-    store.create(make_request(state=WriteState.APPROVED))
+def test_writes_are_disabled_without_a_write_credential(store: SqliteStateStore):
+    store.create_write(make_request(state=WriteState.APPROVED))
     flow = WriteFlow(store, "pagila", no_database, None)
     with pytest.raises(WritesDisabled):
         flow.propose(write("delete from rental where true"), context(RENTAL), "ana")
@@ -309,24 +212,24 @@ def test_writes_are_disabled_without_a_write_credential(store: SqliteWriteStore)
     ("approver", "kind"), [("ana", "self_confirmation"), ("ben", "second_person")]
 )
 def test_approval_records_who_and_how(
-    store: SqliteWriteStore, flow: WriteFlow, approver: str, kind: str
+    store: SqliteStateStore, flow: WriteFlow, approver: str, kind: str
 ):
-    store.create(make_request())
+    store.create_write(make_request())
     approved = flow.approve("w1", approver, "hash")
     assert approved.state == WriteState.APPROVED
     assert (approved.approved_by, approved.approval_kind) == (approver, kind)
     assert flow.approve("w1", "carl", "hash") == approved
 
 
-def test_approval_is_for_one_statement(store: SqliteWriteStore, flow: WriteFlow):
-    store.create(make_request())
+def test_approval_is_for_one_statement(store: SqliteStateStore, flow: WriteFlow):
+    store.create_write(make_request())
     with pytest.raises(WriteConflict, match="different statement"):
         flow.approve("w1", "ana", "another hash")
-    assert store.get("w1") == make_request()
+    assert store.write("w1") == make_request()
 
 
-def test_rejected_request_stays_rejected(store: SqliteWriteStore, flow: WriteFlow):
-    store.create(make_request())
+def test_rejected_request_stays_rejected(store: SqliteStateStore, flow: WriteFlow):
+    store.create_write(make_request())
     assert flow.reject("w1", "ben").state == WriteState.REJECTED
     assert flow.reject("w1", "ben").state == WriteState.REJECTED
     with pytest.raises(WriteConflict, match="was rejected"):
@@ -335,17 +238,17 @@ def test_rejected_request_stays_rejected(store: SqliteWriteStore, flow: WriteFlo
         flow.execute("w1", context(RENTAL), "ana")
 
 
-def test_approved_request_cannot_be_rejected(store: SqliteWriteStore, flow: WriteFlow):
-    store.create(make_request(state=WriteState.APPROVED))
+def test_approved_request_cannot_be_rejected(store: SqliteStateStore, flow: WriteFlow):
+    store.create_write(make_request(state=WriteState.APPROVED))
     with pytest.raises(WriteConflict, match="it is approved"):
         flow.reject("w1", "ben")
 
 
 @pytest.mark.parametrize("state", [WriteState.PREVIEWED, WriteState.APPROVED])
 def test_late_approval_and_late_execution(
-    store: SqliteWriteStore, flow: WriteFlow, clock: Clock, state: WriteState
+    store: SqliteStateStore, flow: WriteFlow, clock: Clock, state: WriteState
 ):
-    store.create(make_request(state=state))
+    store.create_write(make_request(state=state))
     clock.now = NOW + timedelta(seconds=600)
     late: list[Callable[[], object]] = [
         lambda: flow.approve("w1", "ana", "hash"),
@@ -354,31 +257,31 @@ def test_late_approval_and_late_execution(
     for call in late:
         with pytest.raises(ApprovalExpired):
             call()
-    request = store.get("w1")
+    request = store.write("w1")
     assert request is not None
     assert request.state == WriteState.EXPIRED
 
 
-def test_requests_of_another_connection_are_out_of_reach(store: SqliteWriteStore, clock: Clock):
-    store.create(make_request(state=WriteState.APPROVED))
+def test_requests_of_another_connection_are_out_of_reach(store: SqliteStateStore, clock: Clock):
+    store.create_write(make_request(state=WriteState.APPROVED))
     other = WriteFlow(store, "scale", no_database, no_database, clock=clock)
     with pytest.raises(WriteConflict, match="no write request"):
         other.execute("w1", context(RENTAL), "ana")
-    assert store.get("w1") == make_request(state=WriteState.APPROVED)
+    assert store.write("w1") == make_request(state=WriteState.APPROVED)
 
 
 def test_failed_connection_is_a_rollback_with_a_scrubbed_error(
-    store: SqliteWriteStore, flow: WriteFlow
+    store: SqliteStateStore, flow: WriteFlow
 ):
     guarded = write("delete from rental where rental_id = 4")
-    store.create(
+    store.create_write(
         make_request(state=WriteState.APPROVED, sql=guarded.sql, sql_hash=hash_sql(guarded))
     )
     with pytest.raises(ConnectionFailed) as caught:
         flow.execute("w1", context(RENTAL), "ana")
     assert "10.1.2.3" not in caught.value.message
     assert caught.value.__context__ is None
-    request = store.get("w1")
+    request = store.write("w1")
     assert request is not None
     assert request.state == WriteState.ROLLED_BACK
     assert request.outcome == WriteOutcome(
@@ -387,10 +290,10 @@ def test_failed_connection_is_a_rollback_with_a_scrubbed_error(
 
 
 def test_a_permission_taken_away_after_the_approval_counts(
-    store: SqliteWriteStore, flow: WriteFlow
+    store: SqliteStateStore, flow: WriteFlow
 ):
     guarded = write("delete from rental where rental_id = 4")
-    store.create(
+    store.create_write(
         make_request(state=WriteState.APPROVED, sql=guarded.sql, sql_hash=hash_sql(guarded))
     )
     read_only = GuardContext(tables=context(RENTAL).tables, default_schema="sandbox")

@@ -334,38 +334,18 @@ class Embedder(Protocol):
 
 ### 6.4 StateStore
 
-Holds everything except customer data: schema versions, chunks, vectors, glossary, verified queries, write requests, traces.
+Holds everything except customer data: schema versions, chunks, vectors, ingestion jobs, glossary, verified queries, write requests and their audit log, conversation turns, traces. Write previews are the one exception: their sample rows are customer data, masked where personal.
 
-```python
-class StateStore(Protocol):
-    # schema versions
-    def create_schema_version(self, connection_id: str) -> SchemaVersion: ...
-    def activate_schema_version(self, version_id: str) -> None: ...    # atomic swap
-    def active_schema_version(self, connection_id: str) -> SchemaVersion | None: ...
-    def upsert_table(self, version_id: str, table: TableRecord) -> None: ...
-    def get_tables(self, version_id: str, refs: Iterable[TableRef] | None = None) -> list[TableRecord]: ...
-    def upsert_relationships(self, version_id: str, rels: list[Relationship]) -> None: ...
-    def get_relationships(self, version_id: str) -> list[Relationship]: ...
-    # chunks and vectors
-    def upsert_chunks(self, version_id: str, chunks: list[Chunk]) -> None: ...
-    def vector_search(self, version_id: str, query: np.ndarray, k: int, kinds: set[str]) -> list[ScoredChunk]: ...
-    def keyword_search(self, version_id: str, query: str, k: int, kinds: set[str]) -> list[ScoredChunk]: ...
-    # ingestion checkpoints
-    def save_checkpoint(self, job_id: str, table: TableRef, status: str, error: str | None) -> None: ...
-    def load_checkpoints(self, job_id: str) -> dict[TableRef, str]: ...
-    # knowledge
-    def glossary(self, connection_id: str) -> list[GlossaryTerm]: ...
-    def upsert_glossary_term(self, term: GlossaryTerm) -> None: ...
-    def verified_queries(self, connection_id: str) -> list[VerifiedQuery]: ...
-    def add_verified_query(self, vq: VerifiedQuery) -> None: ...
-    # writes
-    def create_write_request(self, wr: WriteRequest) -> None: ...
-    def transition_write(self, wr_id: str, from_state: WriteState, to_state: WriteState, **fields: Any) -> bool: ...  # compare-and-set
-    def get_write_request(self, wr_id: str) -> WriteRequest | None: ...
-    # traces and audit
-    def save_trace(self, trace: Trace) -> None: ...
-    def append_audit(self, event: AuditEvent) -> None: ...
-```
+The full protocol, with a docstring per method, is in `store/base.py`. In short:
+
+- Versions: `create_version`, `activate` (atomic; keeps the previous version until the next activation so a running question can finish, removes older ones, leaves newer ones that are still building), `active_version`, `save_tables`, `tables`, `known_tables` (newest record per table name and structural hash, from any version, which is how a stopped run resumes), `save_relationships`, `relationships`.
+- Search: `known_vectors`, `save_chunks`, `vector_search`, `keyword_search`.
+- Jobs: `save_job`, `job`, `latest_job`. The saved tables of an unfinished version are the checkpoints; the job holds progress.
+- Knowledge: `glossary`, `save_term`, `remove_term` (terms are unique per connection, ignoring case), `verified_queries`, `save_verified_query`, `remove_verified_query`.
+- Writes: `create_write`, `write`, `transition_write` (compare-and-set, see 11.1), `audit_events` (append-only).
+- `save_turn`, `turns`, `save_trace`, `trace`, `latest_traces`.
+
+Every method raises `StateStoreFailed` if the state can't be read or written. `tests/contract/store_contract.py` is the shared test suite; any implementation must pass it.
 
 Library mode: `SqliteStateStore`. Phase 3: `PostgresStateStore` in `apps/api` (same protocol, plus tenancy).
 
@@ -930,7 +910,7 @@ tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, ex
 
 ### 14.1 SQLite (library mode)
 
-One file per connection fingerprint (sha256 of host, port, database, user) under `state_path`. Tables mirror section 14.2 without tenancy columns. Vectors are stored as float32 blobs. Vector search loads the active version's matrix into memory once (a few thousand × 384 floats is a few MB) and does a numpy dot product. Keyword search uses an FTS5 virtual table.
+One file, `state_path/dbsay.db`, for every connection; rows carry a connection id, the sha256 of host, port, database and user. Tables mirror section 14.2 without tenancy columns. The DDL is `store/schema.sql`. `pragma user_version` holds the schema version, and newer scripts run on open (forward only; a file from a newer dbsay is refused). One connection behind a lock serves all threads; WAL lets other processes read while one writes. The file and its folder are private to the user. Vectors are stored as float32 blobs. Vector search loads the active version's matrix into memory once (a few thousand × 384 floats is a few MB) and does a numpy dot product. Keyword search uses an FTS5 virtual table.
 
 ### 14.2 Postgres platform database (phase 3)
 
@@ -1126,6 +1106,7 @@ All inherit from `DbSayError(code: str, message: str, hint: str | None)`. The me
 | `WriteOutcomeUnknown` | `write_outcome_unknown` | the write may have been saved, nobody knows (11.4) |
 | `DecryptionFailed` | `decryption_failed` | a stored credential was changed, moved to another row, or sealed with another key |
 | `PermissionDenied` | `permission_denied` | phase 3 role checks |
+| `StateStoreFailed` | `state_store_failed` | dbsay's own state can't be read or written |
 
 ---
 

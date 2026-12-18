@@ -6,7 +6,6 @@ died, the connection was lost during COMMIT, or the result couldn't be stored. W
 how to find out what happened.
 """
 
-import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from datetime import datetime, timedelta
@@ -16,18 +15,20 @@ from dbsay.errors import (
     ApprovalExpired,
     DbSayError,
     GuardRejected,
+    StateStoreFailed,
     WriteConflict,
     WriteOutcomeUnknown,
     WritesDisabled,
 )
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.guard.writes import parse_write
+from dbsay.store.base import StateStore
+from dbsay.store.sqlite import utc_now
 from dbsay.writes.database import Connect, open_connection
 from dbsay.writes.executor import run_write
 from dbsay.writes.hashing import hash_sql
 from dbsay.writes.models import WriteLimits, WriteOutcome, WriteRequest, WriteState
 from dbsay.writes.preview import build_preview
-from dbsay.writes.store import SqliteWriteStore, utc_now
 
 
 class WriteFlow:
@@ -35,7 +36,7 @@ class WriteFlow:
 
     def __init__(
         self,
-        store: SqliteWriteStore,
+        store: StateStore,
         connection_id: str,
         connect_read: Connect,
         connect_write: Connect | None,
@@ -86,7 +87,7 @@ class WriteFlow:
             created_at=now,
             updated_at=now,
         )
-        self._store.create(request)
+        self._store.create_write(request)
         return request
 
     def approve(self, request_id: str, approved_by: str, sql_hash: str) -> WriteRequest:
@@ -97,7 +98,7 @@ class WriteFlow:
         """
         request = self._load(request_id)
         own = approved_by == request.requested_by
-        if not self._store.transition(
+        if not self._store.transition_write(
             request_id,
             WriteState.PREVIEWED,
             WriteState.APPROVED,
@@ -115,7 +116,7 @@ class WriteFlow:
 
     def reject(self, request_id: str, rejected_by: str) -> WriteRequest:
         """Reject a previewed request. Raises WriteConflict if it already got further."""
-        self._store.transition(
+        self._store.transition_write(
             request_id, WriteState.PREVIEWED, WriteState.REJECTED, actor=rejected_by
         )
         request = self._load(request_id)
@@ -133,7 +134,7 @@ class WriteFlow:
         """
         connect_write = self._write_credential()
         request = self._load(request_id)
-        if not self._store.transition(
+        if not self._store.transition_write(
             request_id, WriteState.APPROVED, WriteState.EXECUTING, actor=executed_by
         ):
             request = self._after_refusal(request_id, executed_by)
@@ -168,7 +169,7 @@ class WriteFlow:
         done = noted.model_copy(update={"affected_rows": request.preview.affected_rows})
         try:
             self._move(request_id, WriteState.EXECUTED, executed_by, done)
-        except (sqlite3.Error, WriteConflict) as error:
+        except (StateStoreFailed, WriteConflict) as error:
             raise WriteOutcomeUnknown(
                 "the write was saved, but its result could not be recorded",
                 hint="The request stays in `executing`. Don't propose the write again.",
@@ -199,7 +200,7 @@ class WriteFlow:
     def _move(
         self, request_id: str, to_state: WriteState, actor: str, outcome: WriteOutcome
     ) -> None:
-        if not self._store.transition(
+        if not self._store.transition_write(
             request_id, WriteState.EXECUTING, to_state, actor=actor, outcome=outcome
         ):
             raise WriteConflict("the request was changed while the write was running")
@@ -207,14 +208,14 @@ class WriteFlow:
     def _after_refusal(self, request_id: str, actor: str) -> WriteRequest:
         """Return the request after a refused step. Raise ApprovalExpired if it ran out of time."""
         for state in (WriteState.PREVIEWED, WriteState.APPROVED):
-            self._store.transition(request_id, state, WriteState.EXPIRED, actor=actor)
+            self._store.transition_write(request_id, state, WriteState.EXPIRED, actor=actor)
         request = self._load(request_id)
         if request.state == WriteState.EXPIRED:
             raise ApprovalExpired("the approval window has passed", hint="Preview it again.")
         return request
 
     def _load(self, request_id: str) -> WriteRequest:
-        request = self._store.get(request_id)
+        request = self._store.write(request_id)
         if request is None or request.connection_id != self._connection_id:
             raise WriteConflict(f"there is no write request {request_id}")
         return request

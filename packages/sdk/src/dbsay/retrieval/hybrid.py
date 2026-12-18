@@ -10,9 +10,9 @@ from typing import Literal
 from dbsay.config import RetrievalConfig
 from dbsay.embeddings.base import Embedder
 from dbsay.ingestion.pii import words
-from dbsay.models import Relationship, TableRecord, TableRef
+from dbsay.models import Relationship, ScoredChunk, TableRecord, TableRef
 from dbsay.retrieval.joinpaths import find_join_paths
-from dbsay.store.sqlite import ScoredChunk, SqliteStore
+from dbsay.store.base import StateStore
 
 TABLE_KINDS = ("table", "column")
 Method = Literal["vector", "keyword"]
@@ -44,8 +44,8 @@ class Retriever:
 
     def __init__(
         self,
-        store: SqliteStore,
-        version: int,
+        store: StateStore,
+        version: str,
         embedder: Embedder,
         config: RetrievalConfig | None = None,
     ) -> None:

@@ -9,9 +9,9 @@ from sqlglot import exp
 
 from dbsay.embeddings.base import Embedder, Vectors
 from dbsay.guard import GuardContext, check
-from dbsay.models import TableRef
+from dbsay.models import GlossaryTerm, TableRef
 from dbsay.pipeline.generate import Example
-from dbsay.tools import GlossaryTerm, Pattern, load_patterns
+from dbsay.tools import Pattern, load_patterns
 
 
 @dataclass(frozen=True)

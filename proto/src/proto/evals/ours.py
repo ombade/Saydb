@@ -15,14 +15,14 @@ from dbsay.config import BudgetConfig
 from dbsay.embeddings.fastembed_impl import FastEmbedder
 from dbsay.errors import DbSayError, LLMUnavailable
 from dbsay.llm import CachedLLMClient, LLMClient, OpenAICompatClient, QuestionBudget
+from dbsay.models import GlossaryTerm
 from dbsay.pipeline.generate import SYSTEM_PROMPT_VERSION, Example, Refusal
 from dbsay.pipeline.orchestrator import Answer as PipelineAnswer
 from dbsay.pipeline.orchestrator import Catalog, Pipeline, PipelineConfig
 from dbsay.pipeline.understand import COMPLETENESS_VERSION, Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase
-from dbsay.store.sqlite import SqliteStore
-from dbsay.tools import GlossaryTerm
+from dbsay.store.sqlite import SqliteStateStore
 
 from proto.config import REPO_ROOT, load_settings
 from proto.db import connect, connect_mysql, connect_postgres
@@ -41,7 +41,7 @@ def build_pipeline(
 ) -> Pipeline:
     """Raises ValueError if the database isn't ingested or a verified query is an eval question."""
     database = options.dataset.header.db
-    store = SqliteStore(STATE / f"{database}.sqlite")
+    store = SqliteStateStore(STATE / f"{database}.sqlite")
     version = store.active_version(database)
     if version is None:
         raise ValueError(f"{database} is not ingested yet, run notebook 04 first")

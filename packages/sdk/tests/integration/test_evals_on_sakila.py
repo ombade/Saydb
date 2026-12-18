@@ -3,7 +3,7 @@
 import pytest
 from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.ingestion.pipeline import MySQLSource, ingest
-from dbsay.store.sqlite import SqliteStore
+from dbsay.store.sqlite import SqliteStateStore
 from proto.config import load_settings
 from proto.db import connect_mysql
 from proto.evals import run
@@ -37,7 +37,7 @@ def test_variants_are_refused():
 
 def test_sakila_can_be_ingested():
     connection = connect_mysql(load_settings())
-    store = SqliteStore(None)
+    store = SqliteStateStore(None)
     report = ingest(MySQLSource(connection, ["sakila"]), store, FakeEmbedder(), "sakila")
     connection.close()
     tables = {str(table.ref): table for table in store.tables(report.version_id)}

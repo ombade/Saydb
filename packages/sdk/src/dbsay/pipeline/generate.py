@@ -26,10 +26,10 @@ from pydantic import BaseModel, Field
 from dbsay.errors import BudgetExceeded, GenerationFailed
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.llm import LLMClient, LLMResponse, Message, QuestionBudget, ToolCall, ToolSpec
-from dbsay.models import Dialect, Frozen, TableRef
+from dbsay.models import Dialect, Frozen, GlossaryTerm, TableRef
 from dbsay.prompts import Prompt, load_prompt
 from dbsay.security.untrusted import wrap_untrusted
-from dbsay.tools import GlossaryTerm, Pattern, TableDetails, Toolbox
+from dbsay.tools import Pattern, TableDetails, Toolbox
 from dbsay.tools.base import json_schema, parse_arguments
 from dbsay.tools.glossary_lookup import describe_term
 from dbsay.tools.pattern_library import describe_pattern

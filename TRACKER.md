@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 4 | in progress |
+| 2. SDK | 26 | 6 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -566,11 +566,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 18 Dec 2026. Config, errors, public types and ids are in. `ask()` can also return a `Refusal`, which LLD 7 didn't have. Pydantic's own error text quotes values, so `DbSayConfig.load` raises `ConfigError` with setting names only.
 
 ### P2-03 · Interfaces and fakes
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-02
 - **Steps:** Protocols from LLD 6; `FakeLLMClient`, `FakeEmbedder` (hash-based, deterministic); a shared **contract test suite** for `StateStore` that any implementation must pass (reused in phase 3).
 - **Done when:** mypy strict passes; fakes have their own tests.
+- **Notes:** Protocols in `store/base.py`, `jobs/base.py`, `embeddings/base.py`, `llm/base.py`; the LLM and embedder protocols came from phase 1 unchanged. The embedder protocol has no `dim`: FastEmbedder only knows it after loading the model, and nothing needs it. Fakes: `FakeLLMClient`, `FakeEmbedder`, with tests in test_fakes.py. Contract suite: `tests/contract/store_contract.py`, 40 tests. Committed with P2-07.
 
 ### P2-04 · Security module
 - **Status:** done
@@ -598,11 +599,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** integration tests for each method on both databases; passing a plain string to `run_read` raises `TypeError`.
 
 ### P2-07 · SQLite state store
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:** `store/schema.sql`, schema version number with forward migrations, vector blobs, FTS5, atomic version activation, compare-and-set transitions.
 - **Done when:** passes the StateStore contract suite; concurrent transition test (two threads) lets exactly one win.
+- **Notes:** One file for all connections instead of one per connection, so a write request, its audit log and the schema live together. The write store from phase 1 merged into it. Ids are uuid7 strings, as phase 3 will use. Activation keeps the previous version until the next one, since a question may still be reading it. The contract runs in memory and on disk; eight threads race for one transition and one wins, and so do two stores on one file. The prototype's state files in .cache/state (integer ids, no user_version) are not converted: the new store refuses them rather than changing them. A conversion script is needed before the next eval run.
 
 ### P2-08 · Embeddings
 - **Status:** todo
