@@ -19,8 +19,10 @@ from pathlib import Path
 
 import psycopg
 import pymysql
-from dbsay.adapters.sql.common import ReadLimits, run_read
-from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
+from dbsay.adapters.base import ReadLimits
+from dbsay.adapters.sql.common import run_read
+from dbsay.adapters.sql.introspect_mysql import introspect_mysql
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
 from dbsay.errors import DbSayError
 from dbsay.guard import GuardContext, check
 from dbsay.guard.fanout import KeyFacts

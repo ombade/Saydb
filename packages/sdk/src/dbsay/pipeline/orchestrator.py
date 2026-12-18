@@ -4,14 +4,11 @@ Result rows go to the caller and to the result checks. They never go into a prom
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-import psycopg
-import pymysql
-
-from dbsay.adapters.sql.common import ReadLimits, ReadResult, run_read
+from dbsay.adapters.base import DatabaseAdapter, ReadLimits, ReadResult
 from dbsay.guard import GuardContext
 from dbsay.guard.fanout import KeyFacts
 from dbsay.llm import LLMClient, QuestionBudget
@@ -19,7 +16,6 @@ from dbsay.models import (
     ColumnProfile,
     Dialect,
     DistinctValues,
-    RawTable,
     Relationship,
     TableRecord,
     TableRef,
@@ -32,8 +28,6 @@ from dbsay.retrieval.hybrid import RetrievedTables, Retriever
 from dbsay.retrieval.knowledge import FoundKnowledge, KnowledgeBase
 from dbsay.tools import TableDetails, build_toolbox
 from dbsay.types import ResultWarning
-
-Connection = psycopg.Connection | pymysql.Connection
 
 
 @dataclass(frozen=True)
@@ -70,14 +64,9 @@ class Prepared:
 class Catalog:
     """Everything known about the tables of one database."""
 
-    def __init__(
-        self,
-        raw_tables: Iterable[RawTable],
-        records: Iterable[TableRecord],
-        links: Iterable[Relationship],
-    ) -> None:
-        self.raw = {table.ref: table for table in raw_tables}
+    def __init__(self, records: Iterable[TableRecord], links: Iterable[Relationship]) -> None:
         self.records = {table.ref: table for table in records}
+        self.raw = {ref: record.raw for ref, record in self.records.items()}
         self._inferred: dict[TableRef, list[Relationship]] = defaultdict(list)
         for link in links:
             if link.kind == "inferred":
@@ -145,7 +134,7 @@ class PipelineConfig:
 
 
 class Pipeline:
-    """One database. Needs a connection with the read credential for each question."""
+    """Answers questions about one database."""
 
     def __init__(
         self,
@@ -153,14 +142,14 @@ class Pipeline:
         catalog: Catalog,
         retriever: Retriever,
         knowledge: KnowledgeBase,
-        connect: Callable[[], Connection],
+        database: DatabaseAdapter,
         config: PipelineConfig | None = None,
     ) -> None:
         self._client = client
         self._catalog = catalog
         self._retriever = retriever
         self._knowledge = knowledge
-        self._connect = connect
+        self._database = database
         self._config = config or PipelineConfig()
         self._context = catalog.guard_context(
             self._config.default_schema, self._config.limits.row_cap, self._config.dialect
@@ -193,11 +182,7 @@ class Pipeline:
         draft = self._generate(prepared, calendar, assumptions, context, budget)
         if isinstance(draft, Refusal):
             return draft
-        connection = self._connect()
-        try:
-            result = run_read(connection, draft.guarded, config.limits)
-        finally:
-            connection.close()
+        result = self._database.run_read(draft.guarded, config.limits)
         warnings = self._check(draft, result, context)
         blocking = next((warning for warning in warnings if warning.blocking), None)
         if blocking is not None:

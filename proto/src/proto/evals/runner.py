@@ -14,8 +14,9 @@ from typing import Literal
 import psycopg
 import pymysql
 import sqlglot
-from dbsay.adapters.sql.common import ReadLimits, ReadResult, run_read
-from dbsay.adapters.sql.introspect import introspect_mysql
+from dbsay.adapters.base import ReadLimits, ReadResult
+from dbsay.adapters.sql.common import run_read
+from dbsay.adapters.sql.introspect_mysql import introspect_mysql
 from dbsay.errors import DbSayError, GuardRejected, LLMUnavailable
 from dbsay.guard import GUARD_VERSION, GuardContext, check
 from dbsay.models import TableRef

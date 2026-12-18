@@ -6,7 +6,7 @@ Everything later (retrieval, clarification, tools) has to score better than this
 import re
 from collections.abc import Iterable
 
-from dbsay.adapters.sql.introspect import introspect_postgres
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
 from dbsay.config import BudgetConfig
 from dbsay.errors import DbSayError, LLMUnavailable
 from dbsay.llm import CachedLLMClient, LLMClient, Message, OpenAICompatClient, QuestionBudget

@@ -6,14 +6,13 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from dbsay.adapters.sql.common import ReadResult
+from dbsay.adapters.base import ReadResult
 from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.errors import GenerationFailed
 from dbsay.guard import GuardContext
 from dbsay.ingestion.pipeline import ingest
 from dbsay.llm import FakeLLMClient
 from dbsay.models import GlossaryTerm, RawColumn, RawTable, TableRef, Turn
-from dbsay.pipeline import orchestrator as module
 from dbsay.pipeline.generate import Example, Refusal
 from dbsay.pipeline.orchestrator import Answer, Catalog, Clarification, Pipeline, PipelineConfig
 from dbsay.pipeline.understand import Calendar
@@ -66,21 +65,18 @@ def build(
     monkeypatch.setattr(
         "dbsay.ingestion.pipeline.profile_columns", lambda raw, _: _no_profiles(raw)
     )
-    monkeypatch.setattr(
-        module,
-        "run_read",
-        lambda *_: ReadResult(("status",), [(ROW_VALUE,)] * rows, False, 1.0),
-    )
     embedder = FakeEmbedder()
     store = SqliteStateStore(None)
     version = ingest(Source(), store, embedder, "shop").version_id
     client = FakeLLMClient(replies)
-    catalog = Catalog(TABLES, store.tables(version), store.relationships(version))
+    catalog = Catalog(store.tables(version), store.relationships(version))
     knowledge = KnowledgeBase(embedder, GLOSSARY, config=KnowledgeConfig(min_term_score=2))
-    connect: Any = lambda: SimpleNamespace(close=lambda: None)  # noqa: E731
+    database: Any = SimpleNamespace(
+        run_read=lambda *_: ReadResult(("status",), [(ROW_VALUE,)] * rows, False, 1.0)
+    )
     settings = PipelineConfig(tools=False, **config)
     retriever = Retriever(store, version, embedder)
-    return Pipeline(client, catalog, retriever, knowledge, connect, settings), client
+    return Pipeline(client, catalog, retriever, knowledge, database, settings), client
 
 
 def _no_profiles(raw: RawTable) -> dict[str, Any]:

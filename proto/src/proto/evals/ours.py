@@ -5,12 +5,12 @@
 The database has to be ingested first (notebook 04).
 """
 
-from contextlib import closing
 from dataclasses import replace
 from functools import partial
 
-from dbsay.adapters.sql.common import ReadLimits
-from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
+from dbsay.adapters.base import DatabaseAdapter, ReadLimits
+from dbsay.adapters.sql.mysql import MySQLAdapter
+from dbsay.adapters.sql.postgres import PostgresAdapter
 from dbsay.config import BudgetConfig
 from dbsay.embeddings.fastembed_impl import FastEmbedder
 from dbsay.errors import DbSayError, LLMUnavailable
@@ -25,7 +25,7 @@ from dbsay.retrieval.knowledge import KnowledgeBase
 from dbsay.store.sqlite import SqliteStateStore
 
 from proto.config import REPO_ROOT, load_settings
-from proto.db import connect, connect_mysql, connect_postgres
+from proto.db import connect_mysql, connect_postgres
 from proto.evals.dataset import load_glossary, load_verified_queries
 from proto.evals.leakage import find_leaks
 from proto.evals.models import Answer, Ask, Clarification, Error, SystemInfo, Usage
@@ -46,15 +46,12 @@ def build_pipeline(
     if version is None:
         raise ValueError(f"{database} is not ingested yet, run notebook 04 first")
     settings = load_settings()
+    database_adapter: DatabaseAdapter
     if database == "sakila":
         config = replace(config, dialect="mysql", default_schema="sakila")
-        with closing(connect_mysql(settings)) as mysql:
-            raw = list(introspect_mysql(mysql, ["sakila"]))
+        database_adapter = MySQLAdapter(partial(connect_mysql, settings))
     else:
-        with connect_postgres(settings, database) as connection:
-            raw = list(
-                introspect_postgres(connection, ["public"] if database == "pagila" else None)
-            )
+        database_adapter = PostgresAdapter(partial(connect_postgres, settings, database))
     embedder = FastEmbedder()
     verified = load_verified_queries(database)
     leaks = find_leaks(embedder, verified, options.dataset.questions)
@@ -70,14 +67,14 @@ def build_pipeline(
         client = CachedLLMClient(client, LLM_CACHE)
     return Pipeline(
         client,
-        Catalog(raw, store.tables(version), store.relationships(version)),
+        Catalog(store.tables(version), store.relationships(version)),
         Retriever(store, version, embedder),
         KnowledgeBase(
             embedder,
             terms if glossary else (),
             [Example(question=query.question, sql=query.sql) for query in verified],
         ),
-        partial(connect, settings, database),
+        database_adapter,
         replace(config, small_model=config.small_model or llm_config.small_model),
     )
 

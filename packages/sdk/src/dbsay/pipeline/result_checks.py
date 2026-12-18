@@ -10,7 +10,7 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
-from dbsay.adapters.sql.common import ReadResult
+from dbsay.adapters.base import ReadResult
 from dbsay.guard import GuardedQuery
 from dbsay.models import DistinctValues, TableRef
 from dbsay.types import ResultWarning

@@ -11,15 +11,12 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
-from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
-from dbsay.ingestion import relationships
-from dbsay.ingestion.relationships import (
-    MySQLOverlapReader,
-    OverlapReader,
-    PostgresOverlapReader,
-    declared_relationships,
-    infer_relationships,
-)
+from dbsay.adapters.sql import mysql, postgres
+from dbsay.adapters.sql.introspect_mysql import introspect_mysql
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
+from dbsay.adapters.sql.mysql import MySQLOverlapReader
+from dbsay.adapters.sql.postgres import PostgresOverlapReader
+from dbsay.ingestion.relationships import OverlapReader, declared_relationships, infer_relationships
 from dbsay.models import RawTable, Relationship, TableRef
 from proto.config import load_settings
 from proto.db import connect_mysql, connect_postgres
@@ -122,18 +119,18 @@ def test_postgres_check_is_read_only_and_timed(scale, monkeypatch):
     reader = PostgresOverlapReader(scale)
 
     def run(query: str) -> tuple[int, int]:
-        monkeypatch.setattr(relationships, "_overlap_query", lambda *_: query)
+        monkeypatch.setattr(postgres, "overlap_query", lambda *_: query)
         return reader.count_overlap(PAYMENT, "x", FILM, "x")
 
     assert run("select (current_setting('transaction_read_only') = 'on')::int, 2") == (1, 2)
-    monkeypatch.setattr(relationships, "SAMPLE_TIMEOUT_MS", 50)
+    monkeypatch.setattr(postgres, "SAMPLE_TIMEOUT_MS", 50)
     assert run("select 1, 1 from pg_sleep(5)") == (0, 0)
     assert run("select 3, 3") == (3, 3)  # the connection still works
 
 
 def test_mysql_check_is_read_only_and_timed(monkeypatch):
     def run(connection: pymysql.Connection, query: str) -> tuple[int, int]:
-        monkeypatch.setattr(relationships, "_overlap_query", lambda *_: query)
+        monkeypatch.setattr(mysql, "overlap_query", lambda *_: query)
         return MySQLOverlapReader(connection).count_overlap(PAYMENT, "x", FILM, "x")
 
     settings = load_settings()
@@ -142,7 +139,7 @@ def test_mysql_check_is_read_only_and_timed(monkeypatch):
         pytest.raises(pymysql.err.MySQLError, match="READ ONLY"),
     ):
         run(connection, "delete from sandbox.payment where false")
-    monkeypatch.setattr(relationships, "SAMPLE_TIMEOUT_MS", 50)
+    monkeypatch.setattr(mysql, "SAMPLE_TIMEOUT_MS", 50)
     rental = "sakila.rental"
     with connect_mysql(settings) as connection:
         slow = f"select count(*), sum(a.rental_id * b.rental_id) from {rental} a, {rental} b"  # noqa: S608

@@ -7,9 +7,12 @@ from pathlib import Path
 import psycopg
 import pymysql
 import pytest
-from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
+from dbsay.adapters.sql.introspect_mysql import introspect_mysql
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
+from dbsay.adapters.sql.mysql import MySQLValueReader
+from dbsay.adapters.sql.postgres import PostgresValueReader
 from dbsay.ingestion.hashing import structural_hash
-from dbsay.ingestion.sampling import MySQLValueReader, PostgresValueReader, profile_columns
+from dbsay.ingestion.sampling import profile_columns
 from dbsay.models import RawTable, TableRef
 from proto.config import load_settings
 from proto.db import connect_mysql, connect_postgres
@@ -140,17 +143,17 @@ def test_postgres_sampling_is_read_only_and_timed_on_autocommit(monkeypatch: pyt
         reader = PostgresValueReader(connection)
 
         def run(query: str) -> list[str]:
-            monkeypatch.setattr("dbsay.ingestion.sampling._first_query", lambda *_: query)
+            monkeypatch.setattr("dbsay.adapters.sql.postgres.first_query", lambda *_: query)
             return reader.first_values(TableRef(schema="public", name="film"), "title", 1)
 
         assert run("select current_setting('transaction_read_only')") == ["on"]
-        monkeypatch.setattr("dbsay.ingestion.sampling.SAMPLE_TIMEOUT_MS", 50)
+        monkeypatch.setattr("dbsay.adapters.sql.postgres.SAMPLE_TIMEOUT_MS", 50)
         assert run("select 'late' from pg_sleep(1)") == []
 
 
 def test_mysql_sampling_is_read_only(monkeypatch: pytest.MonkeyPatch):
     delete = "delete from sandbox.payment where false"
-    monkeypatch.setattr("dbsay.ingestion.sampling._first_query", lambda *_: delete)
+    monkeypatch.setattr("dbsay.adapters.sql.mysql.first_query", lambda *_: delete)
     with (
         connect_mysql(load_settings(), "write") as connection,
         pytest.raises(pymysql.err.MySQLError, match="READ ONLY"),

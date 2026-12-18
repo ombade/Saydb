@@ -7,7 +7,8 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from dbsay.adapters.sql.common import ReadLimits, run_read
+from dbsay.adapters.base import ReadLimits
+from dbsay.adapters.sql.common import run_read
 from dbsay.errors import QueryFailed, QueryTimeout
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef

@@ -107,12 +107,12 @@ src/dbsay/
 ├── ids.py                 # uuid7 helper
 ├── quoting.py             # quotes identifiers for each dialect
 ├── adapters/
-│   ├── base.py            # DatabaseAdapter protocol, shared models
-│   ├── registry.py        # dialect name -> adapter class
+│   ├── base.py            # DatabaseAdapter protocol, Source, shared models
+│   ├── registry.py        # connection string -> adapter, through the egress guard
 │   └── sql/
-│       ├── common.py      # shared SQL adapter logic
-│       ├── postgres.py
-│       ├── mysql.py
+│       ├── common.py      # run_read for either driver
+│       ├── postgres.py    # reads, value and overlap readers, PostgresAdapter
+│       ├── mysql.py       # the same for MySQL (needs the mysql extra)
 │       ├── introspect_pg.py
 │       ├── introspect_mysql.py
 │       └── privileges.py
@@ -280,19 +280,24 @@ These are the seams. Everything above them is shared; everything below is swappa
 
 ```python
 class DatabaseAdapter(Protocol):
-    dialect: str                                  # "postgres", "mysql", later "mongodb"
+    dialect: Dialect                              # "postgres", "mysql", later "mongodb"
+    writes_enabled: bool
 
     def check_connection(self) -> ConnectionInfo: ...
-    def check_privileges(self) -> PrivilegeReport: ...
-    def introspect(self, schemas: list[str] | None) -> Iterator[RawTable]: ...   # streamed, one table at a time
-    def sample_distinct(self, table: TableRef, column: str, limit: int, sample_rows: int) -> list[str] | None: ...
-    def explain(self, sql: str) -> ExplainResult: ...                          # no execution
-    def run_read(self, sql: str, params: Sequence[Any] | None, limits: ReadLimits) -> ReadResult: ...
-    def write_preview(self, plan: WritePlan, sample: int) -> WritePreviewData: ...
-    def run_write(self, plan: WritePlan, expected_ids_hash: str, limits: WriteLimits) -> WriteOutcome: ...
-    def cascade_info(self, table: TableRef) -> CascadeInfo: ...
+    def check_privileges(self, schemas: list[str] | None = None) -> PrivilegeReport: ...
+    def source(self, schemas: list[str] | None = None) -> ContextManager[Source]: ...
+        # one connection for ingestion: tables(), values (distinct values), overlaps (FK checks)
+    def run_read(self, guarded: GuardedQuery, limits: ReadLimits | None = None) -> ReadResult: ...
+    def explain(self, guarded: GuardedQuery, limits: ReadLimits | None = None) -> ExplainResult: ...
+    def preview_write(self, guarded: GuardedQuery, context: GuardContext,
+                      limits: WriteLimits) -> tuple[WritePreview, str]: ...   # preview, ids hash
+    def run_write(self, guarded: GuardedQuery, context: GuardContext, *, expected_rows: int,
+                  expected_ids: str, limits: WriteLimits,
+                  before_commit: Callable[[str], None]) -> str: ...        # transaction id
     def close(self) -> None: ...
 ```
+
+No connection is kept between calls; each opens its own through the egress guard (`adapters/registry.py`), which resolves and checks the host every time, so a failover to a new address is followed and checked. Cascades and triggers are part of `preview_write`. MySQL has no writes yet: its adapter raises `WritesDisabled`, and so does the guard for MySQL writes.
 
 `run_read` must only be called with a `GuardedQuery` object (a frozen wrapper that the guard alone constructs). The adapter rejects plain strings. This makes "every query passed the guard" a type-level fact, not a convention.
 

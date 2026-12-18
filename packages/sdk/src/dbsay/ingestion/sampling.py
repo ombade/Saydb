@@ -8,16 +8,12 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
-import psycopg
-import pymysql
-
 from dbsay.ingestion.pii import SAMPLE_SIZE, has_personal_name, has_personal_values, is_free_text
 from dbsay.models import ColumnProfile, Dialect, DistinctValues, Pii, RawTable, TableRef
 from dbsay.quoting import quote_identifier
 
 MAX_VALUE_LENGTH = 100
 SAMPLE_TIMEOUT_MS = 5_000
-MYSQL_TIMEOUT_ERRORS = {3024, 1317}
 CHOICE_TYPE = re.compile(
     r"text|tinytext|character|char|varchar|bpchar|enum|set|\"|[a-z_]+\.", re.IGNORECASE
 )
@@ -89,7 +85,7 @@ def _distinct(
 # The two queries. Names come from the catalog and are quoted; limits are integers.
 
 
-def _first_query(table: TableRef, column: str, limit: int, dialect: Dialect) -> str:
+def first_query(table: TableRef, column: str, limit: int, dialect: Dialect) -> str:
     name, source, text = _parts(table, column, dialect)
     return (
         f"select cast({name} as {text}) from {source}"  # noqa: S608
@@ -97,7 +93,7 @@ def _first_query(table: TableRef, column: str, limit: int, dialect: Dialect) -> 
     )
 
 
-def _distinct_query(
+def distinct_query(
     table: TableRef, column: str, limit: int, sample_rows: int, dialect: Dialect
 ) -> str:
     name, source, text = _parts(table, column, dialect)
@@ -113,63 +109,5 @@ def _parts(table: TableRef, column: str, dialect: Dialect) -> tuple[str, str, st
     return quote_identifier(column, dialect), source, "text" if dialect == "postgres" else "char"
 
 
-def _split(rows: Sequence[Sequence[Any]]) -> tuple[list[str], int]:
+def split_counts(rows: Sequence[Sequence[Any]]) -> tuple[list[str], int]:
     return [str(value) for value, _ in rows], int(rows[0][1]) if rows else 0
-
-
-class PostgresValueReader:
-    """Reads values in short read-only transactions. A slow column yields nothing, not an error."""
-
-    def __init__(self, connection: psycopg.Connection) -> None:
-        self._connection = connection
-
-    def first_values(self, table: TableRef, column: str, limit: int) -> list[str]:
-        return [value for (value,) in self._run(_first_query(table, column, limit, "postgres"))]
-
-    def distinct_values(
-        self, table: TableRef, column: str, limit: int, sample_rows: int
-    ) -> tuple[list[str], int]:
-        return _split(self._run(_distinct_query(table, column, limit, sample_rows, "postgres")))
-
-    def _run(self, query: str) -> list[tuple[Any, ...]]:
-        self._connection.rollback()
-        try:
-            # An explicit block, because `set local` does nothing on an autocommit connection.
-            with self._connection.transaction():
-                self._connection.execute("set transaction read only")
-                self._connection.execute(
-                    f"set local statement_timeout = {SAMPLE_TIMEOUT_MS}".encode()
-                )
-                return self._connection.execute(query.encode()).fetchall()
-        except psycopg.errors.QueryCanceled:
-            return []
-
-
-class MySQLValueReader:
-    """The same for MySQL, where the time limit is a hint on the statement."""
-
-    def __init__(self, connection: pymysql.Connection) -> None:
-        self._connection = connection
-
-    def first_values(self, table: TableRef, column: str, limit: int) -> list[str]:
-        return [value for (value,) in self._run(_first_query(table, column, limit, "mysql"))]
-
-    def distinct_values(
-        self, table: TableRef, column: str, limit: int, sample_rows: int
-    ) -> tuple[list[str], int]:
-        return _split(self._run(_distinct_query(table, column, limit, sample_rows, "mysql")))
-
-    def _run(self, query: str) -> Sequence[tuple[Any, ...]]:
-        hint = f"select /*+ MAX_EXECUTION_TIME({SAMPLE_TIMEOUT_MS}) */"
-        self._connection.rollback()
-        with self._connection.cursor() as cursor:
-            try:
-                cursor.execute("start transaction read only")
-                cursor.execute(query.replace("select", hint, 1))
-                return cursor.fetchall()
-            except pymysql.err.OperationalError as error:
-                if error.args[0] in MYSQL_TIMEOUT_ERRORS:
-                    return ()
-                raise
-            finally:
-                self._connection.rollback()

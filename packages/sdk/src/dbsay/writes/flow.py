@@ -7,10 +7,10 @@ how to find out what happened.
 """
 
 from collections.abc import Callable
-from contextlib import closing
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+from dbsay.adapters.base import DatabaseAdapter
 from dbsay.errors import (
     ApprovalExpired,
     DbSayError,
@@ -21,32 +21,26 @@ from dbsay.errors import (
     WritesDisabled,
 )
 from dbsay.guard import GuardContext, GuardedQuery, check
-from dbsay.guard.writes import parse_write
 from dbsay.store.base import StateStore
 from dbsay.store.sqlite import utc_now
-from dbsay.writes.database import Connect, open_connection
-from dbsay.writes.executor import run_write
 from dbsay.writes.hashing import hash_sql
 from dbsay.writes.models import WriteLimits, WriteOutcome, WriteRequest, WriteState
-from dbsay.writes.preview import build_preview
 
 
 class WriteFlow:
-    """The write flow for one connection. `connect_write` is None if it has no write credential."""
+    """The write flow for one connection."""
 
     def __init__(
         self,
         store: StateStore,
         connection_id: str,
-        connect_read: Connect,
-        connect_write: Connect | None,
+        database: DatabaseAdapter,
         limits: WriteLimits | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._store = store
         self._connection_id = connection_id
-        self._connect_read = connect_read
-        self._connect_write = connect_write
+        self._database = database
         self._limits = limits or WriteLimits()
         self._clock = clock
 
@@ -69,10 +63,7 @@ class WriteFlow:
         digest = hash_sql(guarded)
         if hash_sql(self._guard(guarded.sql, context)) != digest:
             raise GuardRejected("the statement can't be written out the same way twice")
-        with closing(open_connection(self._connect_read)) as connection:
-            preview, ids = build_preview(
-                connection, parse_write(guarded, context), context, self._limits
-            )
+        preview, ids = self._database.preview_write(guarded, context, self._limits)
         now = self._clock()
         request = WriteRequest(
             id=str(uuid4()),
@@ -132,7 +123,7 @@ class WriteFlow:
         ApprovalExpired, WriteConflict, QueryFailed and QueryTimeout with nothing changed, and
         WriteOutcomeUnknown if the write may have been saved.
         """
-        connect_write = self._write_credential()
+        self._write_credential()
         request = self._load(request_id)
         if not self._store.transition_write(
             request_id, WriteState.APPROVED, WriteState.EXECUTING, actor=executed_by
@@ -151,10 +142,8 @@ class WriteFlow:
 
         try:
             guarded = self._approved_sql(request, context)
-            run_write(
-                open_connection(connect_write),
+            self._database.run_write(
                 guarded,
-                parse_write(guarded, context),
                 context,
                 expected_rows=request.preview.affected_rows,
                 expected_ids=request.ids_hash,
@@ -177,13 +166,12 @@ class WriteFlow:
             ) from error
         return self._load(request_id)
 
-    def _write_credential(self) -> Connect:
-        if self._connect_write is None:
+    def _write_credential(self) -> None:
+        if not self._database.writes_enabled:
             raise WritesDisabled(
                 "writes are turned off, because this connection has no write credential",
                 hint="Set a write DSN that uses its own database role.",
             )
-        return self._connect_write
 
     def _guard(self, sql: str, context: GuardContext) -> GuardedQuery:
         decision = check(sql, context)

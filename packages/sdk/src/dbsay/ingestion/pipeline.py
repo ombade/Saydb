@@ -7,34 +7,20 @@ as it is done, and the next run starts from it.
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from math import ceil
-from typing import Protocol
 
 import numpy as np
-import psycopg
-import pymysql
 
-from dbsay.adapters.sql.introspect import introspect_mysql, introspect_postgres
+from dbsay.adapters.base import Source
 from dbsay.embeddings.base import Embedder, Vectors
 from dbsay.errors import GenerationFailed, LLMUnavailable
 from dbsay.ingestion.chunker import chunk_table
 from dbsay.ingestion.describer import BATCH_TABLES, batches, describe, link_names
 from dbsay.ingestion.hashing import structural_hash
-from dbsay.ingestion.relationships import (
-    MySQLOverlapReader,
-    OverlapReader,
-    PostgresOverlapReader,
-    declared_relationships,
-    infer_relationships,
-)
-from dbsay.ingestion.sampling import (
-    MySQLValueReader,
-    PostgresValueReader,
-    ValueReader,
-    profile_columns,
-)
+from dbsay.ingestion.relationships import declared_relationships, infer_relationships
+from dbsay.ingestion.sampling import ValueReader, profile_columns
 from dbsay.llm import LLMClient
 from dbsay.models import Chunk, ColumnRecord, RawTable, Relationship, TableRecord
 from dbsay.store.base import StateStore
@@ -44,42 +30,6 @@ logger = logging.getLogger(__name__)
 TOKENS_PER_CHARACTER = 0.3
 PROMPT_TOKENS = 400  # the instructions and the reply's schema, in every call
 REPLY_TOKENS_PER_TABLE = 90
-
-
-class Source(Protocol):
-    """The database to ingest. Reads go through the read credential only."""
-
-    def tables(self) -> Iterable[RawTable]: ...
-
-    @property
-    def values(self) -> ValueReader: ...
-
-    @property
-    def overlaps(self) -> OverlapReader: ...
-
-
-class PostgresSource:
-    def __init__(self, connection: psycopg.Connection, schemas: list[str] | None = None) -> None:
-        self._connection = connection
-        self._schemas = schemas
-        self.values = PostgresValueReader(connection)
-        self.overlaps = PostgresOverlapReader(connection)
-
-    def tables(self) -> Iterable[RawTable]:
-        return introspect_postgres(self._connection, self._schemas)
-
-
-class MySQLSource:
-    def __init__(self, connection: pymysql.Connection, databases: list[str]) -> None:
-        self._connection = connection
-        self._databases = databases
-        self.values = MySQLValueReader(connection)
-        self.overlaps = MySQLOverlapReader(connection)
-
-    def tables(self) -> Iterable[RawTable]:
-        tables = list(introspect_mysql(self._connection, self._databases))
-        self._connection.rollback()  # the readers start their own read-only transactions
-        return tables
 
 
 @dataclass(frozen=True)
@@ -156,7 +106,14 @@ def _record(
     digest = structural_hash(raw)
     earlier = known.get((str(raw.ref), digest))
     if earlier is not None:
-        return earlier.model_copy(update={"row_estimate": raw.row_estimate})
+        # Keys and indexes aren't part of the hash, so they are taken fresh every time.
+        return earlier.model_copy(
+            update={
+                "row_estimate": raw.row_estimate,
+                "foreign_keys": raw.foreign_keys,
+                "indexes": raw.indexes,
+            }
+        )
     profiles = profile_columns(raw, reader)
     columns = []
     for column in raw.columns:
@@ -166,6 +123,7 @@ def _record(
                 name=column.name,
                 data_type=column.data_type,
                 nullable=column.nullable,
+                default=column.default,
                 comment=column.comment,
                 pii=profile.pii,
                 distinct_values=profile.distinct.values if profile.distinct else None,
@@ -180,6 +138,8 @@ def _record(
         comment=raw.comment,
         row_estimate=raw.row_estimate,
         struct_hash=digest,
+        foreign_keys=raw.foreign_keys,
+        indexes=raw.indexes,
     )
 
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from dbsay.adapters.sql.introspect import introspect_postgres
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
 from dbsay.guard import GuardContext, check
 from dbsay.guard.functions_pg import ALLOWED_CLASSES, ALLOWED_NAMES
 from dbsay.models import TableRef

@@ -10,6 +10,7 @@ from uuid import UUID
 
 import psycopg
 import pytest
+from dbsay.adapters.sql.postgres import PostgresAdapter
 from dbsay.errors import (
     ApprovalExpired,
     ConnectionFailed,
@@ -195,12 +196,12 @@ def no_database() -> psycopg.Connection:
 
 @pytest.fixture
 def flow(store: SqliteStateStore, clock: Clock) -> WriteFlow:
-    return WriteFlow(store, "pagila", no_database, no_database, clock=clock)
+    return WriteFlow(store, "pagila", PostgresAdapter(no_database, no_database), clock=clock)
 
 
 def test_writes_are_disabled_without_a_write_credential(store: SqliteStateStore):
     store.create_write(make_request(state=WriteState.APPROVED))
-    flow = WriteFlow(store, "pagila", no_database, None)
+    flow = WriteFlow(store, "pagila", PostgresAdapter(no_database))
     with pytest.raises(WritesDisabled):
         flow.propose(write("delete from rental where true"), context(RENTAL), "ana")
     with pytest.raises(WritesDisabled):
@@ -264,7 +265,7 @@ def test_late_approval_and_late_execution(
 
 def test_requests_of_another_connection_are_out_of_reach(store: SqliteStateStore, clock: Clock):
     store.create_write(make_request(state=WriteState.APPROVED))
-    other = WriteFlow(store, "scale", no_database, no_database, clock=clock)
+    other = WriteFlow(store, "scale", PostgresAdapter(no_database, no_database), clock=clock)
     with pytest.raises(WriteConflict, match="no write request"):
         other.execute("w1", context(RENTAL), "ana")
     assert store.write("w1") == make_request(state=WriteState.APPROVED)

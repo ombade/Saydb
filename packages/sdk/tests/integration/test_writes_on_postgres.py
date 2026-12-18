@@ -18,7 +18,8 @@ from typing import Any
 
 import psycopg
 import pytest
-from dbsay.adapters.sql.introspect import introspect_postgres
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
+from dbsay.adapters.sql.postgres import PostgresAdapter
 from dbsay.errors import (
     ApprovalExpired,
     GuardRejected,
@@ -148,13 +149,12 @@ def store(tmp_path: Path) -> SqliteStateStore:
 
 
 def make_flow(shop: Shop, store: SqliteStateStore, **options: Any) -> WriteFlow:
-    settings: dict[str, Any] = {
-        "connect_read": lambda: shop.connect("read"),
-        # A different time zone from the read connection, which must not change the hash.
-        "connect_write": lambda: shop.connect("write", options="-c timezone=Asia/Kolkata"),
-        **options,
-    }
-    return WriteFlow(store, "shop", **settings)
+    read = options.pop("connect_read", lambda: shop.connect("read"))
+    # Another time zone than the read connection, which the key comparison must not notice.
+    write = options.pop(
+        "connect_write", lambda: shop.connect("write", options="-c timezone=Asia/Kolkata")
+    )
+    return WriteFlow(store, "shop", PostgresAdapter(read, write), **options)
 
 
 @pytest.fixture

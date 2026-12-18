@@ -4,10 +4,12 @@ from collections.abc import Iterator
 
 import psycopg
 import pytest
-from dbsay.adapters.sql.common import ReadLimits, run_read
-from dbsay.adapters.sql.introspect import introspect_postgres
+from dbsay.adapters.base import ReadLimits
+from dbsay.adapters.sql.common import run_read
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
+from dbsay.adapters.sql.postgres import PostgresValueReader
 from dbsay.guard import GuardContext, check
-from dbsay.ingestion.sampling import PostgresValueReader, profile_columns
+from dbsay.ingestion.sampling import profile_columns
 from dbsay.models import DistinctValues, RawTable, TableRef
 from dbsay.pipeline.result_checks import check_result
 from dbsay.types import ResultWarning

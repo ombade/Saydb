@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 8 | in progress |
+| 2. SDK | 26 | 9 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -592,11 +592,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** renamed to `GuardedQuery` with `language`. Hypothesis builds 500 statements per dialect with a write around, before, after or inside a query, plus 500 random word lists per dialect. The word lists found one gap: `select` with no columns was accepted and came out as SQL that sqlglot couldn't read back. It is now refused. All safety cases pass; coverage of `guard/` is above 90%.
 
 ### P2-06 · SQL adapters
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P2-04, P2-05
 - **Steps:** Postgres and MySQL adapters implementing every method in LLD 6.1, using egress pinning and TLS settings. `run_read` accepts only `GuardedQuery`.
 - **Done when:** integration tests for each method on both databases; passing a plain string to `run_read` raises `TypeError`.
+- **Notes:** Every method of LLD 6.1 on both databases, reached through the egress guard as a user would (test_adapters_on_databases.py, 22 tests). Changes to 6.1: `source()` hands ingestion one connection with its value and overlap readers, since a connection per column would mean thousands of TLS handshakes; cascades are part of `preview_write`. No connection is kept between calls, and each one resolves and checks the host again. pymysql is imported only for MySQL; the package imports without it. Open: MySQL writes. The guard has refused them since P1-19 and the MySQL adapter raises `WritesDisabled`. Doing them means a MySQL executor (no txid_status, so the unknown-outcome check works differently), MySQL cascade and trigger queries, and the two skipped safety cases. That is the one gap in PRD 6 for phase 2.
 
 ### P2-07 · SQLite state store
 - **Status:** done

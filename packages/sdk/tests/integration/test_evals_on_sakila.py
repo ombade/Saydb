@@ -1,8 +1,9 @@
 """The eval harness on MySQL. There are no variants, so only the base data is compared."""
 
 import pytest
+from dbsay.adapters.sql.mysql import MySQLSource
 from dbsay.embeddings.fake import FakeEmbedder
-from dbsay.ingestion.pipeline import MySQLSource, ingest
+from dbsay.ingestion.pipeline import ingest
 from dbsay.store.sqlite import SqliteStateStore
 from proto.config import load_settings
 from proto.db import connect_mysql

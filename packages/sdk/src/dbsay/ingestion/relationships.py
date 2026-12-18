@@ -9,11 +9,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from typing import Protocol
 
-import psycopg
-import pymysql
-
 from dbsay.ingestion.pii import words
-from dbsay.ingestion.sampling import MYSQL_TIMEOUT_ERRORS, SAMPLE_TIMEOUT_MS
 from dbsay.models import Dialect, RawColumn, RawTable, Relationship, TableRef
 from dbsay.quoting import quote_identifier
 
@@ -31,7 +27,6 @@ UNCHECKED_RATIO = 0.7
 MAX_CHECKED_ROWS = 50_000_000
 OVERLAP_SAMPLE_ROWS = 10_000
 OVERLAP_SAMPLE_VALUES = 200
-MYSQL_MIXED_COLLATIONS = 1267
 
 KEY_SUFFIXES = {"id", "fk", "key"}
 TYPE_FAMILIES = {
@@ -211,7 +206,7 @@ def _best(
     return None if best is None or tied else (best, best_confidence)
 
 
-def _overlap_query(
+def overlap_query(
     source: TableRef, column: str, target: TableRef, target_column: str, dialect: Dialect
 ) -> str:
     """Names come from the catalog and are quoted; limits are constants."""
@@ -227,52 +222,3 @@ def _overlap_query(
         f" limit {OVERLAP_SAMPLE_VALUES}) s"
         f" left join {quoted(target.schema_, target.name)} t on t.{quoted(target_column)} = s.v"
     )
-
-
-class PostgresOverlapReader:
-    """Counts in short read-only transactions. Rolls back whatever the connection had open."""
-
-    def __init__(self, connection: psycopg.Connection) -> None:
-        self._connection = connection
-
-    def count_overlap(
-        self, source: TableRef, column: str, target: TableRef, target_column: str
-    ) -> tuple[int, int]:
-        query = _overlap_query(source, column, target, target_column, "postgres")
-        self._connection.rollback()
-        try:
-            with self._connection.transaction():
-                self._connection.execute("set transaction read only")
-                self._connection.execute(
-                    f"set local statement_timeout = {SAMPLE_TIMEOUT_MS}".encode()
-                )
-                row = self._connection.execute(query.encode()).fetchone()
-        except (psycopg.errors.QueryCanceled, psycopg.errors.IndeterminateCollation):
-            return 0, 0
-        return (row[0], row[1]) if row else (0, 0)
-
-
-class MySQLOverlapReader:
-    """The same for MySQL, where the time limit is a hint on the statement."""
-
-    def __init__(self, connection: pymysql.Connection) -> None:
-        self._connection = connection
-
-    def count_overlap(
-        self, source: TableRef, column: str, target: TableRef, target_column: str
-    ) -> tuple[int, int]:
-        query = _overlap_query(source, column, target, target_column, "mysql")
-        hint = f"select /*+ MAX_EXECUTION_TIME({SAMPLE_TIMEOUT_MS}) */"
-        self._connection.rollback()
-        with self._connection.cursor() as cursor:
-            try:
-                cursor.execute("start transaction read only")
-                cursor.execute(query.replace("select", hint, 1))
-                row = cursor.fetchone()
-            except pymysql.err.OperationalError as error:
-                if error.args[0] in {*MYSQL_TIMEOUT_ERRORS, MYSQL_MIXED_COLLATIONS}:
-                    return 0, 0
-                raise
-            finally:
-                self._connection.rollback()
-        return (row[0], row[1]) if row else (0, 0)

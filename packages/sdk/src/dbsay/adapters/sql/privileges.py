@@ -6,11 +6,14 @@ the credential may do. It never tries a write to see what happens.
 
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import psycopg
-import pymysql
 
 from dbsay.quoting import quote_identifier
+
+if TYPE_CHECKING:
+    import pymysql
 
 NEW_ROLE = "dbsay_read"
 EXAMPLES = 3
@@ -149,7 +152,7 @@ SYSTEM_SCHEMAS = ("mysql", "information_schema", "performance_schema", "sys")
 
 
 def check_mysql(
-    connection: pymysql.Connection, schemas: list[str] | None = None
+    connection: "pymysql.Connection", schemas: list[str] | None = None
 ) -> PrivilegeReport:
     """Check the connected user. `schemas` limits the fix script; the default is all of them."""
     with connection.cursor() as cursor:

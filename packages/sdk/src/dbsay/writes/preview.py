@@ -7,7 +7,8 @@ from typing import Any
 import psycopg
 from sqlglot import exp
 
-from dbsay.adapters.sql.common import ReadLimits, run_read
+from dbsay.adapters.base import ReadLimits
+from dbsay.adapters.sql.common import run_read
 from dbsay.errors import DbSayError, GuardRejected
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.guard.writes import DIALECT, Assignment, ParsedWrite, SampleColumn, preview_select
