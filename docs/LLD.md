@@ -243,6 +243,7 @@ class RetrievalConfig(BaseModel):
     keep_best: int = 3
     max_bridge_tables: int = 5
     hub_penalty: float = 0.5
+    max_context_tokens: int = 8_000    # 9.6: schema in the prompt; tables past it are named only
 
 class EgressConfig(BaseModel):
     enabled: bool = True               # on everywhere by default; library users can turn it off
@@ -664,6 +665,8 @@ Prompt rules: a term defined in the glossary is not ambiguous. Reasonable defaul
 ### 9.6 Generation agent loop
 
 System prompt `generate_system.v1.md`: dialect, rules (use only given tables, qualify columns, no `SELECT *`, add `ORDER BY` with `LIMIT`, respect glossary definitions, state assumptions), the schema context, glossary, few-shot examples (verified queries first, then patterns).
+
+The schema context (`retrieval/context.py`) describes tables in retrieval order until about `max_context_tokens` are used, counting 0.3 tokens per character. Tables after that are listed by name, and the model can fetch them with `lookup_schema`. The first table is always described in full. Tables the caller can't see are neither described nor named.
 
 Tools exposed: `validate_sql`, `lookup_schema`, `lookup_glossary`, `dialect_help`, `find_patterns`, and two final ones: `submit_sql(sql, explanation, assumptions)` and `cannot_answer(reason)`. The tables used come from the guard, not from the model.
 

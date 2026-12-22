@@ -131,6 +131,7 @@ class PipelineConfig:
     dialect: Dialect = "postgres"
     default_schema: str = "public"  # on MySQL the database
     limits: ReadLimits = field(default_factory=ReadLimits)
+    max_context_tokens: int = 8_000
 
 
 class Pipeline:
@@ -250,6 +251,7 @@ class Pipeline:
                 glossary=found.glossary,
                 examples=found.examples,
                 patterns=found.patterns,
+                max_context_tokens=self._config.max_context_tokens,
             ),
             context,
             budget,

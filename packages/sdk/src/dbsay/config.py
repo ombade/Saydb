@@ -88,6 +88,8 @@ class RetrievalConfig(Section):
     max_bridge_tables: int = 5
     hub_penalty: float = 0.5
     methods: tuple[Literal["vector", "keyword"], ...] = ("vector", "keyword")
+    # Tables past this many tokens of schema are named, not described; the model can look them up.
+    max_context_tokens: int = 8_000
 
 
 class EgressConfig(Section):

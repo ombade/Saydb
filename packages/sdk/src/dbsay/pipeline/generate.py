@@ -28,12 +28,12 @@ from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.llm import LLMClient, LLMResponse, Message, QuestionBudget, ToolCall, ToolSpec
 from dbsay.models import Dialect, Frozen, GlossaryTerm, TableRef
 from dbsay.prompts import Prompt, load_prompt
+from dbsay.retrieval.context import schema_context
 from dbsay.security.untrusted import wrap_untrusted
 from dbsay.tools import Pattern, TableDetails, Toolbox
 from dbsay.tools.base import json_schema, parse_arguments
 from dbsay.tools.glossary_lookup import describe_term
 from dbsay.tools.pattern_library import describe_pattern
-from dbsay.tools.schema_lookup import describe_table
 from dbsay.tools.validate_tool import describe_rejection
 
 logger = logging.getLogger(__name__)
@@ -74,6 +74,7 @@ class Knowledge(Frozen):
     glossary: tuple[GlossaryTerm, ...] = ()
     examples: tuple[Example, ...] = ()
     patterns: tuple[Pattern, ...] = ()
+    max_context_tokens: int = 8_000
 
 
 @dataclass(frozen=True)
@@ -175,11 +176,9 @@ def generate(
 
 def _system_message(knowledge: Knowledge, context: GuardContext, *, with_tools: bool) -> Message:
     """The rules come first and don't depend on the question, so providers can cache them."""
-    tables = [
-        describe_table(details, context)
-        for details in knowledge.tables
-        if context.permits(details.table.ref)
-    ]
+    tables, left_out = schema_context(knowledge.tables, context, knowledge.max_context_tokens)
+    if left_out:
+        tables.append(f"Also found, look them up if needed: {', '.join(left_out)}")
     # An example the guard refuses is out of date, or uses a table this caller may not see.
     examples = [
         f"Question: {example.question}\nSQL: {example.sql}"

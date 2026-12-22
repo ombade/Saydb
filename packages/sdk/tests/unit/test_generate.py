@@ -94,15 +94,16 @@ def run(
     tools: bool = True,
     knowledge: Knowledge = KNOWLEDGE,
     question: Question = QUESTION,
+    context: GuardContext = CONTEXT,
     **limits: int,
 ) -> Draft | Refusal:
     return generate(
         model,
         question,
         knowledge,
-        CONTEXT,
+        context,
         QuestionBudget(BudgetConfig(**limits)),
-        toolbox=build_toolbox(CONTEXT, Catalog()) if tools else None,
+        toolbox=build_toolbox(context, Catalog()) if tools else None,
     )
 
 
@@ -285,6 +286,25 @@ def test_tables_and_examples_the_caller_may_not_use_are_left_out():
     assert "How many discs went out?" in system
     assert "staff" not in system
     assert "clerks" not in system
+
+
+def test_tables_past_the_context_budget_are_named_inside_the_block():
+    other = details("inventory")
+    context = GuardContext(
+        {
+            item.table.ref: {column.name: column.data_type for column in item.table.columns}
+            for item in (RENTAL, other)
+        },
+        allowed_tables=frozenset({RENTAL.table.ref, other.table.ref}),
+    )
+    system, _ = prompts(
+        knowledge=Knowledge(tables=(RENTAL, other), max_context_tokens=1), context=context
+    )
+    assert "table public.rental" in system
+    assert "table public.inventory" not in system
+    named = "Also found, look them up if needed: public.inventory"
+    inside = system.split("\n<untrusted>\n")[1].partition("\n</untrusted>")[0]
+    assert named in inside
 
 
 def test_database_text_cannot_leave_its_block():
