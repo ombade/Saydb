@@ -778,7 +778,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `proto/` deleted and dropped from the uv workspace, mypy path and Makefile. The six phase 1 notebooks moved unchanged to `notebooks/archive/`; `notebooks/README.md` says they imported `proto` and no longer run as written, and maps each import to its place in `dbsay.evals`. They weren't rewritten, so their Result cells stay a record of what was measured with that code. No Python file imports `proto`. 2202 unit and integration tests pass; coverage unchanged (guard 98.7%, security 98.5%, writes 98.3%, rest 95.3%).
 
 ### P2-25 · Phase 2 report
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** all P2 tasks above
 - **Steps:** `docs/reports/phase-2.md`: API surface, metrics, test counts and coverage, known limits.
