@@ -695,7 +695,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. Spans now carry the prompt labels and models of their calls. Log fields live in a context variable (the one piece of module state in the SDK; it holds nothing between questions), and `TraceFields` copies them onto records for any handler. `format_trace()`/`print_trace()` write to a stream, not `print`. The leak test runs a failing query whose error holds the DSN, a guard retry, an answer and a write whose preview holds an email address, then searches captured logs, record attributes, every trace and the config repr for the planted password, API key, email and result value. 1543 unit tests pass.
 
 ### P2-17 · Public client
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P2-14, P2-15, P2-16
 - **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples. Pass the pipeline a `SchemaRefresher` that re-runs ingestion (added from P2-13), and pass `retrieval.max_context_tokens` through to `PipelineConfig` (from P2-11a).
