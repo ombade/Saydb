@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 17 | in progress |
+| 2. SDK | 27 | 18 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -703,11 +703,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `test_quickstart_on_pagila.py` takes the one Python block from the README and runs it unchanged: settings from `DBSAY_*` variables, real egress check, privilege check, ingestion, guard and read-only execution on Pagila, with a scripted model and the hash embedder swapped in (no real model calls in tests). It prints 16 rows, one per category, e.g. ('Action', 149). Seven unit tests with a fake adapter cover ask before and after ingestion, clarification, refusal, a write proposed, approved and run once, writes off, glossary and promotion, the refresh after a renamed column, and `connect()` refusing a credential that can write. `connect()` takes a `settings_file` instead of loose keyword settings; tests and notebooks can pass every part to the constructor.
 
 ### P2-18 · CLI
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-17
 - **Steps:** `dbsay init` (writes `dbsay.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
 - **Done when:** CLI smoke tests via `typer.testing` or `click.testing`.
+- **Notes:** 22 Dec 2026. Typer, from the existing `cli` extra; without it the command says which extra to install. `init` asks for the connection strings with hidden input and writes `dbsay.toml` with mode 0600; the API key stays in `DBSAY_LLM__API_KEY`. `ask` without a question is a conversation with one conversation id; a write proposal shows its preview and runs only after a yes. `eval run` moved to P2-19 with the harness. 8 smoke tests; 1558 unit tests pass. Also on 22 Dec, commit `b949602` fixed `test_slow_column_gives_nothing` (P2-10), which patched the timeout in the wrong module and passed only while the view was slower than 5 s.
 
 ### P2-19 · Evals on the SDK
 - **Status:** todo

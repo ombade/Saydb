@@ -29,6 +29,9 @@ dependencies = [
   "sqlglot==30.40.0", # the guard is tested against exactly this parser
 ]
 
+[project.scripts]
+dbsay = "dbsay.cli:main"
+
 [project.optional-dependencies]
 cli = ["typer>=0.16"]
 mysql = ["pymysql[rsa]>=1.1"] # rsa: MySQL 8 password login without TLS
