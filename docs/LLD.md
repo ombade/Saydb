@@ -469,7 +469,9 @@ class WriteProposal(BaseModel):
     trace_id: str
 ```
 
-`DbSay.ask()` returns `Answer | Clarification | Refusal | WriteProposal`. A `Refusal` has the question and a reason: the database doesn't hold the answer.
+`DbSay.ask()` returns `Answer | Clarification | Refusal | WriteProposal`.
+
+`DbSay` (`client.py`): `connect()` opens the adapter through the egress guard, checks the connection and refuses a read credential that can change data (`InsecureCredentials`, with the fix script as the hint) unless `allow_insecure_read_credentials` is set. `ingest()` and `refresh()` run ingestion as a job (`wait=False` for the background). `ask()`, `approve()`, `reject()` and `execute_write()` go to the pipeline, which is built on first use and again after each ingestion. Terms, verified queries, `feedback()` and `promote()` go to the `Curator`. The pipeline's refresher runs ingestion again, which re-reads every table's structure and redoes only the changed ones. State lives in `state_path/state.sqlite`, keyed by a connection id made from the read DSN without its password. A `Refusal` has the question and a reason: the database doesn't hold the answer.
 
 ---
 

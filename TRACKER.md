@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 16 | in progress |
+| 2. SDK | 27 | 17 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -695,11 +695,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. Spans now carry the prompt labels and models of their calls. Log fields live in a context variable (the one piece of module state in the SDK; it holds nothing between questions), and `TraceFields` copies them onto records for any handler. `format_trace()`/`print_trace()` write to a stream, not `print`. The leak test runs a failing query whose error holds the DSN, a guard retry, an answer and a write whose preview holds an email address, then searches captured logs, record attributes, every trace and the config repr for the planted password, API key, email and result value. 1543 unit tests pass.
 
 ### P2-17 · Public client
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-14, P2-15, P2-16
 - **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples. Pass the pipeline a `SchemaRefresher` that re-runs ingestion (added from P2-13), and pass `retrieval.max_context_tokens` through to `PipelineConfig` (from P2-11a).
 - **Done when:** the README quickstart code runs as a test against Pagila.
+- **Notes:** 22 Dec 2026. `test_quickstart_on_pagila.py` takes the one Python block from the README and runs it unchanged: settings from `DBSAY_*` variables, real egress check, privilege check, ingestion, guard and read-only execution on Pagila, with a scripted model and the hash embedder swapped in (no real model calls in tests). It prints 16 rows, one per category, e.g. ('Action', 149). Seven unit tests with a fake adapter cover ask before and after ingestion, clarification, refusal, a write proposed, approved and run once, writes off, glossary and promotion, the refresh after a renamed column, and `connect()` refusing a credential that can write. `connect()` takes a `settings_file` instead of loose keyword settings; tests and notebooks can pass every part to the constructor.
 
 ### P2-18 · CLI
 - **Status:** todo

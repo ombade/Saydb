@@ -241,6 +241,11 @@ class Pipeline:
         self._writes = writes
         self._use(catalog)
 
+    @property
+    def guard_context(self) -> GuardContext:
+        """The guard context of the current schema, for every table."""
+        return self._context
+
     def _use(self, catalog: Catalog) -> None:
         self._catalog = catalog
         self._context = catalog.guard_context(
