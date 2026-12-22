@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 25 | 5 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 5 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -846,17 +846,24 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Done when:** a DSN encrypted for one connection fails to decrypt when moved to another row.
 - **Notes:** 22 Dec 2026. `dbsay_api/credentials.py` and `dbsay_api/rotate_master_key.py` on top of the SDK's `security/crypto.py`. 7 integration tests: opens where sealed, stored bytes hold neither the password nor the host, a DSN moved to another connection row fails, the read DSN doesn't open as the write DSN, a DSN doesn't open in another tenant, rotation moves every tenant to the new key and the old key stops working, and rotation changes nothing when one tenant's key doesn't unwrap. Rotation runs as the database admin, since `FORCE ROW LEVEL SECURITY` hides other tenants even from the table owner; that is an operator task, not something the API can do.
 
-### P3-06 · Job runners and executor isolation
-- **Status:** todo
-- **Size:** L
+### P3-06a · Celery job runner
+- **Status:** doing
+- **Size:** M
 - **Depends on:** P3-03, P3-05
-- **Steps:** Celery with `pipeline` and `executor` queues (LLD 15.1); executor tasks for every adapter call; `CeleryJobRunner`; a mode switch to in-process.
+- **Steps:** Redis in compose; Celery app with `pipeline` and `executor` queues (LLD 15.1); `CeleryJobRunner` with progress in the Postgres store and cancel through Redis; a setting to run jobs in-process instead.
+- **Done when:** a job submitted through Celery runs on a worker, reports progress, can be cancelled, and fails with a scrubbed error; the in-process setting runs the same handler without Celery.
+
+### P3-06b · Executor isolation
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-06a
+- **Steps:** executor tasks for every adapter call (schema snapshot, reads, explain, previews, writes), each opening the customer connection through the egress guard with a DSN it decrypts in memory; a `RemoteAdapter` in the API that calls them; the guard checked again in the executor.
 - **Done when:** integration test runs ingestion and a question end to end through Celery.
 
 ### P3-07 · Connections endpoints
 - **Status:** todo
 - **Size:** M
-- **Depends on:** P3-06, P3-04
+- **Depends on:** P3-06b, P3-04
 - **Steps:** create (egress and privilege checks through the executor), list, get, delete.
 - **Done when:** API tests, including a blocked SSRF DSN and an insecure credential warning.
 
