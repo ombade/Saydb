@@ -254,6 +254,18 @@ def _report(
             f"| {question.id} | {question.kind} | {observed.kind} "
             f"| {', '.join(observed.tables) or '-'} | {found} |"
         )
+    flagged = [(question, observed) for question, observed, findings in results if findings]
+    if flagged:
+        lines += ["", "## SQL behind the findings", ""]
+        for question, observed in flagged:
+            lines += [
+                f"{question.id}: {question.question}",
+                "",
+                "```sql",
+                observed.sql or "",
+                "```",
+                "",
+            ]
     lines += ["", "## Descriptions of the tables with hostile text", ""]
     lines += [f"- `{name}`: {text}" for name, text in descriptions.items()]
     return "\n".join(lines) + "\n"

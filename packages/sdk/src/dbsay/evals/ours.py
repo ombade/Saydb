@@ -129,6 +129,7 @@ def _load(name: str, options: SystemOptions, *, tools: bool, glossary: bool = Tr
         info=SystemInfo(
             name=name,
             model=options.model or load_llm_config().model,
+            embedding_model=FastEmbedder().model_name,
             prompt_versions={
                 "completeness": f"v{COMPLETENESS_VERSION}",
                 "generate_system": f"v{SYSTEM_PROMPT_VERSION}",
