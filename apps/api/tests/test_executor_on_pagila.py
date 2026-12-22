@@ -10,14 +10,13 @@ import os
 import secrets
 import time
 from collections.abc import Iterator
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
 import pytest
 from celery.contrib.testing.worker import start_worker
 from dbsay import DbSay, DbSayConfig
-from dbsay.config import EgressConfig, LLMConfig
+from dbsay.config import LLMConfig
 from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.errors import DecryptionFailed, EgressBlocked, GuardRejected, WriteConflict
 from dbsay.evals.local import USERS, connect_postgres, load_settings
@@ -41,22 +40,16 @@ from dbsay_api.worker.ingestion import INGEST, Ingestion
 from dbsay_api.worker.jobs import CeleryJobRunner
 from dbsay_api.worker.remote import RemoteAdapter, schema_read_context
 from dbsay_api.worker.snapshot import SnapshotOptions
-from dotenv import dotenv_values
 from platform_urls import PlatformUrls
 from redis import Redis
 from sqlalchemy import Engine, text
+from worker_support import local_egress, pagila_dsn, redis_url
 
 pytestmark = pytest.mark.integration
 
 FILMS_PER_CATEGORY = (
     "select c.name, count(*) as films from category c"
     " join film_category fc on fc.category_id = c.category_id group by c.name order by c.name"
-)
-# The executor is allowed loopback only, where the compose databases listen, on their port.
-EGRESS = EgressConfig(
-    allow_cidrs=("127.0.0.1/32",),
-    allowed_ports=(load_settings().ports["pagila"],),
-    require_tls=False,
 )
 SHOP = """
 create schema shop;
@@ -66,18 +59,6 @@ grant usage on schema shop to dbsay_read, dbsay_write;
 grant select on shop.customer to dbsay_read;
 grant select, update on shop.customer to dbsay_write;
 """
-
-
-def redis_url() -> str:
-    values = {**dotenv_values(Path(__file__).parents[3] / ".env"), **os.environ}
-    port = values.get("DBSAY_REDIS_PORT") or 56379
-    return f"redis://:{values['DBSAY_REDIS_PASSWORD']}@127.0.0.1:{port}/0"
-
-
-def dsn(role: str, database: str = "pagila", host: str = "127.0.0.1") -> str:
-    settings = load_settings()
-    user, password = USERS[role], settings.passwords[role]  # type: ignore[index]
-    return f"postgresql://{user}:{password}@{host}:{settings.ports['pagila']}/{database}"
 
 
 @pytest.fixture(scope="module")
@@ -104,7 +85,7 @@ def app(engine: Engine, keys: LocalKeyProvider, redis: Redis) -> Iterator[DbSayC
     app = make_celery(redis_url())
     ingestion = Ingestion(app, engine, redis, FakeEmbedder())
     app.context = WorkerContext(
-        redis=redis, engine=engine, handlers={INGEST: ingestion}, keys=keys, egress=EGRESS
+        redis=redis, engine=engine, handlers={INGEST: ingestion}, keys=keys, egress=local_egress()
     )
     with start_worker(
         app,
@@ -167,7 +148,7 @@ def ingested(
     app: DbSayCelery, engine: Engine, keys: LocalKeyProvider, redis: Redis
 ) -> SealedConnection:
     tenant = new_tenant(engine, keys)
-    sealed = add_connection(engine, keys, tenant, dsn("read"))
+    sealed = add_connection(engine, keys, tenant, pagila_dsn("read"))
     jobs = CeleryJobRunner(app, PostgresStateStore(engine, tenant), tenant, redis)
     payload = {"tenant_id": tenant, "connection_id": sealed.connection_id, "schemas": ["public"]}
 
@@ -259,7 +240,7 @@ def test_a_blocked_address_is_never_connected_to(
     app: DbSayCelery, engine: Engine, keys: LocalKeyProvider, redis: Redis
 ):
     tenant = new_tenant(engine, keys)
-    sealed = add_connection(engine, keys, tenant, dsn("read", host="169.254.169.254"))
+    sealed = add_connection(engine, keys, tenant, pagila_dsn("read", host="169.254.169.254"))
 
     with pytest.raises(EgressBlocked):
         RemoteAdapter(app, redis, sealed).check_connection()
@@ -268,7 +249,7 @@ def test_a_blocked_address_is_never_connected_to(
 def test_a_connection_moved_to_another_tenant_does_not_open(
     app: DbSayCelery, engine: Engine, keys: LocalKeyProvider, redis: Redis
 ):
-    sealed = add_connection(engine, keys, new_tenant(engine, keys), dsn("read"))
+    sealed = add_connection(engine, keys, new_tenant(engine, keys), pagila_dsn("read"))
     other = new_tenant(engine, keys)
     with tenant_transaction(engine, other) as connection:
         wrapped = connection.execute(
@@ -308,8 +289,8 @@ def shop(
         engine,
         keys,
         new_tenant(engine, keys),
-        dsn("read", shop_database),
-        dsn("write", shop_database),
+        pagila_dsn("read", shop_database),
+        pagila_dsn("write", shop_database),
     )
     return RemoteAdapter(app, redis, sealed)
 

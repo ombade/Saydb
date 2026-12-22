@@ -9,6 +9,7 @@ from fastapi import Request
 from sqlalchemy import Engine
 
 from dbsay_api.auth.github import GitHubOAuth
+from dbsay_api.databases import DatabaseOpener
 from dbsay_api.settings import ApiSettings
 
 
@@ -24,6 +25,7 @@ class Services:
     engine: Engine | None = None
     github: GitHubOAuth | None = None
     keys: KeyProvider | None = None
+    databases: DatabaseOpener | None = None
     clock: Callable[[], datetime] = field(default=utc_now)
 
 

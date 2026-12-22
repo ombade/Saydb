@@ -216,6 +216,16 @@ def test_the_redis_url_stays_out_of_repr():
     assert "queue-password" not in repr(settings)
 
 
+def test_egress_settings_come_from_the_environment():
+    settings = ApiSettings.from_environment(
+        {"DBSAY_API_EGRESS_ALLOW_CIDRS": "10.0.0.0/8", "DBSAY_API_EGRESS_REQUIRE_TLS": "false"}
+    )
+
+    assert settings.egress().allow_cidrs == ("10.0.0.0/8",)
+    assert settings.egress().require_tls is False
+    assert ApiSettings().egress().require_tls is True
+
+
 def test_wrong_settings_are_named_without_their_values():
     with pytest.raises(ConfigError, match="DBSAY_API_MAX_BODY_BYTES") as raised:
         ApiSettings.from_environment({"DBSAY_API_MAX_BODY_BYTES": "lots"})

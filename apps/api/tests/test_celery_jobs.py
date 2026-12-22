@@ -1,9 +1,7 @@
 """Jobs through Celery and Redis, on a real worker thread, with state in the Postgres store."""
 
-import os
 import time
 from collections.abc import Iterator, Mapping
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -17,10 +15,10 @@ from dbsay_api.platform_db import engine_for, tenant_transaction
 from dbsay_api.store import PostgresStateStore
 from dbsay_api.worker.celery_app import DbSayCelery, WorkerContext, make_celery
 from dbsay_api.worker.jobs import CeleryJobRunner, CeleryJobs, JobRunners
-from dotenv import dotenv_values
 from platform_urls import PlatformUrls
 from redis import Redis
 from sqlalchemy import Engine, text
+from worker_support import redis_url
 
 pytestmark = pytest.mark.integration
 
@@ -51,12 +49,6 @@ def waiting(payload: Mapping[str, Any], control: JobControl) -> str:
 
 
 HANDLERS = {"count": counting, "refuse": refused, "crash": crashing, "wait": waiting}
-
-
-def redis_url() -> str:
-    values = {**dotenv_values(Path(__file__).parents[3] / ".env"), **os.environ}
-    port = values.get("DBSAY_REDIS_PORT") or 56379
-    return f"redis://:{values['DBSAY_REDIS_PASSWORD']}@127.0.0.1:{port}/0"
 
 
 @pytest.fixture(scope="module")

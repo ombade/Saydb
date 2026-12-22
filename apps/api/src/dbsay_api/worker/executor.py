@@ -17,11 +17,13 @@ from typing import Any, Literal
 from celery import Task
 from dbsay.adapters.base import ConnectionInfo, DatabaseAdapter, ExplainResult
 from dbsay.adapters.registry import open_adapter
+from dbsay.config import EgressConfig
 from dbsay.errors import ConfigError, DbSayError, GuardRejected, WriteConflict
 from dbsay.guard import GuardContext, GuardedQuery, check
+from dbsay.security.crypto import KeyProvider
 from pydantic import SecretStr
 
-from dbsay_api.credentials import open_sealed
+from dbsay_api.credentials import SealedConnection, open_sealed
 from dbsay_api.worker import wire
 from dbsay_api.worker.celery_app import DbSayCelery, WorkerContext
 from dbsay_api.worker.snapshot import SnapshotOptions, record_snapshot
@@ -192,12 +194,21 @@ def _answer(
 def _open(context: WorkerContext, sealed_wire: Sealed) -> DatabaseAdapter:
     if context.keys is None:
         raise ConfigError("the executor started without the master key")
-    sealed = wire.sealed_from_wire(sealed_wire)
-    read = open_sealed(context.keys, sealed, "read")
+    return open_sealed_adapter(context.keys, context.egress, wire.sealed_from_wire(sealed_wire))
+
+
+def open_sealed_adapter(
+    keys: KeyProvider, egress: EgressConfig, sealed: SealedConnection
+) -> DatabaseAdapter:
+    """Decrypt the DSNs in memory and open an adapter whose connections go through egress.
+
+    Raises DecryptionFailed, EgressBlocked, ConnectionFailed and ConfigError.
+    """
+    read = open_sealed(keys, sealed, "read")
     if read is None:
         raise ConfigError("the connection has no read credential")
-    write = open_sealed(context.keys, sealed, "write")
-    adapter = open_adapter(SecretStr(read), SecretStr(write) if write else None, context.egress)
+    write = open_sealed(keys, sealed, "write")
+    adapter = open_adapter(SecretStr(read), SecretStr(write) if write else None, egress)
     if adapter.dialect != sealed.dialect:
         adapter.close()
         raise ConfigError("the connection string is for another kind of database than recorded")

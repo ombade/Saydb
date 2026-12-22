@@ -1057,10 +1057,10 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | POST | `/v1/auth/tenant` | switch the session to another tenant the user belongs to | any |
 | POST | `/v1/auth/test-login` | sign in without GitHub; only with `DBSAY_API_TEST_LOGIN=true`, never in production | public |
 | GET | `/v1/me` | current user and memberships | any |
-| POST | `/v1/connections` | create (runs egress + privilege check, stores encrypted DSNs) | admin |
+| POST | `/v1/connections` | create: the executor runs the egress, connection and privilege checks before anything is stored; DSNs stored encrypted. A read credential that can change data is stored as `insecure` with a warning and fix script, or refused with `insecure_credentials` when `DBSAY_API_REFUSE_INSECURE_CREDENTIALS=true` | admin |
 | GET | `/v1/connections` | list | any |
 | GET | `/v1/connections/{id}` | details, privilege report, active version | any |
-| DELETE | `/v1/connections/{id}` | remove | admin |
+| DELETE | `/v1/connections/{id}` | remove, with everything the store keeps for it; the audit log keeps `connection.created` and `connection.deleted` | admin |
 | POST | `/v1/connections/{id}/ingest` | start ingestion, returns job id and estimate | admin |
 | GET | `/v1/jobs/{id}` | job status and progress | any |
 | POST | `/v1/jobs/{id}/cancel` | cancel | admin |
@@ -1117,6 +1117,7 @@ The executor (`dbsay_api.worker.executor`, `remote`, `snapshot`, `wire`):
 - Answers come back as `{"ok": ...}` or `{"error": {type, message, hint, sqlstate}}`. Only classes from `dbsay.errors` are rebuilt; an unexpected error comes back as `ConnectionFailed` naming its type, never its text. Row values Kombu's JSON can't carry are sent as text (bytes as `\x` hex).
 - Executor tasks are acknowledged on arrival and never redelivered, and expire when the caller stops waiting (60 s; 900 s for a snapshot). A timeout raises `ConnectionFailed`.
 - Writes: before COMMIT the executor pushes the transaction id to `dbsay:write:<handshake>:transaction` and waits up to 30 s on `dbsay:write:<handshake>:go`. The API passes the id to the write flow's `before_commit`, then answers `commit`; if that raises, it answers `stop` and the executor rolls back. A timeout after `commit` was sent raises `WriteOutcomeUnknown`.
+- Without `DBSAY_API_REDIS_URL` the API opens connections itself (`LocalOpener`), with the master key and the same egress settings (`DBSAY_API_EGRESS_ALLOW_CIDRS`, `DBSAY_API_EGRESS_REQUIRE_TLS`). That is for one-process setups only.
 
 ---
 

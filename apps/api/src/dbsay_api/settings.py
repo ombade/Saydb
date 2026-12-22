@@ -4,6 +4,7 @@ import os
 from collections.abc import Mapping
 from typing import Literal, Self
 
+from dbsay.config import EgressConfig
 from dbsay.errors import ConfigError
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, model_validator
 
@@ -16,6 +17,10 @@ class ApiSettings(BaseModel):
     `cors_origins` is empty by default: the dashboard calls the API on its own origin
     (ADR 0005). `test_login` turns on the sign-in used by end-to-end tests and is refused in
     production. Without `redis_url`, jobs run in a thread pool inside the API process.
+
+    `egress_*` limit where a single-process setup connects; the executor reads the same
+    variables. `refuse_insecure_credentials` turns the warning about a read credential that can
+    change data into a refusal (PRD section 4).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -31,6 +36,9 @@ class ApiSettings(BaseModel):
     github_redirect_uri: str = "http://localhost:5173/api/v1/auth/github/callback"
     test_login: bool = False
     redis_url: SecretStr | None = None
+    egress_allow_cidrs: tuple[str, ...] = ()
+    egress_require_tls: bool = True
+    refuse_insecure_credentials: bool = False
 
     @model_validator(mode="after")
     def _safe_for_production(self) -> Self:
@@ -39,6 +47,11 @@ class ApiSettings(BaseModel):
         if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("jwt_secret must be at least 32 characters")
         return self
+
+    def egress(self) -> EgressConfig:
+        return EgressConfig(
+            allow_cidrs=self.egress_allow_cidrs, require_tls=self.egress_require_tls
+        )
 
     @classmethod
     def from_environment(cls, environment: Mapping[str, str] | None = None) -> Self:

@@ -24,12 +24,17 @@ def tenant_data_key(connection: Connection, keys: KeyProvider, tenant_id: str) -
 
     Raises DecryptionFailed if the tenant can't be seen or its key doesn't unwrap.
     """
+    return keys.unwrap(wrapped_data_key(connection, tenant_id), tenant_context(tenant_id))
+
+
+def wrapped_data_key(connection: Connection, tenant_id: str) -> bytes:
+    """The tenant's data key, still wrapped. Raises DecryptionFailed if it can't be seen."""
     wrapped = connection.execute(
         text("select wrapped_data_key from tenants where id = :id"), {"id": tenant_id}
     ).scalar_one_or_none()
     if wrapped is None:
         raise DecryptionFailed("the workspace's key can't be found")
-    return keys.unwrap(bytes(wrapped), tenant_context(tenant_id))
+    return bytes(wrapped)
 
 
 def seal_dsn(

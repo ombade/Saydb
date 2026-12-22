@@ -3,19 +3,23 @@
 import os
 from collections.abc import Sequence
 
-from dbsay.security.crypto import MASTER_KEY_VARIABLE, LocalKeyProvider
+from dbsay.security.crypto import MASTER_KEY_VARIABLE, KeyProvider, LocalKeyProvider
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from redis import Redis
 
 from dbsay_api.auth.dependencies import require_csrf_header
 from dbsay_api.auth.github import HttpGitHub
 from dbsay_api.auth.routes import auth_router, me_router
+from dbsay_api.connections.routes import connections_router
+from dbsay_api.databases import DatabaseOpener, LocalOpener, RemoteOpener
 from dbsay_api.errors import install_error_handlers
 from dbsay_api.health import ReadinessCheck, health_router
 from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId
 from dbsay_api.platform_db import engine_for
 from dbsay_api.services import Services
 from dbsay_api.settings import ApiSettings
+from dbsay_api.worker.celery_app import make_celery
 
 
 def services_from(settings: ApiSettings) -> Services:
@@ -34,7 +38,18 @@ def services_from(settings: ApiSettings) -> Services:
         engine=engine_for(url.get_secret_value()) if url else None,
         github=github,
         keys=keys,
+        databases=_databases(settings, keys),
     )
+
+
+def _databases(settings: ApiSettings, keys: KeyProvider | None) -> DatabaseOpener | None:
+    """The executor when a queue is configured; otherwise this process, if it has the key."""
+    if settings.redis_url is not None:
+        url = settings.redis_url.get_secret_value()
+        return RemoteOpener(make_celery(url), Redis.from_url(url))
+    if keys is not None:
+        return LocalOpener(keys, settings.egress())
+    return None
 
 
 def create_app(
@@ -57,6 +72,7 @@ def create_app(
     app.include_router(health_router(readiness))
     app.include_router(auth_router())
     app.include_router(me_router())
+    app.include_router(connections_router())
     # Added last runs first: the request id exists before any other middleware can fail, and
     # CatchUnexpected sits closest to the routes so its answer still gets the id and CORS.
     app.add_middleware(CatchUnexpected)
