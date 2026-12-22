@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 25 | 2 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 25 | 3 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -822,11 +822,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. New compose service `platform` (pgvector image, port 55434) with roles `dbsay_owner` and `dbsay_app`; their passwords come from `scripts/init_env.py`. Migration 0001 creates the 18 tables, policies and grants; deviations from the LLD sketch are listed in LLD 14.2 (store tables keep the SDK record as jsonb, chunks keyed by the SDK chunk id, `app_tenant()` with `nullif` because a finished `SET LOCAL` leaves an empty string that a cast would reject). 13 integration tests, each module on a fresh database: forged tenant id on insert and on update, another tenant's rows invisible and unchangeable, no tenant means no rows, the setting doesn't outlive its transaction, audit log append-only, app role not owner and without BYPASSRLS, can't disable RLS, every table with `tenant_id` has a forced policy, migrations down and up. New dependencies of apps/api: SQLAlchemy 2 (Core) and Alembic, both named in LLD 2. Two test folders now have a `conftest.py`, so mypy checks `apps/api/tests` in its own call.
 
 ### P3-03 · Postgres state store
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-02
 - **Steps:** `PostgresStateStore` implementing the SDK protocol with tenancy.
 - **Done when:** passes the same StateStore contract suite as SQLite.
+- **Notes:** 22 Dec 2026. `dbsay_api/store.py`, one tenant per instance, each call in a `tenant_transaction`. Passes the 40-test contract (80 runs counting both fixtures' parametrised cases), with a new tenant per test, plus two tenancy tests: another tenant sees and changes nothing, and two tenants can use the same write id and idempotency key. Found by the contract: unique keys in the store tables didn't include the tenant, so two tenants with a connection named alike collided on `one_active_version`; every store key now starts with `tenant_id`. Migration 0001 was edited in place rather than followed by 0002, because no platform database exists outside the tests. Vectors go to pgvector in its text form, so no pgvector client library is needed. Keyword search uses Postgres text search (`simple` config, `ts_rank`) where SQLite uses FTS5 with BM25 and Porter stemming, so `films` doesn't match `film` here; noted for P3-10 to check against the retrieval tests. Database errors become `StateStoreFailed` with the driver's error type only, never its message.
 
 ### P3-04 · Auth and tenancy
 - **Status:** todo

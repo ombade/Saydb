@@ -1,7 +1,11 @@
 """Platform tables, row-level security and grants (LLD 14.2).
 
+Every key and unique index of a store table starts with tenant_id: the SDK's ids are only
+unique within one tenant, and a collision would also tell one tenant that another's id exists.
 Store tables keep the SDK's own record as jsonb next to the columns that are queried, like the
-SQLite store, so the Postgres store (P3-03) converts nothing.
+SQLite store, so the Postgres store converts nothing. Their ids and connection ids are text, as
+the SDK treats them: opaque strings it makes itself. Removing a connection removes its store
+rows in code, since there is no foreign key to follow.
 """
 
 from alembic import op
@@ -52,17 +56,19 @@ create table connections (
 create index connections_by_tenant on connections (tenant_id);
 
 create table schema_versions (
-  id uuid primary key,
+  id text primary key,
+  seq bigint generated always as identity,  -- creation order; the clock can repeat in tests
   tenant_id uuid not null,
-  connection_id uuid not null references connections on delete cascade,
+  connection_id text not null,
   status text not null check (status in ('building', 'active', 'partial', 'retired', 'failed')),
   created_at timestamptz not null default now(),
   activated_at timestamptz
 );
-create unique index one_active_version on schema_versions (connection_id) where status = 'active';
+create unique index one_active_version on schema_versions (tenant_id, connection_id)
+  where status = 'active';
 create table db_tables (
   tenant_id uuid not null,
-  schema_version_id uuid not null references schema_versions on delete cascade,
+  schema_version_id text not null references schema_versions on delete cascade,
   ref text not null,
   struct_hash text not null,
   record jsonb not null,
@@ -71,51 +77,51 @@ create table db_tables (
 create table relationships (
   id bigint generated always as identity primary key,
   tenant_id uuid not null,
-  schema_version_id uuid not null references schema_versions on delete cascade,
+  schema_version_id text not null references schema_versions on delete cascade,
   record jsonb not null,
   confirmed boolean
 );
 create index relationships_by_version on relationships (schema_version_id);
 create table chunks (
   tenant_id uuid not null,
-  schema_version_id uuid not null references schema_versions on delete cascade,
-  connection_id uuid not null,
+  schema_version_id text not null references schema_versions on delete cascade,
   id text not null,
   kind text not null,
   ref text not null,
   text text not null,
   model text not null,
-  embedding vector(384) not null,
+  embedding vector not null,  -- no fixed size: the embedding model is a setting
   tsv tsvector generated always as (to_tsvector('simple', text)) stored,
   primary key (schema_version_id, id)
 );
-create index chunks_by_connection on chunks (connection_id, kind);
+create index chunks_by_version on chunks (schema_version_id, kind);
 create index chunks_by_text on chunks (text, model);
 create index chunks_tsv on chunks using gin (tsv);
 -- no ANN index on purpose: exact search filtered by connection (PRD section 6)
 
 create table ingestion_jobs (
-  id uuid primary key,
+  id text not null,
   tenant_id uuid not null,
-  connection_id uuid not null references connections on delete cascade,
+  connection_id text not null,
   record jsonb not null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  primary key (tenant_id, id)
 );
-create index ingestion_jobs_by_connection on ingestion_jobs (connection_id, created_at);
+create index ingestion_jobs_by_connection on ingestion_jobs (tenant_id, connection_id, created_at);
 
 create table glossary_terms (
   tenant_id uuid not null,
-  connection_id uuid not null references connections on delete cascade,
+  connection_id text not null,
   name text not null,  -- the term in lower case, so it can't be added twice
   record jsonb not null,
-  primary key (connection_id, name)
+  primary key (tenant_id, connection_id, name)
 );
 create table verified_queries (
   id text not null,
   tenant_id uuid not null,
-  connection_id uuid not null references connections on delete cascade,
+  connection_id text not null,
   record jsonb not null,
-  primary key (connection_id, id)
+  primary key (tenant_id, connection_id, id)
 );
 create table table_permissions (
   tenant_id uuid not null,
@@ -135,17 +141,17 @@ create table conversations (
 create table messages (
   id bigint generated always as identity primary key,
   tenant_id uuid not null,
-  connection_id uuid not null,
+  connection_id text not null,
   conversation_id text not null,
   record jsonb not null,
   created_at timestamptz not null default now()
 );
-create index messages_by_conversation on messages (connection_id, conversation_id, id);
+create index messages_by_conversation on messages (tenant_id, connection_id, conversation_id, id);
 
 create table write_requests (
-  id uuid primary key,
+  id text not null,
   tenant_id uuid not null,
-  connection_id uuid not null references connections on delete cascade,
+  connection_id text not null,
   requested_by text not null,
   approved_by text,
   approval_kind text,
@@ -154,11 +160,13 @@ create table write_requests (
   sql_hash text not null,
   preview jsonb not null,
   ids_hash text not null,
-  idempotency_key text unique not null,
+  idempotency_key text not null,
   expires_at timestamptz not null,
   outcome jsonb,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (tenant_id, id),
+  unique (tenant_id, idempotency_key)
 );
 create table audit_log (
   id bigint generated always as identity primary key,
@@ -166,17 +174,19 @@ create table audit_log (
   at timestamptz not null default now(),
   actor text not null,
   action text not null,
-  subject text,
+  subject text,  -- the write request id for write events
   details jsonb not null
 );
+create index audit_log_by_subject on audit_log (tenant_id, subject, id);
 create table traces (
-  id uuid primary key,
+  id text not null,
   tenant_id uuid not null,
-  connection_id uuid not null,
+  connection_id text not null,
   created_at timestamptz not null default now(),
-  record jsonb not null
+  record jsonb not null,
+  primary key (tenant_id, id)
 );
-create index traces_by_time on traces (connection_id, created_at);
+create index traces_by_time on traces (tenant_id, connection_id, created_at);
 create table usage_daily (
   tenant_id uuid not null,
   day date not null,
