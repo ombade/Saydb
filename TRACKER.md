@@ -958,7 +958,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `traces.py`, `usage.py`, and `audit.py` (now both `record_audit` and the `/v1/audit` router). The four older copies of the audit insert now call `record_audit`. New audit action `ingestion.started`, since a refresh can spend model calls. `test_activity_api.py` (5 integration tests) runs every sensitive action on a throwaway database with an inferred relationship and checks one row each: 9 connection-level actions plus `previewed`, `approved` and `executed` on the write, and `connection.deleted`. Write events keep the state as their action (`approved`, not `write.approved`), because the SDK's SQLite store and its contract tests use those names. 1635 unit and 207 API integration tests pass.
 
 ### P3-16 · Compose full profile with network isolation
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-06b
 - **Steps:** networks per LLD 15.1; `platform` network internal.
