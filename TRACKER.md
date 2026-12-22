@@ -753,7 +753,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** the owner has read both and their comments are addressed.
 
 ### P2-22 · Examples
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P2-17
 - **Steps:** `examples/` with a notebook using the SDK, a script, and a tiny FastAPI integration.
