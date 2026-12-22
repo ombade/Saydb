@@ -935,7 +935,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `dbsay_api/writes.py` puts the SDK's `WriteFlow` behind `/v1/writes`; the adapter comes from the `DatabaseOpener`, so with Redis the write runs in the executor. 6 integration tests in `test_writes_api.py` on a throwaway database where `dbsay_write` may update only `shop.customer`. The statement decrements a value, so the row shows how many times it ran: once after two executes with different keys. Decisions the LLD left open: reject is the requester or an admin (LLD said "any involved", which has no approver yet at that point); the key is required but not stored, because the request's state already stops a second run; an analyst can't see a write request on tables hidden from them, even in the list. 1629 unit and 186 API integration tests pass.
 
 ### P3-13 · Glossary, verified queries, feedback endpoints
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P3-10
 - **Done when:** API tests for each.
