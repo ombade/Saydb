@@ -1254,7 +1254,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.2 Full stack (phase 3)
 
-The `platform` database runs with the sample databases under plain `make up`, so integration tests can use it. Compose profile `full` adds `redis`, `api`, `pipeline-worker`, `executor`, `web`, with the networks in 15.1.
+The `platform` database and `redis` run with the sample databases under plain `make up`, so integration tests can use them. Compose profile `full` (`make up-full`) adds `migrate` (one-shot, owner role), `api`, `pipeline-worker` and `executor`, all from `infra/deploy/api.Dockerfile`, with the networks in 15.1 (`web` comes with P3-17). Workers start with `python -m dbsay_api.worker pipeline|executor`; the executor refuses to start if it is given `DBSAY_API_DATABASE_URL`. The platform database and Redis are also on a `host` network that nothing else joins, because Docker publishes no port of a container that is only on internal networks. The full stack uses Redis database 1, because the integration tests run their own workers on database 0 and would otherwise lose tasks to the compose workers. `make check-isolation` proves the isolation with TCP probes, each refusal paired with a control that must connect.
 
 ### 21.3 Demo (phase 4)
 

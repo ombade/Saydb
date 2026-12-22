@@ -852,7 +852,7 @@ source = { editable = "apps/api" }
 dependencies = [
     { name = "alembic" },
     { name = "celery", extra = ["redis"] },
-    { name = "dbsay" },
+    { name = "dbsay", extra = ["mysql"] },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "pyjwt" },
@@ -864,7 +864,7 @@ dependencies = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "celery", extras = ["redis"], specifier = ">=5.5" },
-    { name = "dbsay", editable = "packages/sdk" },
+    { name = "dbsay", extras = ["mysql"], editable = "packages/sdk" },
     { name = "fastapi", specifier = ">=0.120" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "pyjwt", specifier = ">=2.10" },

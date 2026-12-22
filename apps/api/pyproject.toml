@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
   "alembic>=1.16",
   "celery[redis]>=5.5",
-  "dbsay",
+  "dbsay[mysql]", # the executor opens MySQL connections too
   "fastapi>=0.120",
   "httpx>=0.28",
   "pyjwt>=2.10",

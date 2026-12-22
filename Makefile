@@ -2,7 +2,7 @@ COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
 DATASET ?= pagila
 ARGS ?=
 
-.PHONY: setup hooks up down reset-db lint fmt typecheck test test-int eval clean
+.PHONY: setup hooks up up-full check-isolation down reset-db lint fmt typecheck test test-int eval clean
 
 setup: ## install Python dependencies and git hooks
 	uv sync --locked
@@ -17,11 +17,17 @@ up: ## start the local databases, seeding them on first run
 	uv run python infra/sample-data/scale/generate.py
 	$(COMPOSE) up -d --wait
 
-down: ## stop the local databases
-	$(COMPOSE) down
+up-full: up ## the databases plus the api, the pipeline worker and the executor (LLD 15.1)
+	$(COMPOSE) --profile full up -d --build --wait
+
+check-isolation: ## prove the executor and the api can only reach their own networks
+	scripts/check_isolation.sh
+
+down: ## stop everything compose started
+	$(COMPOSE) --profile full down
 
 reset-db: ## delete the local database volumes and rebuild from scratch
-	$(COMPOSE) down --volumes
+	$(COMPOSE) --profile full down --volumes
 	$(MAKE) up
 
 lint:

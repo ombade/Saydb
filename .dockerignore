@@ -1,0 +1,10 @@
+# Only what the images need goes into the build context; never secrets or local state.
+*
+!pyproject.toml
+!uv.lock
+!packages/sdk/pyproject.toml
+!packages/sdk/README.md
+!packages/sdk/src/**
+!apps/api/pyproject.toml
+!apps/api/src/**
+**/__pycache__

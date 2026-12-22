@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 16 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 17 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -987,11 +987,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `traces.py`, `usage.py`, and `audit.py` (now both `record_audit` and the `/v1/audit` router). The four older copies of the audit insert now call `record_audit`. New audit action `ingestion.started`, since a refresh can spend model calls. `test_activity_api.py` (5 integration tests) runs every sensitive action on a throwaway database with an inferred relationship and checks one row each: 9 connection-level actions plus `previewed`, `approved` and `executed` on the write, and `connection.deleted`. Write events keep the state as their action (`approved`, not `write.approved`), because the SDK's SQLite store and its contract tests use those names. 1635 unit and 207 API integration tests pass.
 
 ### P3-16 · Compose full profile with network isolation
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-06b
 - **Steps:** networks per LLD 15.1; `platform` network internal.
 - **Done when:** a test script shows the executor cannot connect to the platform database and the api cannot connect to the sample customer databases.
+- **Notes:** 22 Dec 2026. `make up-full`, then `make check-isolation` (`scripts/check_isolation.sh`): 11 of 11 probes as expected. The executor can't reach the platform database by name, by either of its addresses, or through its published port on the host; the api and pipeline worker can't reach Pagila by name, address or published port; controls (executor to Redis and Pagila, api to platform) connect. New: `infra/deploy/api.Dockerfile` (one image, three commands), `dbsay_api/worker/__main__.py` (worker entrypoint; there was none, since tests start workers in-process), `.dockerignore` that admits only the two packages and the lock file. `make setup` now also writes a local `DBSAY_JWT_SECRET` and `DBSAY_MASTER_KEY`. `dbsay-api` depends on `dbsay[mysql]` so the executor can open MySQL. Found on the way: with the full stack up, the integration tests hung, because the compose workers took their tasks from the shared Redis; the stack now uses Redis database 1. uvicorn trusts `X-Forwarded-For` only from `FORWARDED_ALLOW_IPS`, so a client can't choose the address the rate limit counts. The old `dbsay_default` network had to be removed by hand once (`docker network rm dbsay_default`) because the new `customers` network takes its subnet. 1640 unit tests, 850 integration tests (`make test-int`, with the full stack running) pass.
 
 ### P3-17 · Web scaffold
 - **Status:** todo
