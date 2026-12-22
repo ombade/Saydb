@@ -1014,6 +1014,14 @@ create policy tenant_isolation on chunks
 
 The API connects as a role that is not the table owner and has no `BYPASSRLS`. Each request runs in a transaction that starts with `SET LOCAL app.tenant_id = '<id>'`. `audit_log` grants only `INSERT` and `SELECT` to the app role (append-only).
 
+As built (P3-02, migration `apps/api/src/dbsay_api/migrations/versions/0001_platform.py`, which is the source of truth for columns):
+
+- Roles: `dbsay_owner` owns the tables and runs migrations (`python -m dbsay_api.migrate`); `dbsay_app` is what the API and workers use. pgvector is installed by the server's init script, because it needs a superuser.
+- Policies compare with `app_tenant()`, which is `nullif(current_setting('app.tenant_id', true), '')::uuid`. After a `SET LOCAL` ends the setting reads as an empty string, not as missing, and a plain cast would raise; this way no tenant means no rows. `dbsay_api.platform_db.tenant_transaction` sets `app.tenant_id` and `app.user_id` with `set_config(..., true)`, local to the transaction.
+- `users` has no policy: a person exists before any tenant, and sign-in finds them by GitHub id. `memberships` is visible to its tenant and to its user (`user_id = app_user()`), so a person can list their tenants; it is writable only within the tenant. `tenants` is matched on `id`.
+- Store tables keep the SDK record as `jsonb` beside the queried columns, like the SQLite store: `db_tables` (`ref`, `struct_hash`, `record`), `relationships`, `ingestion_jobs`, `glossary_terms`, `verified_queries`, `messages` (conversation turns), `traces`. `chunks` is keyed by `(schema_version_id, id)` with the SDK's chunk id, and has a `model` column so vectors can be reused. `audit_log` has `subject` for the write request id.
+- An integration test fails if any table with a `tenant_id` column lacks a forced policy.
+
 Vector search query:
 
 ```sql
@@ -1213,7 +1221,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.2 Full stack (phase 3)
 
-Compose profile `full` adds `platform-db`, `redis`, `api`, `pipeline-worker`, `executor`, `web`, with the networks in 15.1.
+The `platform` database runs with the sample databases under plain `make up`, so integration tests can use it. Compose profile `full` adds `redis`, `api`, `pipeline-worker`, `executor`, `web`, with the networks in 15.1.
 
 ### 21.3 Demo (phase 4)
 

@@ -4,8 +4,10 @@ version = "0.0.0"
 description = "The hosted dbsay API (phase 3). Not published."
 requires-python = ">=3.12"
 dependencies = [
+  "alembic>=1.16",
   "dbsay",
   "fastapi>=0.120",
+  "sqlalchemy>=2.0",
   "uvicorn>=0.38",
 ]
 

@@ -34,7 +34,9 @@ fmt:
 
 typecheck:
 	uv run mypy --strict packages/sdk/src apps/api/src
-	uv run mypy packages/sdk/tests apps/api/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
+	uv run mypy packages/sdk/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
+	# Separately: both test folders have a top-level conftest, which mypy counts as one module.
+	uv run mypy apps/api/tests
 
 test: ## unit tests only
 	uv run pytest -m "not integration and not eval and not slow"

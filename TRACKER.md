@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 25 | 1 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 25 | 2 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -813,12 +813,13 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. Started before GATE-2 because the owner asked on 22 Dec for phase 3 to go on while they review phases 2 and 3 together; work is on `phase-3`, branched from `phase-2`. `apps/api` is the workspace package `dbsay_api`, type-checked with `--strict`. 20 tests: health, readiness, every error path, request ids, body limit (declared and chunked), CORS, settings. Found while testing: Starlette's catch-all exception handler answers and then re-raises, so the server logs the traceback, and its text could quote a DSN. A plain ASGI middleware (`CatchUnexpected`) catches it instead and logs only the type and path; the test runs with server exceptions raised to prove nothing escapes. Status codes and the API-only error codes are now in LLD 15. Settings come from `DBSAY_API_*` without pydantic-settings, to avoid a dependency for three fields.
 
 ### P3-02 · Platform database and RLS
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** P3-01
 - **Steps:** tables from LLD 14.2 via Alembic; an owner role for migrations and an app role without `BYPASSRLS`; RLS on every tenant table; append-only grants on `audit_log`.
 - **Done when:**
   - Tests: tenant A cannot read or write tenant B's rows with a forged id; a query without `app.tenant_id` set returns nothing or errors; the app role cannot update or delete audit rows.
+- **Notes:** 22 Dec 2026. New compose service `platform` (pgvector image, port 55434) with roles `dbsay_owner` and `dbsay_app`; their passwords come from `scripts/init_env.py`. Migration 0001 creates the 18 tables, policies and grants; deviations from the LLD sketch are listed in LLD 14.2 (store tables keep the SDK record as jsonb, chunks keyed by the SDK chunk id, `app_tenant()` with `nullif` because a finished `SET LOCAL` leaves an empty string that a cast would reject). 13 integration tests, each module on a fresh database: forged tenant id on insert and on update, another tenant's rows invisible and unchangeable, no tenant means no rows, the setting doesn't outlive its transaction, audit log append-only, app role not owner and without BYPASSRLS, can't disable RLS, every table with `tenant_id` has a forced policy, migrations down and up. New dependencies of apps/api: SQLAlchemy 2 (Core) and Alembic, both named in LLD 2. Two test folders now have a `conftest.py`, so mypy checks `apps/api/tests` in its own call.
 
 ### P3-03 · Postgres state store
 - **Status:** todo

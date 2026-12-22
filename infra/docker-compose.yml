@@ -1,4 +1,4 @@
-# Local sample databases for phases 0 to 2. Ports are bound to localhost only.
+# Local sample databases, and the platform database for phase 3. Ports are bound to localhost only.
 name: dbsay
 
 x-role-passwords: &role-passwords
@@ -48,6 +48,24 @@ services:
       retries: 10
       start_period: 180s
 
+  # dbsay's own database in phase 3 (LLD 14.2): tenants, connections, schema, write requests.
+  platform:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_DB: platform
+      POSTGRES_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
+      DBSAY_PLATFORM_OWNER_PASSWORD: ${DBSAY_PLATFORM_OWNER_PASSWORD:?run make setup}
+      DBSAY_PLATFORM_APP_PASSWORD: ${DBSAY_PLATFORM_APP_PASSWORD:?run make setup}
+    ports: ["127.0.0.1:${DBSAY_PLATFORM_PORT:-55434}:5432"]
+    volumes:
+      - platform-data:/var/lib/postgresql/data
+      - ./platform/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "platform"]
+      interval: 2s
+      retries: 10
+      start_period: 60s
+
   sakila:
     image: mysql:8.4
     environment:
@@ -77,3 +95,4 @@ volumes:
   pagila-data:
   scale-data:
   sakila-data:
+  platform-data:

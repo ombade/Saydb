@@ -9,7 +9,13 @@ import sys
 from pathlib import Path
 
 ENV_FILE = Path(__file__).parents[1] / ".env"
-LOCAL_PASSWORDS = ("DBSAY_ADMIN_PASSWORD", "DBSAY_READ_PASSWORD", "DBSAY_WRITE_PASSWORD")
+LOCAL_PASSWORDS = (
+    "DBSAY_ADMIN_PASSWORD",
+    "DBSAY_READ_PASSWORD",
+    "DBSAY_WRITE_PASSWORD",
+    "DBSAY_PLATFORM_OWNER_PASSWORD",
+    "DBSAY_PLATFORM_APP_PASSWORD",
+)
 
 
 def main() -> None:
