@@ -659,7 +659,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026, commit `12093f2`. The five tools, the dialect sheets and 25 patterns had moved in P2-09 with their tests. The patterns are one set written to run on both dialects; the integration test runs every pattern and dialect example on Postgres and MySQL (97 passed). Schema lookup tests cover hidden tables (same message as a missing one, not suggested for typos, links to them left out) and personal columns (values never shown). Found and fixed: the glossary permission check compared plain table names, so a term on a hidden `hr.staff` passed for a caller who may see `public.staff`. Hints are now compared with their schema; a hint whose tables can't be told is still left out.
 
 ### P2-13 · Pipeline and orchestrator
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P2-12
 - **Steps:** stages and `ask()` per LLD 9.1, conversation store, traces, result checks.
