@@ -1061,8 +1061,8 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | GET | `/v1/connections` | list | any |
 | GET | `/v1/connections/{id}` | details, privilege report, active version | any |
 | DELETE | `/v1/connections/{id}` | remove, with everything the store keeps for it; the audit log keeps `connection.created` and `connection.deleted` | admin |
-| POST | `/v1/connections/{id}/ingest` | start ingestion, returns job id and estimate | admin |
-| GET | `/v1/jobs/{id}` | job status and progress | any |
+| POST | `/v1/connections/{id}/ingest` | `{schemas?, describe, confirm}`. Without `confirm`: the estimate only (200), from table structures the executor reads without reading values (`estimate_before_reading`). With it: starts the job and returns job id and estimate (202), or the job already running for that connection. The job makes model calls only if the real estimate stays within 1.5 × the confirmed one | admin |
+| GET | `/v1/jobs/{id}` | job status and progress; progress is per stage (`message` names it), so it starts again at 0 when reading ends | any |
 | POST | `/v1/jobs/{id}/cancel` | cancel | admin |
 | GET | `/v1/connections/{id}/schema` | tables, descriptions, relationships (filtered by permissions) | any |
 | PATCH | `/v1/connections/{id}/tables/{table}` | edit description, PII flags | admin |

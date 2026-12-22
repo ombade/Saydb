@@ -7,7 +7,7 @@ as it is done, and the next run starts from it.
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from math import ceil
@@ -154,6 +154,23 @@ def ingest(
     )
 
 
+def estimate_before_reading(
+    raw: Sequence[RawTable],
+    known: Mapping[tuple[str, str], TableRecord],
+    options: IngestionOptions | None = None,
+) -> Estimate:
+    """The estimate `ingest()` gives, made from table structures alone, before any value is read.
+
+    `known` is `store.known_tables(connection_id)`. It comes out a little low when values are
+    sampled or relationships inferred, because both make the prompts longer.
+    """
+    options = options or IngestionOptions()
+    tables = [_record(table, known, _NO_VALUES, options)[0] for table in raw]
+    pending = [table for table in tables if table.description_source == "none"]
+    links = link_names(declared_relationships(raw))
+    return _estimate(tables, pending, list(batches(pending, links, options.batch_tables)))
+
+
 def _check(should_stop: Callable[[], bool]) -> None:
     if should_stop():
         raise Cancelled("ingestion was stopped; what it finished is kept for the next run")
@@ -176,7 +193,7 @@ _NO_VALUES = _NoValues()
 
 def _record(
     raw: RawTable,
-    known: dict[tuple[str, str], TableRecord],
+    known: Mapping[tuple[str, str], TableRecord],
     reader: ValueReader,
     options: IngestionOptions,
 ) -> tuple[TableRecord, str | None]:

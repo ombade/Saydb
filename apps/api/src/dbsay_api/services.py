@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from dbsay.llm.base import LLMClient
 from dbsay.security.crypto import KeyProvider
 from fastapi import Request
 from sqlalchemy import Engine
@@ -11,6 +12,7 @@ from sqlalchemy import Engine
 from dbsay_api.auth.github import GitHubOAuth
 from dbsay_api.databases import DatabaseOpener
 from dbsay_api.settings import ApiSettings
+from dbsay_api.worker.jobs import JobRunners
 
 
 def utc_now() -> datetime:
@@ -26,6 +28,8 @@ class Services:
     github: GitHubOAuth | None = None
     keys: KeyProvider | None = None
     databases: DatabaseOpener | None = None
+    jobs: JobRunners | None = None
+    llm: LLMClient | None = None  # without one, tables get no descriptions
     clock: Callable[[], datetime] = field(default=utc_now)
 
 

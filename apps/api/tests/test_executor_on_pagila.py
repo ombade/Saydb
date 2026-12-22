@@ -31,6 +31,7 @@ from dbsay_api.credentials import (
     seal_dsn,
     tenant_context,
 )
+from dbsay_api.databases import RemoteOpener
 from dbsay_api.migrate import upgrade
 from dbsay_api.platform_db import engine_for, tenant_transaction
 from dbsay_api.store import PostgresStateStore
@@ -83,7 +84,7 @@ def redis() -> Redis:
 def app(engine: Engine, keys: LocalKeyProvider, redis: Redis) -> Iterator[DbSayCelery]:
     """One worker for both queues, with threads: the ingestion task waits on executor tasks."""
     app = make_celery(redis_url())
-    ingestion = Ingestion(app, engine, redis, FakeEmbedder())
+    ingestion = Ingestion(RemoteOpener(app, redis), engine, FakeEmbedder())
     app.context = WorkerContext(
         redis=redis, engine=engine, handlers={INGEST: ingestion}, keys=keys, egress=local_egress()
     )

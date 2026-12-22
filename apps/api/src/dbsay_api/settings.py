@@ -39,6 +39,7 @@ class ApiSettings(BaseModel):
     egress_allow_cidrs: tuple[str, ...] = ()
     egress_require_tls: bool = True
     refuse_insecure_credentials: bool = False
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
 
     @model_validator(mode="after")
     def _safe_for_production(self) -> Self:

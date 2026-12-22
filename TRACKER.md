@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 8 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 9 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -871,11 +871,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. 13 API tests against a real executor worker and Pagila. The covered cases: create (the privilege report from the executor), 169.254.169.254 blocked with nothing stored, `file://` refused before anything is sent, `dbsay_write` given as the read credential (stored as `insecure` with its warning and fix script, or refused with 422 when `refuse_insecure_credentials` is on), a write DSN, isolation between workspaces, a bad id, analyst limits, delete with store rows and audit lines, no DSN in any response, and the in-process opener. Decided outside the LLD: unsafe credentials are stored with a warning by default, because the PRD says "flagged and warned" and makes refusing a setting. The executor is called between two short transactions, so no platform transaction stays open while it connects. Test helpers for Redis and Pagila moved to `apps/api/tests/worker_support.py`.
 
 ### P3-08 · Ingestion endpoints
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P3-07
 - **Steps:** start with estimate, job status, cancel.
 - **Done when:** API tests with progress moving to complete.
+- **Notes:** 22 Dec 2026. Decided outside the LLD, for the owner to review: the PRD wants the estimate confirmed before anything costs money, but the SDK only knows it after reading. So `POST /ingest` without `confirm` returns an estimate made from the table list and stored hashes (new SDK function `estimate_before_reading`, equal to `ingest()`'s own estimate when no values are sampled), and `confirm: true` starts the job. The job keeps to 1.5 × the confirmed model calls, because values read later make prompts longer; above that it keeps the tables without new descriptions. A start while a job is running returns that job. The ingestion handler now takes a `DatabaseOpener`, so it also runs in a single process. 8 API tests on Pagila: the estimate first with no job, a confirmed ingestion through Celery that reads, indexes and ends at 22 tables done (about 12 s), the running job returned again, cancel, analyst limits, other workspaces, an unknown job, and the cap with a model that must not be called. Two surprises. Progress is per stage, which the first version of the test assumed otherwise. "Unchanged" counts only described tables, so without a model a second estimate still lists every table to describe. The API has no model settings yet (`Services.llm`), so it doesn't describe tables until P3-10 adds them.
 
 ### P3-09 · Schema endpoints
 - **Status:** todo

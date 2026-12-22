@@ -13,6 +13,7 @@ from dbsay_api.auth.dependencies import (
     require_role,
     tenant_connection,
 )
+from dbsay_api.connections.ingestion import IngestOut, IngestRequest, start_ingestion
 from dbsay_api.connections.records import (
     ConnectionOut,
     NewConnection,
@@ -22,6 +23,7 @@ from dbsay_api.connections.records import (
     list_connections,
 )
 from dbsay_api.databases import DatabaseOpener
+from dbsay_api.jobs import jobs_of
 from dbsay_api.services import Services, services
 
 Found = Annotated[Services, Depends(services)]
@@ -66,6 +68,27 @@ def connections_router() -> APIRouter:
         connection_id: str, principal: CurrentPrincipal, connection: TenantConnection
     ) -> ConnectionOut:
         return get_connection(connection, connection_id)
+
+    @router.post("/{connection_id}/ingest")
+    def start(
+        connection_id: str,
+        request: IngestRequest,
+        principal: Admin,
+        found: Found,
+        response: Response,
+    ) -> IngestOut:
+        """Without `confirm`, the estimate only. With it, start reading the schema (202)."""
+        started = start_ingestion(
+            engine_of(found),
+            _databases(found),
+            jobs_of(found).for_tenant(principal.tenant_id),
+            principal,
+            connection_id,
+            request,
+            can_describe=found.llm is not None,
+        )
+        response.status_code = 202 if started.job is not None else 200
+        return started
 
     @router.delete("/{connection_id}", status_code=204)
     def remove(connection_id: str, principal: Admin, connection: TenantConnection) -> Response:

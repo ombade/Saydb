@@ -19,7 +19,14 @@ from dbsay.errors import (
 )
 from dbsay.ingestion.chunker import chunk_table
 from dbsay.ingestion.describer import Descriptions, batches
-from dbsay.ingestion.pipeline import Estimate, IngestionOptions, Progress, ingest, ready_version
+from dbsay.ingestion.pipeline import (
+    Estimate,
+    IngestionOptions,
+    Progress,
+    estimate_before_reading,
+    ingest,
+    ready_version,
+)
 from dbsay.jobs.base import Cancelled, JobStatus
 from dbsay.llm import FakeLLMClient, LLMResponse, Message
 from dbsay.models import Chunk, ColumnRecord, ForeignKey, RawColumn, RawTable, TableRecord, TableRef
@@ -398,3 +405,40 @@ def test_a_question_before_ingestion_says_how_far_it_is(store: SqliteStateStore)
         ready_version(store, "shop")
     version = ingest(FakeSource(CUSTOMER), store, FakeEmbedder(), "shop").version_id
     assert ready_version(store, "shop") == version
+
+
+def test_the_estimate_before_reading_matches_the_one_ingest_shows(store: SqliteStateStore):
+    options = IngestionOptions(sample_values=False, batch_tables=1)
+    shown: list[Estimate] = []
+    before = estimate_before_reading([CUSTOMER, RENTAL], {}, options)
+
+    def confirm(estimate: Estimate) -> bool:
+        shown.append(estimate)
+        return True
+
+    ingest(
+        FakeSource(CUSTOMER, RENTAL),
+        store,
+        FakeEmbedder(),
+        "shop",
+        llm=FakeLLMClient([reply("shop.customer"), reply("shop.rental")]),
+        options=options,
+        confirm=confirm,
+    )
+
+    assert shown == [before]
+    assert (before.tables, before.to_describe, before.llm_calls) == (2, 2, 2)
+
+
+def test_the_estimate_before_reading_counts_known_tables_as_unchanged(store: SqliteStateStore):
+    ingest(
+        FakeSource(CUSTOMER),
+        store,
+        FakeEmbedder(),
+        "shop",
+        llm=FakeLLMClient([reply("shop.customer")]),
+    )
+
+    estimate = estimate_before_reading([CUSTOMER, STORE], store.known_tables("shop"))
+
+    assert (estimate.unchanged, estimate.to_describe, estimate.llm_calls) == (1, 1, 1)

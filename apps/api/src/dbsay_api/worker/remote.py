@@ -23,7 +23,7 @@ from dbsay.errors import ConfigError, ConnectionFailed, WriteOutcomeUnknown
 from dbsay.guard import GuardContext, GuardedQuery
 from dbsay.ids import new_id
 from dbsay.ingestion.pipeline import ready_version
-from dbsay.models import Dialect
+from dbsay.models import Dialect, RawTable
 from dbsay.pipeline.orchestrator import Catalog
 from dbsay.store.base import StateStore
 from dbsay.writes.models import WriteLimits, WritePreview
@@ -91,6 +91,11 @@ class RemoteAdapter:
             timeout_s=max(self._timeout_s, SNAPSHOT_TIMEOUT_S),
         )
         return Snapshot.model_validate(answer)
+
+    def tables(self, schemas: list[str] | None) -> list[RawTable]:
+        """The table structures, read by the executor without reading any value."""
+        answer = self._call(executor.LIST_TABLES, schemas, timeout_s=SNAPSHOT_TIMEOUT_S)
+        return [RawTable.model_validate(item) for item in answer]
 
     def source(self, schemas: list[str] | None = None) -> AbstractContextManager[Source]:
         """A snapshot of every table, profiled with default settings. Ingestion in the pipeline

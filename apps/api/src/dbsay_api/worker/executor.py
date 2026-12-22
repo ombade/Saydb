@@ -34,6 +34,7 @@ PREFIX = "dbsay.executor."
 CHECK_CONNECTION = PREFIX + "check_connection"
 CHECK_PRIVILEGES = PREFIX + "check_privileges"
 SNAPSHOT = PREFIX + "snapshot"
+LIST_TABLES = PREFIX + "list_tables"
 RUN_READ = PREFIX + "run_read"
 EXPLAIN = PREFIX + "explain"
 PREVIEW_WRITE = PREFIX + "preview_write"
@@ -81,6 +82,16 @@ def snapshot(
         with adapter.source(schemas) as source:
             found = record_snapshot(source, known_tables, SnapshotOptions.model_validate(options))
         return found.model_dump(mode="json", by_alias=True)
+
+    return _answer(context, sealed, work)
+
+
+def list_tables(context: WorkerContext, sealed: Sealed, schemas: list[str] | None) -> wire.Envelope:
+    """The table structures only: catalog queries, no value read. For the ingestion estimate."""
+
+    def work(adapter: DatabaseAdapter) -> object:
+        with adapter.source(schemas) as source:
+            return [table.model_dump(mode="json", by_alias=True) for table in source.tables()]
 
     return _answer(context, sealed, work)
 
@@ -158,6 +169,7 @@ def register_executor_tasks(app: DbSayCelery) -> None:
         CHECK_CONNECTION: check_connection,
         CHECK_PRIVILEGES: check_privileges,
         SNAPSHOT: snapshot,
+        LIST_TABLES: list_tables,
         RUN_READ: run_read,
         EXPLAIN: explain,
         PREVIEW_WRITE: preview_write,
