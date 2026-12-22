@@ -138,6 +138,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - CI is green on the main branch.
 - **Notes:** 17 Dec 2026. Blocked: there is no GitHub repo yet, so it has never run. Lint, types and unit tests pass in a fresh checkout on this machine. The integration job starts the databases with `make up` and not with service containers, because those start before the checkout and can't see the init scripts.
+  - 22 Dec 2026: the GitHub repo exists and CI runs on every phase branch, integration job included. The one failure on `main` (run 50129233656, 17 Dec, 613 passed and 1 failed) was `test_lucky_queries_pass_on_the_base_data_and_fail_on_a_variant`: its lucky query for pg-045 still said `select 546` after pg-045 moved to `activebool` (560). `a9e8814` on phase-2 already has 560. The owner approved merging `phase-2` into `main` to close this.
 
 ### P0-08 · Pagila eval questions
 - **Status:** done
@@ -761,13 +762,14 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `examples/walkthrough.ipynb`, `ask.py` and `fastapi_app.py`. `tests/integration/test_examples_on_pagila.py` runs all three against the local Pagila with a scripted model (5 tests), so no real model calls; the environment setup the quickstart test had is now the `pagila_client` fixture in `tests/integration/conftest.py`. The FastAPI example has no approval endpoint on purpose: approval needs a signed-in person, which is phase 3. New dev dependencies: fastapi and httpx (its test client), both needed again by `apps/api` in phase 3. `examples/` is type-checked.
 
 ### P2-23 · TestPyPI release
-- **Status:** blocked
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P2-20, P2-21a
 - **Owner action:** set up trusted publishing on TestPyPI and PyPI for the repo.
 - **Steps:** release workflow on tags using trusted publishing; publish `0.1.0rc1` to TestPyPI; install in a fresh venv and run the quickstart.
 - **Done when:** fresh install works in under five minutes by following the README (time it).
 - **Notes:** 22 Dec 2026. Blocked on the owner action. Done so far: `.github/workflows/release.yml`. A tag with only numbers (`v0.1.0`) publishes to TestPyPI and then to PyPI behind the `pypi` environment; any other tag (`v0.1.0rc1`) stops after TestPyPI. The build job fails if the tag doesn't match the version in `packages/sdk/pyproject.toml` (`scripts/package_version.py`), and a unit test keeps `dbsay.__version__` equal to it. Added project URLs for the PyPI page. Left to do once trusted publishing is set up: set the version to `0.1.0rc1`, tag, push the tag, install in a fresh venv and time the quickstart.
+  - 22 Dec 2026, commit `2049ddc`: the owner set up trusted publishing and the `pypi` environment, with the owner as required reviewer. Tag `v0.1.0rc1` published `dbsay 0.1.0rc1` to TestPyPI (release run 51008521797: build and testpypi passed, pypi skipped as it should be). A fresh venv installs it from TestPyPI and `dbsay.__version__` is `0.1.0rc1`. Left: the timed quickstart run, which the owner does with the GATE-2 checklist (`docs/reports/gate-2-checklist.md`).
 
 ### P2-24 · Remove proto
 - **Status:** done
