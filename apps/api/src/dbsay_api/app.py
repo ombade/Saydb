@@ -19,6 +19,7 @@ from dbsay_api.connections.routes import connections_router
 from dbsay_api.conversations import conversations_router
 from dbsay_api.databases import DatabaseOpener, LocalOpener, RemoteOpener
 from dbsay_api.errors import install_error_handlers
+from dbsay_api.feedback import feedback_router
 from dbsay_api.health import ReadinessCheck, health_router
 from dbsay_api.jobs import jobs_router
 from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId
@@ -125,6 +126,7 @@ def create_app(
     app.include_router(jobs_router())
     app.include_router(conversations_router())
     app.include_router(writes_router())
+    app.include_router(feedback_router())
     # Added last runs first: the request id exists before any other middleware can fail, and
     # CatchUnexpected sits closest to the routes so its answer still gets the id and CORS.
     app.add_middleware(CatchUnexpected)

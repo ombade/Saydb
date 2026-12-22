@@ -38,6 +38,7 @@ STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "unauthenticated": HTTPStatus.UNAUTHORIZED,
     "sign_in_failed": HTTPStatus.BAD_REQUEST,
     "invalid_request": HTTPStatus.UNPROCESSABLE_ENTITY,
+    "already_exists": HTTPStatus.CONFLICT,
 }
 
 
@@ -46,6 +47,12 @@ class InvalidRequest(DbSayError):
     relationship the database declares."""
 
     code = "invalid_request"
+
+
+class AlreadyExists(DbSayError):
+    """Something with that name is already there, such as a glossary term."""
+
+    code = "already_exists"
 
 
 CODE_BY_STATUS = {

@@ -17,6 +17,20 @@ from dbsay_api.auth.dependencies import (
 )
 from dbsay_api.connections.ask import AskRequest, prepare_question
 from dbsay_api.connections.ingestion import IngestOut, IngestRequest, start_ingestion
+from dbsay_api.connections.knowledge import (
+    QueryIn,
+    QueryOut,
+    TermEdit,
+    TermIn,
+    TermOut,
+    add_query,
+    add_term,
+    edit_term,
+    list_queries,
+    list_terms,
+    remove_query,
+    remove_term,
+)
 from dbsay_api.connections.permissions import (
     Grant,
     MemberTables,
@@ -163,6 +177,48 @@ def connections_router() -> APIRouter:
     def grant(connection_id: str, change: Grant, principal: Admin, found: Found) -> MemberTables:
         """Replace one member's tables on this connection."""
         return set_permissions(engine_of(found), principal, connection_id, change)
+
+    @router.get("/{connection_id}/glossary")
+    def glossary(connection_id: str, principal: CurrentPrincipal, found: Found) -> list[TermOut]:
+        """The terms whose SQL hint names only tables the caller may see."""
+        return list_terms(engine_of(found), principal, connection_id)
+
+    @router.post("/{connection_id}/glossary", status_code=201)
+    def add_glossary_term(
+        connection_id: str, new: TermIn, principal: Admin, found: Found
+    ) -> TermOut:
+        return add_term(engine_of(found), principal, connection_id, new)
+
+    @router.patch("/{connection_id}/glossary/{term}")
+    def edit_glossary_term(
+        connection_id: str, term: str, edit: TermEdit, principal: Admin, found: Found
+    ) -> TermOut:
+        return edit_term(engine_of(found), principal, connection_id, term, edit)
+
+    @router.delete("/{connection_id}/glossary/{term}", status_code=204)
+    def remove_glossary_term(
+        connection_id: str, term: str, principal: Admin, found: Found
+    ) -> Response:
+        remove_term(engine_of(found), principal, connection_id, term)
+        return Response(status_code=204)
+
+    @router.get("/{connection_id}/verified-queries")
+    def verified_queries(connection_id: str, principal: Admin, found: Found) -> list[QueryOut]:
+        return list_queries(engine_of(found), principal, connection_id)
+
+    @router.post("/{connection_id}/verified-queries", status_code=201)
+    def add_verified_query(
+        connection_id: str, new: QueryIn, principal: Admin, found: Found
+    ) -> QueryOut:
+        """A question with checked SQL, or `{trace_id}` to promote an answer marked right."""
+        return add_query(engine_of(found), principal, connection_id, new)
+
+    @router.delete("/{connection_id}/verified-queries/{query_id}", status_code=204)
+    def remove_verified_query(
+        connection_id: str, query_id: str, principal: Admin, found: Found
+    ) -> Response:
+        remove_query(engine_of(found), principal, connection_id, query_id)
+        return Response(status_code=204)
 
     @router.delete("/{connection_id}", status_code=204)
     def remove(connection_id: str, principal: Admin, connection: TenantConnection) -> Response:

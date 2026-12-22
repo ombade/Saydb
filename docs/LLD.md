@@ -1069,9 +1069,9 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | PATCH | `/v1/connections/{id}/relationships/{rid}` | `{confirmed}` on an inferred relationship (`invalid_request` for a declared one). `rid` is a hash of both ends, the same in every version | admin |
 | POST | `/v1/connections/{id}/ask` | ask a question, server-sent events | any |
 | GET | `/v1/conversations/{id}` | history: standalone questions and their SQL, never rows | owner |
-| GET/POST/PATCH/DELETE | `/v1/connections/{id}/glossary` | glossary CRUD | admin edits, analyst reads |
-| GET/POST/DELETE | `/v1/connections/{id}/verified-queries` | verified queries | admin |
-| POST | `/v1/feedback` | thumbs up or down on an answer | any |
+| GET/POST/PATCH/DELETE | `/v1/connections/{id}/glossary`, `.../glossary/{term}` | glossary terms, named by term (case ignored). A name already used gets 409 `already_exists`, on create and on rename; a SQL hint that doesn't parse gets 422. An analyst reads only terms whose hint names visible tables, the rule retrieval uses, so a hint with no table name is hidden from analysts. Audited as `glossary.term_saved` and `glossary.term_removed` | admin edits, analyst reads |
+| GET/POST/DELETE | `/v1/connections/{id}/verified-queries` | verified queries. POST takes `{question, sql}` (source `seed`) or `{trace_id}` to promote an answer its asker marked right (source `user_feedback`). The SQL must pass the guard as a read on today's schema; the tables come from the guard. Audited as `verified_query.saved` and `verified_query.removed` | admin |
+| POST | `/v1/feedback` | `{trace_id, correct}` on the caller's own answer; giving it again replaces it. Another member's trace is 404 | the asker |
 | GET | `/v1/writes?state=previewed`, `/v1/writes/{id}` | write requests. An analyst sees only those they asked for or whose tables are all visible to them, since the preview holds rows | any |
 | POST | `/v1/writes/{id}/approve` | approve `{sql_hash}`; a hash that differs from the stored statement gets 409 `write_conflict`. Under `second_person` the requester gets 403; under `self_confirmation` the requester or an admin approves | per write policy |
 | POST | `/v1/writes/{id}/reject` | reject | requester or admin |
