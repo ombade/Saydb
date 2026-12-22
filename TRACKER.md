@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 11 | in progress |
+| 2. SDK | 27 | 12 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -651,11 +651,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** Blocked: P1-12 never recorded its numbers, and evals are on hold since 18 Dec 2026. Scale ingestion needs description calls, which cost money outside the dev cache.
 
 ### P2-12 · Tools
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-11a
 - **Steps:** five tools with YAML data (dialect cheat sheets, seed patterns for both dialects), respecting permissions and PII.
 - **Done when:** each tool has unit tests; schema lookup never returns a forbidden table or a PII value.
+- **Notes:** 22 Dec 2026, commit `12093f2`. The five tools, the dialect sheets and 25 patterns had moved in P2-09 with their tests. The patterns are one set written to run on both dialects; the integration test runs every pattern and dialect example on Postgres and MySQL (97 passed). Schema lookup tests cover hidden tables (same message as a missing one, not suggested for typos, links to them left out) and personal columns (values never shown). Found and fixed: the glossary permission check compared plain table names, so a term on a hidden `hr.staff` passed for a caller who may see `public.staff`. Hints are now compared with their schema; a hint whose tables can't be told is still left out.
 
 ### P2-13 · Pipeline and orchestrator
 - **Status:** todo
