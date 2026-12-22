@@ -887,7 +887,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. 9 API tests on Pagila. An edited `film` description survives a refresh (new version, same text, source `user`) and is found by keyword search at once, because the edit indexes the table again. Marking `film.rating` personal drops its five stored values. The tests also cover unknown table, column and relationship ids, a declared relationship that can't be removed, an analyst's view, the refusal while a refresh runs, and a connection not read yet. Found and fixed in the SDK: ingestion threw away the user's decisions on inferred relationships. `keep_decisions` now carries them over: a removed one stays removed if inferred again, and a confirmed one stays while both tables exist. 3 unit tests, plus an API test where a hand-confirmed link survives a refresh. Decided outside the LLD, for the owner to review: an analyst sees no table until an admin grants some, because safety comes first (P3-11 adds the grant endpoints). Edits are refused (409) while a refresh runs, because the refresh started from the old schema and would undo them. New API error `invalid_request` (422).
 
 ### P3-10 · Ask endpoint with streaming
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-09
 - **Steps:** SSE events in LLD 15 order, conversations, client disconnect handling.
