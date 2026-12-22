@@ -915,7 +915,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
   - questions already pass the analyst's visible tables as `allowed_tables` (P3-11 adds the grant endpoints and the tests).
 
 ### P3-11 · Table permissions
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** permissions endpoints; enforcement in retrieval and the guard.
