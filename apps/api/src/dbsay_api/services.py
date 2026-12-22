@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from dbsay.config import LLMConfig
 from dbsay.embeddings.base import Embedder
 from dbsay.llm.base import LLMClient
 from dbsay.security.crypto import KeyProvider
@@ -31,7 +32,8 @@ class Services:
     databases: DatabaseOpener | None = None
     jobs: JobRunners | None = None
     embedder: Embedder | None = None  # must be the one ingestion uses, or searches miss
-    llm: LLMClient | None = None  # without one, tables get no descriptions
+    llm: LLMClient | None = None  # without one, no questions and no table descriptions
+    llm_config: LLMConfig | None = None  # the model names `llm` is called with
     clock: Callable[[], datetime] = field(default=utc_now)
 
 

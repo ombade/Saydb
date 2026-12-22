@@ -25,7 +25,7 @@ from dbsay.jobs.base import JobControl, JobStatus
 from dbsay.jobs.inprocess import InProcessJobRunner
 from dbsay.llm import CachedLLMClient, LLMClient, OpenAICompatClient, QuestionBudget
 from dbsay.models import GlossaryTerm, TableRef, VerifiedQuery
-from dbsay.observability.trace import Trace
+from dbsay.observability.trace import Span, Trace
 from dbsay.pipeline import orchestrator as internal
 from dbsay.pipeline.generate import Refusal as InternalRefusal
 from dbsay.pipeline.understand import Calendar
@@ -150,8 +150,14 @@ class DbSay:
         week_starts: str = "monday",
         caller: str = "library",
         allowed_tables: frozenset[TableRef] | None = None,
+        on_step: Callable[[Span], None] | None = None,
+        trace_id: str | None = None,
     ) -> Result:
         """Answer a question, ask one back, refuse, or propose a change.
+
+        `on_step` sees each stage (rewrite, retrieve, generate, execute ...) as it finishes, for
+        showing progress; it runs on this thread and must not raise. `trace_id` names the trace
+        in advance.
 
         `as_of` is the date that counts as today, by default today in `timezone`. With
         `conversation_id`, earlier questions of that conversation give the context for
@@ -167,6 +173,8 @@ class DbSay:
             caller=caller,
             allowed_tables=allowed_tables,
             budget=QuestionBudget(self._config.budget),
+            on_step=on_step,
+            trace_id=trace_id,
         )
         return _public(question, outcome)
 

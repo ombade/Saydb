@@ -1068,7 +1068,7 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | PATCH | `/v1/connections/{id}/tables/{table}` | `{description?, pii?: {column: none\|likely\|confirmed}}`, table as `schema.name`. Edits the active version in place and indexes the table again; a column marked personal loses its values. 409 while a refresh runs, since it would undo the edit | admin |
 | PATCH | `/v1/connections/{id}/relationships/{rid}` | `{confirmed}` on an inferred relationship (`invalid_request` for a declared one). `rid` is a hash of both ends, the same in every version | admin |
 | POST | `/v1/connections/{id}/ask` | ask a question, server-sent events | any |
-| GET | `/v1/conversations/{id}` | history | owner |
+| GET | `/v1/conversations/{id}` | history: standalone questions and their SQL, never rows | owner |
 | GET/POST/PATCH/DELETE | `/v1/connections/{id}/glossary` | glossary CRUD | admin edits, analyst reads |
 | GET/POST/DELETE | `/v1/connections/{id}/verified-queries` | verified queries | admin |
 | POST | `/v1/feedback` | thumbs up or down on an answer | any |
@@ -1081,7 +1081,9 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | GET | `/v1/usage` | usage and remaining budget | admin |
 
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
-`started {trace_id}`, `rewritten {standalone}`, `retrieved {tables}`, `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `write_proposal {...}` (ends), `done {}`, `error {...}` (ends).
+`started {trace_id, conversation_id}`, `rewritten {standalone}`, `retrieved {tables}`, `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `refusal {reason}` (ends), `write_proposal {...}` (ends), `done {assumptions}`, `error {code, message, hint}` (ends).
+
+The body is `{question, conversation_id?, timezone}`; without `conversation_id` a new conversation starts. Failures before the question runs (unknown connection, no schema yet, no model, someone else's conversation) are JSON errors, not events. The SDK reports stages through `on_step`, a listener on the trace recorder; the API maps `rewrite`, `retrieve` and `generate` spans to events and names the trace in advance (`trace_id`). The question runs on its own thread. A comment line goes out every 15 s, and the stream ends with `query_timeout` after 180 s. If the client leaves, the stream stops and the question finishes in the background, with its trace saved. The executor reads `ConnectionInfo` from what was stored when the connection was created, so a question costs no extra round trip to the executor.
 
 Auth (ADR 0005): the API runs GitHub sign-in itself (`GET /v1/auth/github/start`, `GET /v1/auth/github/callback`, `POST /v1/auth/logout`, `POST /v1/auth/tenant`) and sets a short-lived HS256 JWT with `sub`, `tenant_id`, `role` in an httpOnly, `SameSite=Lax` cookie (`Secure` outside local development). A bearer header with the same token is accepted for scripts and tests. Requests that change something need `X-Requested-With: dbsay`. A FastAPI dependency verifies the token, loads the membership, and opens the tenant-scoped transaction. The dashboard reaches the API on its own origin under `/api` (Vite proxy, compose `web`, Vercel rewrite), so it needs no CORS.
 

@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 10 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 11 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -887,11 +887,32 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. 9 API tests on Pagila. An edited `film` description survives a refresh (new version, same text, source `user`) and is found by keyword search at once, because the edit indexes the table again. Marking `film.rating` personal drops its five stored values. The tests also cover unknown table, column and relationship ids, a declared relationship that can't be removed, an analyst's view, the refusal while a refresh runs, and a connection not read yet. Found and fixed in the SDK: ingestion threw away the user's decisions on inferred relationships. `keep_decisions` now carries them over: a removed one stays removed if inferred again, and a confirmed one stays while both tables exist. 3 unit tests, plus an API test where a hand-confirmed link survives a refresh. Decided outside the LLD, for the owner to review: an analyst sees no table until an admin grants some, because safety comes first (P3-11 adds the grant endpoints). Edits are refused (409) while a refresh runs, because the refresh started from the old schema and would undo them. New API error `invalid_request` (422).
 
 ### P3-10 · Ask endpoint with streaming
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-09
 - **Steps:** SSE events in LLD 15 order, conversations, client disconnect handling.
 - **Done when:** API test reads the full event sequence for an answer and for a clarification.
+- **Notes:** 22 Dec 2026. 6 API tests on Pagila with a scripted model:
+  - an answer streams `started, rewritten, retrieved, sql, rows, warnings, done`, and Action has 149 films;
+  - a clarification streams `started, rewritten, retrieved, clarification`;
+  - a follow-up in a conversation is rewritten to "How many films are in the Action category?" and the history shows both turns;
+  - another person can't continue or read the conversation (404);
+  - no model configured gives a JSON 422 naming the variables;
+  - a connection not read yet gives a JSON 409.
+
+  13 unit tests cover event order, errors (an SDK error keeps its code; an unexpected one shows no text), keep-alive, the 180 s limit, and a client that disconnects while the question goes on.
+
+  SDK additions, all optional:
+  - `on_step`: a span listener on `TraceRecorder`, passed through `Pipeline.ask` and `DbSay.ask`;
+  - `trace_id`: names the trace in advance;
+  - the generate span now records the explanation.
+
+  New API settings: `DBSAY_API_LLM_BASE_URL`, `_API_KEY`, `_MODEL`, `_SMALL_MODEL`. Connection creation now also stores the database, user and default schema.
+
+  Decided outside the LLD:
+  - a `refusal` event, since the LLD list had no way to end on a refusal;
+  - `done` carries the assumptions;
+  - questions already pass the analyst's visible tables as `allowed_tables` (P3-11 adds the grant endpoints and the tests).
 
 ### P3-11 · Table permissions
 - **Status:** todo

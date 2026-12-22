@@ -4,7 +4,7 @@ Result rows go to the caller and to the result checks. They never go into a prom
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
@@ -28,7 +28,7 @@ from dbsay.models import (
     Turn,
 )
 from dbsay.observability.logging import log_fields
-from dbsay.observability.trace import Trace, TraceRecorder
+from dbsay.observability.trace import Span, Trace, TraceRecorder
 from dbsay.pipeline.conversation import Conversation
 from dbsay.pipeline.generate import Draft, Knowledge, Question, Refusal, generate
 from dbsay.pipeline.result_checks import check_result
@@ -266,8 +266,13 @@ class Pipeline:
         caller: str = "library",
         allowed_tables: frozenset[TableRef] | None = None,
         budget: QuestionBudget | None = None,
+        on_step: Callable[[Span], None] | None = None,
+        trace_id: str | None = None,
     ) -> Outcome:
         """Answer one question. With a store, the trace is saved, also when this raises.
+
+        `on_step` sees each stage's span as it finishes (see TraceRecorder). `trace_id` lets the
+        caller name the trace before it starts, to show it while the question runs.
 
         With `conversation_id` the history comes from the store, and an answer is added to it.
         Raises BudgetExceeded, GenerationFailed, LLMUnavailable, QueryFailed, QueryTimeout.
@@ -276,9 +281,9 @@ class Pipeline:
         if conversation is not None:
             history = conversation.history()
         budget = budget or QuestionBudget()
-        recorder = TraceRecorder(budget)
+        recorder = TraceRecorder(budget, on_span=on_step)
         trace = Trace(
-            id=new_id(),
+            id=trace_id or new_id(),
             connection_id=self._config.connection_id,
             created_at=datetime.now(UTC),
             caller=caller,
@@ -397,6 +402,7 @@ class Pipeline:
                 outputs["outcome"] = _kind(draft)
                 if isinstance(draft, Draft):
                     outputs["sql"] = draft.sql
+                    outputs["explanation"] = draft.explanation
                     outputs["tables_used"] = [str(table) for table in draft.tables_used]
             if isinstance(draft, Refusal) or draft.guarded.kind == "write":
                 return draft

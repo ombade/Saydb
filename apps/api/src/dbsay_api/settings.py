@@ -4,7 +4,7 @@ import os
 from collections.abc import Mapping
 from typing import Literal, Self
 
-from dbsay.config import EgressConfig
+from dbsay.config import EgressConfig, LLMConfig
 from dbsay.errors import ConfigError
 from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, model_validator
 
@@ -40,6 +40,10 @@ class ApiSettings(BaseModel):
     egress_require_tls: bool = True
     refuse_insecure_credentials: bool = False
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    llm_base_url: str | None = None
+    llm_api_key: SecretStr | None = None
+    llm_model: str | None = None
+    llm_small_model: str | None = None
 
     @model_validator(mode="after")
     def _safe_for_production(self) -> Self:
@@ -48,6 +52,17 @@ class ApiSettings(BaseModel):
         if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("jwt_secret must be at least 32 characters")
         return self
+
+    def llm(self) -> LLMConfig | None:
+        """The model for questions and descriptions; None unless URL, key and model are set."""
+        if not (self.llm_base_url and self.llm_api_key and self.llm_model):
+            return None
+        return LLMConfig(
+            base_url=self.llm_base_url,
+            api_key=self.llm_api_key,
+            model=self.llm_model,
+            small_model=self.llm_small_model,
+        )
 
     def egress(self) -> EgressConfig:
         return EgressConfig(

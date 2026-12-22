@@ -164,6 +164,22 @@ def ready(*replies: Any, writes: bool = False, database: Database | None = None)
     return db
 
 
+def test_each_stage_is_reported_as_it_finishes():
+    db = ready(COMPLETE, submit("select status from rental"))
+    stages: list[str] = []
+
+    answer = db.ask(
+        "status of rentals",
+        as_of=TODAY,
+        on_step=lambda span: stages.append(span.name),
+        trace_id="0193f000-trace",
+    )
+
+    assert stages[:2] == ["rewrite", "retrieve"]
+    assert stages.index("generate") < stages.index("execute")
+    assert answer.trace_id == "0193f000-trace"
+
+
 def test_a_server_names_the_connection_in_the_store():
     database = Database(False)
     store = SqliteStateStore(None)

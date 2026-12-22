@@ -172,6 +172,9 @@ def _insert(
         "reasons": list(report.reasons),
         "fix_script": report.fix_script,
         "server_version": info.server_version,
+        "database": info.database,
+        "connection_user": info.user,
+        "default_schema": info.default_schema,
     }
     status = "ready" if report.safe else "insecure"
     connection.execute(

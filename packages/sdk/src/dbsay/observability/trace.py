@@ -60,6 +60,9 @@ class Usage(Protocol):
 class TraceRecorder:
     """Collects the spans of one question, in the order the stages ran.
 
+    `on_span` sees each stage that finished without an error, as it finishes; a server uses it
+    to stream progress. It runs on the pipeline's thread, so it must be quick and not raise.
+
     Only pass values that may be stored: no result rows, no unscrubbed errors. Strings are cut.
     """
 
@@ -68,8 +71,10 @@ class TraceRecorder:
         usage: Usage,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timer: Callable[[], float] = time.perf_counter,
+        on_span: Callable[[Span], None] | None = None,
     ) -> None:
         self._usage = usage
+        self._on_span = on_span
         self._clock = clock
         self._timer = timer
         self._spans: list[Span] = []
@@ -129,6 +134,8 @@ class TraceRecorder:
                     error=error,
                 )
             )
+            if self._on_span is not None and error is None:
+                self._on_span(self._spans[-1])
 
 
 def _cut(values: dict[str, TraceValue]) -> dict[str, TraceValue]:

@@ -3,7 +3,9 @@
 import os
 from collections.abc import Sequence
 
+from dbsay.config import LLMConfig
 from dbsay.embeddings.base import Embedder
+from dbsay.llm import LLMClient, OpenAICompatClient
 from dbsay.security.crypto import MASTER_KEY_VARIABLE, KeyProvider, LocalKeyProvider
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +16,7 @@ from dbsay_api.auth.dependencies import require_csrf_header
 from dbsay_api.auth.github import HttpGitHub
 from dbsay_api.auth.routes import auth_router, me_router
 from dbsay_api.connections.routes import connections_router
+from dbsay_api.conversations import conversations_router
 from dbsay_api.databases import DatabaseOpener, LocalOpener, RemoteOpener
 from dbsay_api.errors import install_error_handlers
 from dbsay_api.health import ReadinessCheck, health_router
@@ -42,14 +45,18 @@ def services_from(settings: ApiSettings) -> Services:
     celery = _celery(settings)
     databases = _databases(settings, keys, celery)
     embedder = _embedder(settings) if engine is not None else None
+    llm_config = settings.llm()
+    llm = OpenAICompatClient(llm_config) if llm_config is not None else None
     return Services(
         settings=settings,
         engine=engine,
         github=github,
         keys=keys,
         databases=databases,
-        jobs=_jobs(engine, databases, celery, embedder),
+        jobs=_jobs(engine, databases, celery, embedder, llm, llm_config),
         embedder=embedder,
+        llm=llm,
+        llm_config=llm_config,
     )
 
 
@@ -82,11 +89,14 @@ def _jobs(
     databases: DatabaseOpener | None,
     celery: CeleryJobs | None,
     embedder: Embedder | None,
+    llm: LLMClient | None,
+    llm_config: LLMConfig | None,
 ) -> JobRunners | None:
     """With Celery the handlers run on the pipeline worker; these run only in this process."""
     if engine is None or databases is None or embedder is None:
         return None
-    handlers = {INGEST: Ingestion(databases, engine, embedder)}
+    model = llm_config.model if llm_config else None
+    handlers = {INGEST: Ingestion(databases, engine, embedder, llm=llm, model=model)}
     return JobRunners(engine, handlers, celery)
 
 
@@ -112,6 +122,7 @@ def create_app(
     app.include_router(me_router())
     app.include_router(connections_router())
     app.include_router(jobs_router())
+    app.include_router(conversations_router())
     # Added last runs first: the request id exists before any other middleware can fail, and
     # CatchUnexpected sits closest to the routes so its answer still gets the id and CORS.
     app.add_middleware(CatchUnexpected)

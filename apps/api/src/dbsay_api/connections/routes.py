@@ -5,6 +5,7 @@ from typing import Annotated
 from dbsay.embeddings.base import Embedder
 from dbsay.errors import ConfigError
 from fastapi import APIRouter, Depends, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy import Connection
 
 from dbsay_api.auth.dependencies import (
@@ -14,6 +15,7 @@ from dbsay_api.auth.dependencies import (
     require_role,
     tenant_connection,
 )
+from dbsay_api.connections.ask import AskRequest, prepare_question
 from dbsay_api.connections.ingestion import IngestOut, IngestRequest, start_ingestion
 from dbsay_api.connections.records import (
     ConnectionOut,
@@ -130,6 +132,18 @@ def connections_router() -> APIRouter:
     ) -> RelationshipOut:
         return decide_relationship(
             engine_of(found), _embedder(found), principal, connection_id, relationship_id, decision
+        )
+
+    @router.post("/{connection_id}/ask")
+    def ask(
+        connection_id: str, request: AskRequest, principal: CurrentPrincipal, found: Found
+    ) -> StreamingResponse:
+        """Answer a question as server-sent events; see dbsay_api.connections.ask."""
+        events = prepare_question(found, principal, connection_id, request)
+        return StreamingResponse(
+            events,
+            media_type="text/event-stream",
+            headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
         )
 
     @router.delete("/{connection_id}", status_code=204)
