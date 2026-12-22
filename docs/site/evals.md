@@ -15,6 +15,7 @@ dbsay is measured on question sets with checked answers, not on impressions. The
 make up
 make eval DATASET=pagila ARGS="--system gold --limit 10"            # self-check, no model, must be 100%
 dbsay eval run --dataset pagila --model openai/gpt-oss-120b --limit 10 --cache
+dbsay eval run --dataset pagila --subset smoke --cache   # 15 questions, fits a free day
 ```
 
 A run without `--cache` makes real model calls. With `--cache`, replies are stored under `.cache/` and a repeat run costs nothing. The report goes to `evals/reports/`; its header records the git commit, guard version, prompt versions, model, embedding model and K.

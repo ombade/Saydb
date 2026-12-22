@@ -206,11 +206,12 @@ def test_eval_run_picks_the_system_and_writes_the_report(monkeypatch: pytest.Mon
         seen["system"] = name
         return type("Loaded", (), {"ask": None, "info": None})()
 
-    def run(ask: Any, dataset: Any, k: int, limit: int | None, info: Any) -> str:
-        seen["k"], seen["limit"] = k, limit
+    def run(ask: Any, dataset: Any, k: int, limit: int | None, info: Any, subset: Any) -> str:
+        seen["k"], seen["limit"], seen["subset"] = k, limit, subset
         return "report"
 
     monkeypatch.setattr("dbsay.evals.dataset.load_dataset", lambda name: name)
+    monkeypatch.setattr("dbsay.evals.dataset.load_subset", lambda name, subset: name)
     monkeypatch.setattr("dbsay.evals.systems.load_system", load_system)
     monkeypatch.setattr("dbsay.evals.runner.run", run)
     monkeypatch.setattr("dbsay.evals.report.to_markdown", lambda report: "# summary")
@@ -219,6 +220,14 @@ def test_eval_run_picks_the_system_and_writes_the_report(monkeypatch: pytest.Mon
         app, ["eval", "run", "--dataset", "pagila", "--no-tools", "--limit", "10"]
     )
     assert result.exit_code == 0, result.output
-    assert seen == {"system": "dbsay.evals.ours:without_tools", "k": 3, "limit": 10}
+    assert seen == {
+        "system": "dbsay.evals.ours:without_tools",
+        "k": 3,
+        "limit": 10,
+        "subset": None,
+    }
     assert "# summary" in result.output
     assert "Wrote evals/reports/x.json" in result.output
+    smoke = runner.invoke(app, ["eval", "run", "--dataset", "pagila", "--subset", "smoke"])
+    assert smoke.exit_code == 0, smoke.output
+    assert seen["subset"] == "smoke"

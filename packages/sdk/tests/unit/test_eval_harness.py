@@ -229,3 +229,23 @@ def test_report_files(tmp_path: Path):
         "| pg-002 | How many \\| films? | answer | variant_1: 2 rows, expected 3 |",
     ):
         assert expected in text
+
+
+def test_subset_run_is_named_and_labelled(tmp_path: Path):
+    results = (result(1),)
+    header = RunHeader(
+        dataset="pagila",
+        as_of=date(2022, 8, 24),
+        started_at=datetime(2026, 12, 22, 10, 0, tzinfo=UTC),
+        git_commit="abc123",
+        guard_version="0.3.0",
+        system=SystemInfo(name="pipeline, tools on", model="openai/gpt-oss-120b"),
+        k=3,
+        seed=1,
+        limit=None,
+        subset="smoke",
+    )
+    report = RunReport(header=header, metrics=summarise(results), results=results)
+    json_path, markdown_path = write_report(report, tmp_path)
+    assert json_path.name == "20261222T100000Z_pagila-smoke_openai-gpt-oss-120b.json"
+    assert "| Subset | smoke |" in markdown_path.read_text()

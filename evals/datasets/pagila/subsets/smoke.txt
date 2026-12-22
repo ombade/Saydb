@@ -1,0 +1,19 @@
+# The daily check: 15 of the 60 Pagila questions, small enough for one day of the
+# free Groq limits on gpt-oss-120b (100 requests a day). It keeps the mix of the
+# full set and the questions the P1-08 baseline got wrong. Use the full set for
+# phase reports; scores from this subset don't compare with full-set scores.
+pg-001  # single table, count
+pg-005  # group by
+pg-010  # relative date
+pg-016  # join, top n
+pg-019  # anti join; baseline added an extra column
+pg-023  # lookup; titles are stored in capitals
+pg-027  # multi join, ties
+pg-031  # window, month over month
+pg-035  # share across a many-to-many
+pg-040  # moving average; baseline started the window late
+pg-043  # glossary: revenue
+pg-045  # glossary: active customer
+pg-048  # glossary: top film
+pg-051  # needs a clarification
+pg-053  # needs a clarification: two people with that name

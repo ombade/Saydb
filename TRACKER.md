@@ -17,7 +17,7 @@ Progress
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 11 | passed |
-| 1. Notebook | 21 | 11 | passed, evals on hold |
+| 1. Notebook | 22 | 12 | passed, evals resumed |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
@@ -515,6 +515,22 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Every allowed read and about 55 more queries, covering each function on the allowlist, return the same rows before and after the rewrite.
   - In the last 14,000 random expressions, 2 differed. Both rewrites fail with a syntax error; none returned wrong rows.
   - Known limit: `select * ... order by 1` is rejected, because sqlglot can't resolve the position against `*`.
+
+### P1-20a · Evals that fit the free Groq limits
+- **Status:** done
+- **Size:** S
+- **Depends on:** P1-08
+- **Steps:**
+  1. A smoke subset of Pagila small enough for one day of the free limits, selectable with `--subset` in `python -m dbsay.evals` and `dbsay eval run`, and named in the report.
+  2. An ingestion entry point for the sample databases, filed where `dbsay.evals.ours` looks (`python -m dbsay.evals.ingest pagila`).
+- **Done when:**
+  - `--subset smoke` runs 15 questions and the report names the subset; Pagila is ingested with descriptions.
+- **Notes:** 22 Dec 2026. The owner lifted the eval hold on 22 Dec 2026 and asked for runs that fit the free limits.
+  - Groq free plan, read from the response headers on 22 Dec 2026: 100 requests a day and 8,000 tokens a minute, each for `gpt-oss-120b` and for `gpt-oss-20b` separately. The daily limit refills one request every 14m24s.
+  - Already in place before this task: rewrite, completeness and table descriptions use `gpt-oss-20b`; waits under 90 s (per-minute limits) are retried, longer ones (the daily limit) stop the run, and `--cache` resumes it.
+  - `evals/datasets/pagila/subsets/smoke.txt`: 15 questions keeping the mix, including the 6 kinds the P1-08 baseline got wrong. Subset scores don't compare with full-set scores. Reports are named `<timestamp>_pagila-smoke_<model>`.
+  - `python -m dbsay.evals.ingest pagila`: 22 tables described in 2 calls (4,118 tokens estimated), 12 s, 21 declared relationships. One description call at a time, because two batches fill a minute's tokens.
+  - Not done, for the owner: scale ingestion (886 tables) needs far more description calls than a day allows; see P2-11b.
 
 ### P1-20 · Safety and injection run
 - **Status:** todo

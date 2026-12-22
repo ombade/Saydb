@@ -1183,7 +1183,7 @@ Datasets:
 
 ### 19.3 Runner
 
-`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI, `--tools/--no-tools` picks `dbsay.evals.ours`; `python -m dbsay.evals` and `make eval` take `--system` directly). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
+`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--subset NAME] [--limit N]` (phase 2 CLI, `--tools/--no-tools` picks `dbsay.evals.ours`; `python -m dbsay.evals` and `make eval` take `--system` directly). `--subset smoke` runs only the ids listed in `evals/datasets/<dataset>/subsets/smoke.txt`: 15 Pagila questions, small enough for one day of the free Groq limit on the main model (100 requests a day). Phase reports use the full set; subset scores don't compare with full-set scores. Writes `evals/reports/<timestamp>_<dataset>[-<subset>]_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
 
 ---
 
