@@ -802,7 +802,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 
 ## Phase 3: Full stack
 
-Goal: the hosted product running locally: FastAPI backend with tenancy, workers on isolated networks, and the Next.js dashboard.
+Goal: the hosted product running locally: FastAPI backend with tenancy, workers on isolated networks, and the React (Vite) dashboard.
 
 ### P3-01 · API scaffold
 - **Status:** done
@@ -834,8 +834,8 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Size:** M
 - **Depends on:** P3-02
 - **Owner action:** create a GitHub OAuth app for local development.
-- **Steps:** JWT verification dependency, first-login bootstrap (user, tenant, admin membership), role checks, tenant-scoped transaction per request.
-- **Done when:** tests for expired token, wrong signature, analyst calling an admin endpoint.
+- **Steps:** GitHub sign-in in the API (start, callback with state check, logout, tenant switch), session JWT in an httpOnly cookie, `X-Requested-With` check on changes, test-only login, JWT verification dependency, first-login bootstrap (user, tenant, admin membership), role checks, tenant-scoped transaction per request (ADR 0005).
+- **Done when:** tests for expired token, wrong signature, analyst calling an admin endpoint, a wrong OAuth state, a change without the header, and test login refused in production.
 
 ### P3-05 · Credential storage
 - **Status:** todo
@@ -924,7 +924,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P3-04
-- **Steps:** Next.js with TypeScript, Tailwind, shadcn/ui, Auth.js GitHub, typed API client generated from OpenAPI, app shell and navigation.
+- **Steps:** React with Vite and TypeScript, Tailwind, shadcn/ui, TanStack Query, React Router, typed API client generated from OpenAPI, Vite proxy for `/api`, app shell and navigation, sign-in button that goes to the API's GitHub flow (ADR 0005).
 - **Done when:** `pnpm lint && pnpm typecheck && pnpm build` pass; sign-in works locally.
 
 ### P3-18 · Connections pages

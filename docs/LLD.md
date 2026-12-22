@@ -44,8 +44,8 @@ Pin exact versions in the lock files. These are the intended choices.
 | API | FastAPI, uvicorn, sse-starlette | Phase 3. |
 | Migrations | Alembic | Phase 3 platform database. |
 | Jobs | Celery with Redis | Phase 3 full mode. In-process runner for library mode and the demo. |
-| Frontend | Next.js (App Router), TypeScript, Tailwind, shadcn/ui, TanStack Query | Phase 3. |
-| Frontend auth | Auth.js with GitHub sign-in | Backend checks a signed JWT. |
+| Frontend | React with Vite, TypeScript, Tailwind, shadcn/ui, TanStack Query, React Router | Phase 3. A static single-page app (ADR 0005). |
+| Frontend auth | GitHub sign-in handled by the API | Session JWT in an httpOnly cookie (ADR 0005). |
 | API types in the frontend | openapi-typescript | Generated from FastAPI's OpenAPI schema. |
 | E2E tests | Playwright | Phase 3. |
 | Docs site | MkDocs Material | Phase 2. |
@@ -88,7 +88,7 @@ dbsay/
 │   └── tests/
 └── apps/                      # phase 3
     ├── api/                   # FastAPI service and Celery workers, package dbsay_api, mypy --strict
-    └── web/                   # Next.js dashboard
+    └── web/                   # React + Vite dashboard (ADR 0005)
 ```
 
 Phase 1 code lived in `proto/` and `notebooks/`. Phase 2 moved the proven pieces into `packages/sdk/` behind the interfaces in section 6, with their tests, and deleted `proto/` (P2-24). The phase 1 notebooks are kept in `notebooks/archive/` as a record.
@@ -1076,7 +1076,7 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
 `started {trace_id}`, `rewritten {standalone}`, `retrieved {tables}`, `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `write_proposal {...}` (ends), `done {}`, `error {...}` (ends).
 
-Auth: Auth.js on the web app signs a short-lived JWT (HS256 with a shared secret in phase 3; swap to asymmetric keys later) with `sub`, `tenant_id`, `role`. FastAPI dependency verifies it, loads the membership, opens the tenant-scoped transaction.
+Auth (ADR 0005): the API runs GitHub sign-in itself (`GET /v1/auth/github/start`, `GET /v1/auth/github/callback`, `POST /v1/auth/logout`, `POST /v1/auth/tenant`) and sets a short-lived HS256 JWT with `sub`, `tenant_id`, `role` in an httpOnly, `SameSite=Lax` cookie (`Secure` outside local development). A bearer header with the same token is accepted for scripts and tests. Requests that change something need `X-Requested-With: dbsay`. A FastAPI dependency verifies the token, loads the membership, and opens the tenant-scoped transaction. The dashboard reaches the API on its own origin under `/api` (Vite proxy, compose `web`, Vercel rewrite), so it needs no CORS.
 
 Rate limits: per user and per IP with a token bucket in Redis (in memory in demo mode). Tenant daily budget checked before `/ask`.
 
@@ -1097,7 +1097,7 @@ Rate limits: per user and per IP with a token bucket in Redis (in memory in demo
 
 ## 16. Frontend (phase 3)
 
-Pages (App Router):
+Pages (React Router, ADR 0005):
 
 | Route | What it shows |
 | --- | --- |
@@ -1111,7 +1111,7 @@ Pages (App Router):
 | `/settings/members` | members, roles, table permissions |
 | `/usage` | questions and tokens today, budget left |
 
-State: TanStack Query for server data, URL for view state. SSE through `fetch` with a stream reader (so the JWT goes in a header). Results table virtualised for up to 1,000 rows. Errors show the `message` from the API and the trace id.
+State: TanStack Query for server data, URL for view state. SSE through `fetch` with a stream reader, which sends the session cookie and the `X-Requested-With` header. Results table virtualised for up to 1,000 rows. Errors show the `message` from the API and the trace id.
 
 Demo extras (phase 4): a banner explaining it's a demo, a "try these" list of sample questions, and a "waking up" state when `/readyz` is slow.
 
@@ -1228,7 +1228,7 @@ The `platform` database runs with the sample databases under plain `make up`, so
 
 | Piece | Host | Notes |
 | --- | --- | --- |
-| web | Vercel Hobby | env: API URL, Auth.js secret, GitHub OAuth keys |
+| web | Vercel Hobby | static Vite build; a rewrite sends `/api/*` to the API. The GitHub OAuth keys live in the API's secrets |
 | api (demo mode) | Google Cloud Run, 1 vCPU, 2 GiB, min 0, max 1 | in-process jobs and executor; embedding model baked into the image; secrets from Secret Manager |
 | platform DB | Neon free, project 1 | pgvector enabled |
 | sample DB | Neon free, project 2 | Pagila with read and sandbox-write roles; reset nightly |
