@@ -863,7 +863,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `RemoteAdapter` plus seven executor tasks (connection and privilege checks, snapshot, read, explain, write preview, write). The design is in LLD 15.1. Ingestion works from a recorded snapshot, so `ingest()` is unchanged; a unit test shows that ingesting the replayed snapshot stores the same tables and relationships as ingesting directly. 9 integration tests on Pagila with a real worker (threads pool, both queues) and Redis. Ingestion runs as a Celery job. `film.rating` gets its five values through the executor, and `customer.email` is personal with no values. A second snapshot reads no values. A question goes through `DbSay` with the remote adapter and a placeholder DSN, and Action has 149 films. The other tests: unchecked SQL sent straight to the executor is refused, 169.254.169.254 is blocked by egress, a DSN moved to another tenant doesn't open, and a write runs with its transaction id recorded first. A write whose recording fails is rolled back, and one with changed rows is refused. 17 unit tests cover the message format, the snapshot replay and the second guard check. `DbSay` takes `connection_name`, so a server can store a connection under its own id. Decided outside the LLD: the executor's check has no fan-out facts and no per-user table list (both were checked in the API). For P3-10: `DbSay` still wants a `read_dsn` in its config, and the API passes a placeholder that is never opened.
 
 ### P3-07 · Connections endpoints
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-06b, P3-04
 - **Steps:** create (egress and privilege checks through the executor), list, get, delete.
