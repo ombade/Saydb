@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 28 | 20 | in progress |
+| 2. SDK | 29 | 20 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -734,15 +734,22 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** CI green.
 - **Notes:** 22 Dec 2026. The floors are checked on unit and integration tests together, in the integration job (`scripts/coverage_gate.py`). Unit tests alone leave `writes/` at 67% and `adapters/` at 47%, because the executor and adapters only run against real databases. Combined: guard 98.7%, security 98.5%, writes 98.3%, everything else 95.3% (2196 tests). "80% for the rest" is read as the rest taken together; `embeddings/` alone is 72% because the fastembed model is only loaded in `slow` tests. pip-audit found CVE-2026-137940 in pillow 13.0.0 (via fastembed), with no fixed version yet. It is in `ImageMath` integer divide, which dbsay never calls, so CI ignores that ID with the reason in the workflow. Remove the ignore when pillow ships a fix.
 
-### P2-21 · Documentation
-- **Status:** todo
-- **Size:** L
+### P2-21a · Documentation
+- **Status:** doing
+- **Size:** M
 - **Depends on:** P2-17
 - **Steps:**
   1. MkDocs Material: quickstart, concepts (pipeline, guard, writes), configuration, security model, evals and results, API reference.
   2. README: what it is, a 10-line example, architecture diagram, eval table, safety model in five bullets.
   3. `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, issue and PR templates.
-- **Done when:** `mkdocs build --strict` passes; the owner has read the README and quickstart.
+- **Done when:** `mkdocs build --strict` passes.
+
+### P2-21b · Owner reads the README and quickstart
+- **Status:** blocked
+- **Size:** S
+- **Depends on:** P2-21a
+- **Owner action:** read the README and the quickstart page and say what is unclear. Done together with GATE-2.
+- **Done when:** the owner has read both and their comments are addressed.
 
 ### P2-22 · Examples
 - **Status:** todo
@@ -754,7 +761,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 ### P2-23 · TestPyPI release
 - **Status:** todo
 - **Size:** S
-- **Depends on:** P2-20, P2-21
+- **Depends on:** P2-20, P2-21a
 - **Owner action:** set up trusted publishing on TestPyPI and PyPI for the repo.
 - **Steps:** release workflow on tags using trusted publishing; publish `0.1.0rc1` to TestPyPI; install in a fresh venv and run the quickstart.
 - **Done when:** fresh install works in under five minutes by following the README (time it).
