@@ -1198,7 +1198,7 @@ Datasets:
 | API | FastAPI TestClient with a test platform DB; RLS tests that prove tenant A cannot read tenant B even with a forged id | CI |
 | E2E | Playwright: sign in (test provider), connect sample DB, ask, approve a write | CI nightly and before release |
 
-Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of the SDK.
+Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of the SDK. The floors are measured on unit and integration tests together, since adapters and the write executor only run against real databases; `scripts/coverage_gate.py` checks them in CI.
 
 ---
 

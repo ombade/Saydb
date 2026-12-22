@@ -15,6 +15,12 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -22,6 +28,21 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - run: make lint typecheck test
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv build --package dbsay --out-dir dist
+      - run: uvx twine check --strict dist/*
+      - run: uv export --locked --no-dev --no-emit-workspace --no-hashes -o requirements-audit.txt
+      # CVE-2026-137940 is in pillow's ImageMath divide, pulled in by fastembed's image models.
+      # dbsay embeds text only and never calls ImageMath. Drop the ignore once pillow ships a fix.
+      - run: uvx pip-audit --strict -r requirements-audit.txt --ignore-vuln CVE-2026-137940
 
   integration:
     runs-on: ubuntu-latest
@@ -36,6 +57,9 @@ jobs:
       # init scripts. The passwords are random and only exist in this job.
       - run: uv run python scripts/init_env.py
       - run: make up
-      - run: make test-int
+      # Unit and integration together: adapters and the write executor are only covered
+      # against real databases. Floors are in LLD section 20.
+      - run: uv run pytest -m "not eval and not slow" --cov=dbsay --cov-report=json:coverage.json
+      - run: uv run python scripts/coverage_gate.py coverage.json
       - if: always()
         run: make down

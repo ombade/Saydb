@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 28 | 19 | in progress |
+| 2. SDK | 28 | 20 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -727,11 +727,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** Blocked: the evals are on hold since 18 Dec 2026, and phase 1 has no full numbers to compare with yet (P1-08 baseline only). Split from P2-19 on 22 Dec 2026.
 
 ### P2-20 · CI for the package
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-19a
 - **Steps:** matrix Python 3.12 and 3.13, coverage gates (LLD 20), build and `twine check`, pip-audit.
 - **Done when:** CI green.
+- **Notes:** 22 Dec 2026. The floors are checked on unit and integration tests together, in the integration job (`scripts/coverage_gate.py`). Unit tests alone leave `writes/` at 67% and `adapters/` at 47%, because the executor and adapters only run against real databases. Combined: guard 98.7%, security 98.5%, writes 98.3%, everything else 95.3% (2196 tests). "80% for the rest" is read as the rest taken together; `embeddings/` alone is 72% because the fastembed model is only loaded in `slow` tests. pip-audit found CVE-2026-137940 in pillow 13.0.0 (via fastembed), with no fixed version yet. It is in `ImageMath` integer divide, which dbsay never calls, so CI ignores that ID with the reason in the workflow. Remove the ignore when pillow ships a fix.
 
 ### P2-21 · Documentation
 - **Status:** todo
