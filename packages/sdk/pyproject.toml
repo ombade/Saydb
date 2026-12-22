@@ -1,6 +1,6 @@
 [project]
 name = "dbsay"
-version = "0.1.0.dev0"
+version = "0.1.0rc1"
 description = "Ask a database questions in plain English and get checked SQL and real answers."
 readme = "README.md"
 requires-python = ">=3.12"
