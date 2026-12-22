@@ -839,7 +839,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. Built to ADR 0005. The owner action (a GitHub OAuth app, callback `http://localhost:5173/api/v1/auth/github/callback`) is still open; it is needed only to sign in by hand, which P3-17 checks. Tests use a fake GitHub behind the `GitHubOAuth` protocol, so they reach no network. 10 token unit tests (expired, other secret, `alg: none`, other audience, unknown role, garbage) and 17 integration tests on a fresh platform database: first sign-in creates a workspace with the person as admin, a second sign-in reuses it, cookie is HttpOnly, SameSite=Lax and Secure in production, wrong or missing OAuth state refused, no session, expired and forged sessions refused, analyst refused on an admin route, a removed member loses access on the next request (the role is read from the database each time, not from the token), a change without `X-Requested-With: dbsay` refused, switching to a foreign tenant refused, logout, test login off by default and impossible in production. The CSRF check is a dependency of the whole app rather than of each router, so a route added later can't miss it. Settings refuse a JWT secret under 32 characters. New dependencies of apps/api: PyJWT (signing and checking tokens, with the algorithm pinned) and httpx (the GitHub calls).
 
 ### P3-05 · Credential storage
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P3-02
 - **Steps:** tenant data keys, DSN encryption with associated data, a rotation script for the master key.
