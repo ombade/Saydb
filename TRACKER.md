@@ -703,7 +703,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `test_quickstart_on_pagila.py` takes the one Python block from the README and runs it unchanged: settings from `DBSAY_*` variables, real egress check, privilege check, ingestion, guard and read-only execution on Pagila, with a scripted model and the hash embedder swapped in (no real model calls in tests). It prints 16 rows, one per category, e.g. ('Action', 149). Seven unit tests with a fake adapter cover ask before and after ingestion, clarification, refusal, a write proposed, approved and run once, writes off, glossary and promotion, the refresh after a renamed column, and `connect()` refusing a credential that can write. `connect()` takes a `settings_file` instead of loose keyword settings; tests and notebooks can pass every part to the constructor.
 
 ### P2-18 · CLI
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P2-17
 - **Steps:** `dbsay init` (writes `dbsay.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
@@ -713,7 +713,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P2-17
-- **Steps:** move the harness into `dbsay.evals`; run every dataset.
+- **Steps:** move the harness into `dbsay.evals`; run every dataset. Add `dbsay eval run` to the CLI here (moved from P2-18, because the SDK must not import `proto`).
 - **Done when:** no metric is more than 2 points below phase 1 (or the drop is explained and accepted by the owner).
 
 ### P2-20 · CI for the package
