@@ -17,6 +17,13 @@ from dbsay_api.auth.dependencies import (
 )
 from dbsay_api.connections.ask import AskRequest, prepare_question
 from dbsay_api.connections.ingestion import IngestOut, IngestRequest, start_ingestion
+from dbsay_api.connections.permissions import (
+    Grant,
+    MemberTables,
+    PermissionsOut,
+    list_permissions,
+    set_permissions,
+)
 from dbsay_api.connections.records import (
     ConnectionOut,
     NewConnection,
@@ -145,6 +152,17 @@ def connections_router() -> APIRouter:
             media_type="text/event-stream",
             headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
         )
+
+    @router.get("/{connection_id}/permissions")
+    def permissions(
+        connection_id: str, principal: Admin, connection: TenantConnection
+    ) -> PermissionsOut:
+        return list_permissions(connection, connection_id)
+
+    @router.put("/{connection_id}/permissions")
+    def grant(connection_id: str, change: Grant, principal: Admin, found: Found) -> MemberTables:
+        """Replace one member's tables on this connection."""
+        return set_permissions(engine_of(found), principal, connection_id, change)
 
     @router.delete("/{connection_id}", status_code=204)
     def remove(connection_id: str, principal: Admin, connection: TenantConnection) -> Response:

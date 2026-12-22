@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 11 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 12 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -915,11 +915,16 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
   - questions already pass the analyst's visible tables as `allowed_tables` (P3-11 adds the grant endpoints and the tests).
 
 ### P3-11 · Table permissions
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** permissions endpoints; enforcement in retrieval and the guard.
 - **Done when:** tests prove an analyst's question can't pull a forbidden table into a prompt, a tool result, or SQL.
+- **Notes:** 22 Dec 2026. Enforcement needed no SDK change: the SDK already honours `allowed_tables` in retrieval, tools, glossary hints and the guard, and P3-10 passes it. 8 API tests on Pagila, with an analyst granted `category`, `film` and `film_category`:
+  - "How many customers?" with a model that insists on `select count(*) from customer` ends in `generation_failed` after three guard refusals. No SQL event, no rows, `public.customer` is not retrieved, and none of `customer_id`, `first_name`, `email`, `activebool` appears in anything sent to the model.
+  - A `lookup_schema` call for `public.customer` returns nothing about it, and the answer from the granted tables still comes back (Action 149).
+  - The admin gets 599 customers for the same question.
+  - Grants must name real tables and members; an analyst can't change grants; a grant writes one audit line; the analyst's schema view shows only granted tables.
 
 ### P3-12 · Writes endpoints
 - **Status:** todo

@@ -1077,7 +1077,7 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | POST | `/v1/writes/{id}/reject` | reject | any involved |
 | POST | `/v1/writes/{id}/execute` | execute, needs `Idempotency-Key` header | requester or approver |
 | GET | `/v1/traces/{id}` | trace view | admin or owner |
-| GET/PUT | `/v1/connections/{id}/permissions` | table permissions per member | admin |
+| GET/PUT | `/v1/connections/{id}/permissions` | GET: every member with their tables (None for admins, who see all). PUT `{user_id, tables}` replaces one member's list; each table must be in the current schema. An analyst sees no table until granted. Questions pass the list to the SDK as `allowed_tables`, which retrieval, tools, glossary hints and the guard all honour. Audited as `permissions.changed` | admin |
 | GET | `/v1/usage` | usage and remaining budget | admin |
 
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
