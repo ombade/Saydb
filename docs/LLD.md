@@ -87,7 +87,7 @@ dbsay/
 │   ├── src/dbsay/
 │   └── tests/
 └── apps/                      # phase 3
-    ├── api/                   # FastAPI service and Celery workers
+    ├── api/                   # FastAPI service and Celery workers, package dbsay_api, mypy --strict
     └── web/                   # Next.js dashboard
 ```
 
@@ -1033,6 +1033,8 @@ FastAPI app in `apps/api`. Versioned under `/v1`. JSON errors use one shape:
 ```json
 {"error": {"code": "guard_rejected", "message": "human readable", "details": {}, "trace_id": "..."}}
 ```
+
+SDK errors keep their code and message; a hint goes in `details.hint`. Status codes: 422 for `guard_rejected`, `query_failed`, `egress_blocked`, `insecure_credentials`, `config_invalid`; 409 for `ingestion_incomplete`, `writes_disabled`, `write_conflict`, `write_outcome_unknown`; 410 `approval_expired`; 403 `permission_denied`; 404 `not_found`; 429 `budget_exceeded`; 502 `connection_failed`, `generation_failed`; 503 `llm_unavailable`; 504 `query_timeout`; 500 `decryption_failed`, `state_store_failed`. Codes that exist only in the API: `invalid_request` (422, field names only, never the input), `unauthenticated` (401), `rate_limited` (429), `request_too_large` (413, over `DBSAY_API_MAX_BODY_BYTES`, 64 KB by default), `not_ready` (503 from `/readyz`), `internal_error` (500, fixed message). Unexpected exceptions are caught by an ASGI middleware that logs the type and path only, because Starlette's catch-all handler re-raises and the server would log the text. Every response has an `X-Request-ID`: the caller's if it is 1 to 64 characters of `[A-Za-z0-9._-]`, otherwise a new uuid7. Middleware is plain ASGI, since `BaseHTTPMiddleware` buffers the `/ask` stream.
 
 | Method | Path | Purpose | Role |
 | --- | --- | --- | --- |
