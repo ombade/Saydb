@@ -942,7 +942,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `connections/knowledge.py` writes straight to the store; each question builds its knowledge base from the store, so the next one sees the change (tested: a new term's definition reaches the prompt). The SDK's `Curator` isn't used because it embeds every term and pattern on construction, which would happen per request. `term_permitted` and `answer_sql` in the SDK became public for this. Decisions the LLD left open: terms are addressed by name, since `GlossaryTerm` has no id; feedback is the asker's only (LLD 17 calls it "the asker's verdict"), and promotion is an admin's `POST verified-queries {trace_id}`; a hint must parse. New `dbsay_api/audit.py` (`record_audit`) for new audit rows; P3-15 moves the older copies onto it. 11 integration tests in `test_knowledge_api.py`; 1629 unit and 197 API integration tests pass.
 
 ### P3-14 · Budgets and rate limits
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P3-10
 - **Steps:** `usage_daily` counters, Redis token bucket per user and IP, friendly errors.
