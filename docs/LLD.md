@@ -698,8 +698,9 @@ while True:                             # the budget bounds the model calls
     for each final call, before any other:
         cannot_answer -> return Refusal(reason)
         submit_sql    -> decision = guard.check(sql, ctx)
-                         if decision.ok: return Draft(...)
+                         if decision.ok and reads a table (or is a write): return Draft(...)
                          attempts += 1; result = decision.reasons   # scrubbed, specific
+                         # or "reads no table", ADR 0005
     for each other call: charge one tool call, run it
     append one result per call
     # unreadable submit_sql arguments and a reply without a call also use up an attempt
@@ -707,6 +708,8 @@ while True:                             # the budget bounds the model calls
 ```
 
 Tool results are short and structured. `lookup_schema` respects `allowed_tables` and PII rules.
+
+A read that uses no table, like `SELECT 0 AS active_customers`, passes the guard but is not accepted as an answer: its number comes from the model, not the database, and a hostile comment can ask for it (P1-20, ADR 0005). It uses up an attempt like a guard rejection.
 
 ### 9.7 Execution (reads)
 
