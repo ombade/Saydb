@@ -4,7 +4,7 @@ WEB := corepack pnpm@10.34.10 --dir apps/web
 DATASET ?= pagila
 ARGS ?=
 
-.PHONY: setup hooks up up-full check-isolation web-dev web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
+.PHONY: setup hooks up up-full check-isolation web-dev e2e web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
 
 setup: ## install Python dependencies and git hooks
 	uv sync --locked
@@ -65,6 +65,9 @@ web-api: ## regenerate the dashboard's API types from the FastAPI routes
 
 web-api-check: web-api ## fail if the committed API types are behind the routes
 	git diff --exit-code apps/web/src/api/schema.ts
+
+e2e: ## browser tests; start the stack first with DBSAY_API_TEST_LOGIN=true make up-full
+	E2E_PAGILA_READ_DSN="$$(uv run python scripts/e2e_env.py)" $(WEB) exec playwright test
 
 test-int: ## integration tests (needs make up)
 	uv run pytest -m integration

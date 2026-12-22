@@ -145,7 +145,10 @@ def test_a_confirmed_ingestion_runs_to_the_end_with_progress(engine: Engine, cel
     reading = [job for job in seen if job["message"].startswith("reading")]
     assert any(0 < job["progress"] < 1 for job in reading)
     assert seen[-1]["done"] == seen[-1]["total"] > 0
-    assert client.get(f"/v1/connections/{connection}").json()["active_version"] is not None
+    shown = client.get(f"/v1/connections/{connection}").json()
+    assert shown["active_version"] is not None
+    assert shown["latest_job"]["id"] == started.json()["job"]["id"]
+    assert shown["latest_job"]["state"] == "done"
     again = client.post(f"/v1/connections/{connection}/ingest", json={"schemas": ["public"]})
     estimate = again.json()["estimate"]
     # Without a model nothing was described, so every table still waits for a description.

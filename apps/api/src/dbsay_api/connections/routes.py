@@ -16,7 +16,13 @@ from dbsay_api.auth.dependencies import (
     tenant_connection,
 )
 from dbsay_api.connections.ask import AskRequest, prepare_question
-from dbsay_api.connections.ingestion import IngestOut, IngestRequest, start_ingestion
+from dbsay_api.connections.ingestion import (
+    ConnectionDetail,
+    IngestOut,
+    IngestRequest,
+    connection_detail,
+    start_ingestion,
+)
 from dbsay_api.connections.knowledge import (
     QueryIn,
     QueryOut,
@@ -39,11 +45,12 @@ from dbsay_api.connections.permissions import (
     set_permissions,
 )
 from dbsay_api.connections.records import (
+    CheckOut,
     ConnectionOut,
     NewConnection,
+    check_connection,
     create_connection,
     delete_connection,
-    get_connection,
     list_connections,
 )
 from dbsay_api.connections.schema import (
@@ -100,15 +107,28 @@ def connections_router() -> APIRouter:
             refuse_insecure=found.settings.refuse_insecure_credentials,
         )
 
+    @router.post("/check")
+    def check(new: NewConnection, principal: Admin, found: Found) -> CheckOut:
+        """What saving would find: the server and the read credential's privileges, with the
+        fix script when it can do more than read. Nothing is stored."""
+        databases = _databases(found)
+        assert found.keys is not None  # noqa: S101 - _databases checked it
+        return check_connection(
+            engine_of(found),
+            found.keys,
+            databases,
+            principal,
+            new,
+            refuse_insecure=found.settings.refuse_insecure_credentials,
+        )
+
     @router.get("")
     def list_all(principal: CurrentPrincipal, connection: TenantConnection) -> list[ConnectionOut]:
         return list_connections(connection)
 
     @router.get("/{connection_id}")
-    def show(
-        connection_id: str, principal: CurrentPrincipal, connection: TenantConnection
-    ) -> ConnectionOut:
-        return get_connection(connection, connection_id)
+    def show(connection_id: str, principal: CurrentPrincipal, found: Found) -> ConnectionDetail:
+        return connection_detail(engine_of(found), principal, connection_id)
 
     @router.post("/{connection_id}/ingest")
     def start(

@@ -166,6 +166,47 @@ def test_the_api_can_be_set_to_refuse_such_a_credential(engine: Engine, celery: 
     assert client.get("/v1/connections").json() == []
 
 
+def test_the_check_reports_privileges_and_stores_nothing(engine: Engine, celery: DbSayCelery):
+    client = api(engine, celery, refuse_insecure_credentials=True)
+
+    safe = client.post("/v1/connections/check", json={"name": "p", "read_dsn": pagila_dsn("read")})
+    unsafe = client.post(
+        "/v1/connections/check", json={"name": "p", "read_dsn": pagila_dsn("write")}
+    )
+
+    assert safe.status_code == 200, safe.text
+    assert safe.json()["dialect"] == "postgres"
+    assert safe.json()["database"] == "pagila"
+    assert safe.json()["privileges"]["safe"] is True
+    assert safe.json()["refused"] is False
+    assert unsafe.json()["privileges"]["safe"] is False
+    assert "create role" in unsafe.json()["privileges"]["fix_script"].lower()
+    assert unsafe.json()["refused"] is True
+    assert "postgresql://" not in safe.text + unsafe.text
+    assert client.get("/v1/connections").json() == []
+
+
+def test_an_analyst_can_not_run_the_check(engine: Engine, celery: DbSayCelery):
+    client = api(engine, celery)
+    make_analyst(engine, client)
+
+    response = client.post(
+        "/v1/connections/check", json={"name": "p", "read_dsn": pagila_dsn("read")}
+    )
+
+    assert response.status_code == 403
+
+
+def test_a_new_connection_has_no_job_yet(engine: Engine, celery: DbSayCelery):
+    client = api(engine, celery)
+    created = create(client)
+
+    shown = client.get(f"/v1/connections/{created['id']}").json()
+
+    assert shown["latest_job"] is None
+    assert shown["active_version"] is None
+
+
 def test_a_write_dsn_turns_writes_on(engine: Engine, celery: DbSayCelery):
     client = api(engine, celery)
 

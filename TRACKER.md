@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 18 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 19 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -1003,10 +1003,11 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `apps/web` scaffold: app shell with navigation (Connections, Approvals, Members, Usage), `/login`, `RequireSignIn`, a connections list, placeholder pages for P3-18 to P3-21, shadcn button and theme, typed client from the OpenAPI schema. 7 Vitest tests (sign-in redirect, navigation, sign-out sends the CSRF header and reads don't, API errors shown, `unwrap`). `make lint typecheck test` now run the web checks too, and CI's checks job installs Node 20.19 and runs `make web-api-check web-build`. Sign-in checked locally through the Vite proxy and through the compose `web` service (nginx): `/me` 401 before, test sign-in sets an HttpOnly `dbsay_session` cookie, `/me` then returns the admin, a POST without the CSRF header gets 403. GitHub sign-in needs the owner's OAuth app (still blocked); without it `/v1/auth/github/start` answers 422. Decisions: package versions held to what runs on Node 20 (this machine has 20.20); ESLint's two no-unsafe rules are off in test files only, because typescript-eslint reads vitest's `expect` as unresolved although tsc checks those files. Found on the way: `verify()` checked session expiry against the wall clock as well as the injected one, so the token tests failed after 13:00 UTC; fixed in its own commit (P3-04). Note for the owner: two ADRs are numbered 0005 (`answers-must-read-a-table`, `react-with-vite-and-sign-in-in-the-api`); one should be renumbered. 1663 Python unit, 7 web, 207 API integration tests pass.
 
 ### P3-18 · Connections pages
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-17, P3-08
 - **Done when:** connect the local Pagila through the UI, see the privilege report and ingestion progress.
+- **Notes:** 22 Dec 2026. Pages: connections list (admins get "Connect a database"; a connection whose read credential can write is marked), `/connections/new` (name, read and optional write DSN as password fields, dialect read from the scheme, approval policy when a write DSN is given, "Test connection" showing the privilege report with a copyable fix script, Save disabled when the workspace would refuse the credential), `/c/:id` with Ask, Schema and Glossary tabs, and the ingestion panel on Schema (estimate, then Start, then a progress bar polled each second, cancel, failure text). Two API additions: `POST /v1/connections/check` (no storage) and `latest_job` on connection detail; 4 integration tests. Done-when checked in a browser: `make e2e` (Playwright, Chromium) signs in as a new admin, connects the compose Pagila with the read credential, sees "dbsay_read can only read", reads `public` without model calls and waits for 100% (22 tables, 21 relationships, 27 s). Playwright arrived here rather than in P3-22 because this check needed a browser; P3-22 adds the other flows, axe and CI. `scripts/e2e_env.py` builds the DSN from .env inside the process. The form's approval policy defaults to `second_person`, the stricter one, though the API's default is `self_confirmation`. 13 web unit tests, 1663 Python unit tests, 210 API integration tests pass.
 
 ### P3-19 · Ask page
 - **Status:** todo

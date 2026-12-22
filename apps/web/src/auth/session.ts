@@ -57,3 +57,8 @@ export function useTestSignIn() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ME_KEY }),
   });
 }
+
+/** Whether the signed-in person is an admin of the current workspace; false while loading. */
+export function useIsAdmin(): boolean {
+  return useMe().data?.role === "admin";
+}

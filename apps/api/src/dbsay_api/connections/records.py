@@ -72,6 +72,43 @@ class ConnectionOut(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class CheckOut(BaseModel):
+    """What saving would find, with nothing stored. `refused` says the API would refuse it."""
+
+    dialect: str
+    server_version: str | None
+    database: str | None
+    privileges: Privileges
+    warnings: list[str]
+    refused: bool
+
+
+def check_connection(
+    engine: Engine,
+    keys: KeyProvider,
+    databases: DatabaseOpener,
+    principal: Principal,
+    new: NewConnection,
+    *,
+    refuse_insecure: bool,
+) -> CheckOut:
+    """Run the checks of `create_connection` and store nothing: the test button of the form.
+
+    Raises EgressBlocked, ConnectionFailed and ConfigError.
+    """
+    sealed = _seal(engine, keys, principal.tenant_id, str(uuid4()), new)
+    info, report = _probe(databases, sealed)
+    warnings = [] if report.safe else [_insecure_message(report)]
+    return CheckOut(
+        dialect=info.dialect,
+        server_version=info.server_version,
+        database=info.database,
+        privileges=_privileges(report.user, list(report.reasons), report.fix_script),
+        warnings=warnings,
+        refused=bool(warnings) and refuse_insecure,
+    )
+
+
 def create_connection(
     engine: Engine,
     keys: KeyProvider,
@@ -89,12 +126,7 @@ def create_connection(
     """
     connection_id = str(uuid4())
     sealed = _seal(engine, keys, principal.tenant_id, connection_id, new)
-    adapter = databases.open(sealed)
-    try:
-        info = adapter.check_connection()
-        report = adapter.check_privileges()
-    finally:
-        adapter.close()
+    info, report = _probe(databases, sealed)
     warnings = [] if report.safe else [_insecure_message(report)]
     if warnings and refuse_insecure:
         raise InsecureCredentials(warnings[0], hint=report.fix_script)
@@ -133,6 +165,16 @@ def delete_connection(connection: Connection, principal: Principal, connection_i
         text("delete from connections where id = cast(:id as uuid)"), {"id": row["id"]}
     )
     record_audit(connection, principal, "connection.deleted", row["id"], {"name": row["name"]})
+
+
+def _probe(
+    databases: DatabaseOpener, sealed: SealedConnection
+) -> tuple[ConnectionInfo, PrivilegeReport]:
+    adapter = databases.open(sealed)
+    try:
+        return adapter.check_connection(), adapter.check_privileges()
+    finally:
+        adapter.close()
 
 
 def _seal(
@@ -227,12 +269,7 @@ def _out(row: RowMapping, **extra: Any) -> ConnectionOut:  # noqa: ANN401 - Conn
     report = row["privilege_report"]
     privileges = None
     if report is not None:
-        privileges = Privileges(
-            user=report["user"],
-            safe=not report["reasons"],
-            reasons=report["reasons"],
-            fix_script=report["fix_script"],
-        )
+        privileges = _privileges(report["user"], report["reasons"], report["fix_script"])
     return ConnectionOut(
         id=row["id"],
         name=row["name"],
@@ -245,6 +282,10 @@ def _out(row: RowMapping, **extra: Any) -> ConnectionOut:  # noqa: ANN401 - Conn
         created_at=row["created_at"],
         **extra,
     )
+
+
+def _privileges(user: str, reasons: list[str], fix_script: str | None) -> Privileges:
+    return Privileges(user=user, safe=not reasons, reasons=reasons, fix_script=fix_script)
 
 
 def _insecure_message(report: PrivilegeReport) -> str:

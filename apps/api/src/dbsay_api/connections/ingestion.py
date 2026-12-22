@@ -9,7 +9,7 @@ from sqlalchemy import Engine
 
 from dbsay_api.audit import record_audit
 from dbsay_api.auth.dependencies import Principal
-from dbsay_api.connections.records import get_connection
+from dbsay_api.connections.records import ConnectionOut, get_connection
 from dbsay_api.credentials import load_sealed_connection
 from dbsay_api.databases import DatabaseOpener, read_tables
 from dbsay_api.platform_db import tenant_transaction
@@ -56,6 +56,20 @@ class JobOut(BaseModel):
     @classmethod
     def of(cls, job: JobStatus) -> "JobOut":
         return cls(**job.model_dump(), progress=job.progress)
+
+
+class ConnectionDetail(ConnectionOut):
+    """One connection, with its latest ingestion job so a page can show progress after a reload."""
+
+    latest_job: JobOut | None = None
+
+
+def connection_detail(engine: Engine, principal: Principal, connection_id: str) -> ConnectionDetail:
+    """Raises NotFound."""
+    with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
+        found = get_connection(connection, connection_id)
+    job = PostgresStateStore(engine, principal.tenant_id).latest_job(found.id, INGEST)
+    return ConnectionDetail(**found.model_dump(), latest_job=JobOut.of(job) if job else None)
 
 
 class IngestOut(BaseModel):

@@ -19,8 +19,9 @@ export function renderAt(path: string) {
 
 type Reply = { status: number; body?: unknown };
 
-/** Stub fetch with replies by "METHOD /path"; records every request. */
-export function stubApi(replies: Record<string, Reply>) {
+/** Stub fetch with replies by "METHOD /path"; records every request. A list of replies is
+ * given out in order, and its last one repeats. */
+export function stubApi(replies: Record<string, Reply | Reply[]>) {
   const requests: Request[] = [];
   vi.stubGlobal(
     "fetch",
@@ -28,7 +29,7 @@ export function stubApi(replies: Record<string, Reply>) {
       const request = typeof input === "string" ? new Request(input, init) : input;
       requests.push(request);
       const path = new URL(request.url).pathname.replace(/^\/api/, "");
-      const reply = replies[`${request.method} ${path}`] ?? { status: 404, body: notFound(path) };
+      const reply = next(replies[`${request.method} ${path}`]) ?? { status: 404, body: notFound(path) };
       const body = reply.body === undefined ? null : JSON.stringify(reply.body);
       return Promise.resolve(
         new Response(body, {
@@ -39,6 +40,13 @@ export function stubApi(replies: Record<string, Reply>) {
     }),
   );
   return requests;
+}
+
+function next(reply: Reply | Reply[] | undefined): Reply | undefined {
+  if (!Array.isArray(reply)) {
+    return reply;
+  }
+  return reply.length > 1 ? reply.shift() : reply[0];
 }
 
 function notFound(path: string) {

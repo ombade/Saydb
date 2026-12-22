@@ -149,6 +149,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connections/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check
+         * @description What saving would find: the server and the read credential's privileges, with the
+         *     fix script when it can do more than read. Nothing is stored.
+         */
+        post: operations["check_v1_connections_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/connections/{connection_id}": {
         parameters: {
             query?: never;
@@ -653,6 +674,23 @@ export interface components {
             subject: string | null;
         };
         /**
+         * CheckOut
+         * @description What saving would find, with nothing stored. `refused` says the API would refuse it.
+         */
+        CheckOut: {
+            /** Database */
+            database: string | null;
+            /** Dialect */
+            dialect: string;
+            privileges: components["schemas"]["Privileges"];
+            /** Refused */
+            refused: boolean;
+            /** Server Version */
+            server_version: string | null;
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
          * ColumnOut
          * @description `distinct_values` is None for personal columns: their values are never read.
          */
@@ -672,6 +710,37 @@ export interface components {
              * @enum {string}
              */
             pii: "none" | "likely" | "confirmed";
+        };
+        /**
+         * ConnectionDetail
+         * @description One connection, with its latest ingestion job so a page can show progress after a reload.
+         */
+        ConnectionDetail: {
+            /** Active Version */
+            active_version?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dialect */
+            dialect: string;
+            /** Id */
+            id: string;
+            latest_job?: components["schemas"]["JobOut"] | null;
+            /** Name */
+            name: string;
+            privileges: components["schemas"]["Privileges"] | null;
+            /** Server Version */
+            server_version?: string | null;
+            /** Status */
+            status: string;
+            /** Warnings */
+            warnings?: string[];
+            /** Write Policy */
+            write_policy: string;
+            /** Writes Enabled */
+            writes_enabled: boolean;
         };
         /**
          * ConnectionOut
@@ -1493,6 +1562,39 @@ export interface operations {
             };
         };
     };
+    check_v1_connections_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewConnection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     show_v1_connections__connection_id__get: {
         parameters: {
             query?: never;
@@ -1510,7 +1612,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConnectionOut"];
+                    "application/json": components["schemas"]["ConnectionDetail"];
                 };
             };
             /** @description Validation Error */

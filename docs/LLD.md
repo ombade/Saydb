@@ -1062,7 +1062,8 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | GET | `/v1/me` | current user and memberships | any |
 | POST | `/v1/connections` | create: the executor runs the egress, connection and privilege checks before anything is stored; DSNs stored encrypted. A read credential that can change data is stored as `insecure` with a warning and fix script, or refused with `insecure_credentials` when `DBSAY_API_REFUSE_INSECURE_CREDENTIALS=true` | admin |
 | GET | `/v1/connections` | list | any |
-| GET | `/v1/connections/{id}` | details, privilege report, active version | any |
+| POST | `/v1/connections/check` | the same checks as create, nothing stored: dialect, server version, database, privilege report with fix script, and `refused` when the workspace would refuse the credential. The form's test button | admin |
+| GET | `/v1/connections/{id}` | details, privilege report, active version, and `latest_job` (the latest ingestion), so a page shows progress after a reload | any |
 | DELETE | `/v1/connections/{id}` | remove, with everything the store keeps for it; the audit log keeps `connection.created` and `connection.deleted` | admin |
 | POST | `/v1/connections/{id}/ingest` | `{schemas?, describe, confirm}`. Without `confirm`: the estimate only (200), from table structures the executor reads without reading values (`estimate_before_reading`). With it: starts the job and returns job id and estimate (202), or the job already running for that connection. The job makes model calls only if the real estimate stays within 1.5 × the confirmed one | admin |
 | GET | `/v1/jobs/{id}` | job status and progress; progress is per stage (`message` names it), so it starts again at 0 when reading ends | any |
