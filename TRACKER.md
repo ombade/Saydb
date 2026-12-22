@@ -830,7 +830,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `dbsay_api/store.py`, one tenant per instance, each call in a `tenant_transaction`. Passes the 40-test contract (80 runs counting both fixtures' parametrised cases), with a new tenant per test, plus two tenancy tests: another tenant sees and changes nothing, and two tenants can use the same write id and idempotency key. Found by the contract: unique keys in the store tables didn't include the tenant, so two tenants with a connection named alike collided on `one_active_version`; every store key now starts with `tenant_id`. Migration 0001 was edited in place rather than followed by 0002, because no platform database exists outside the tests. Vectors go to pgvector in its text form, so no pgvector client library is needed. Keyword search uses Postgres text search (`simple` config, `ts_rank`) where SQLite uses FTS5 with BM25 and Porter stemming, so `films` doesn't match `film` here; noted for P3-10 to check against the retrieval tests. Database errors become `StateStoreFailed` with the driver's error type only, never its message.
 
 ### P3-04 · Auth and tenancy
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-02
 - **Owner action:** create a GitHub OAuth app for local development.
