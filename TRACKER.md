@@ -761,7 +761,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `examples/walkthrough.ipynb`, `ask.py` and `fastapi_app.py`. `tests/integration/test_examples_on_pagila.py` runs all three against the local Pagila with a scripted model (5 tests), so no real model calls; the environment setup the quickstart test had is now the `pagila_client` fixture in `tests/integration/conftest.py`. The FastAPI example has no approval endpoint on purpose: approval needs a signed-in person, which is phase 3. New dev dependencies: fastapi and httpx (its test client), both needed again by `apps/api` in phase 3. `examples/` is type-checked.
 
 ### P2-23 · TestPyPI release
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P2-20, P2-21a
 - **Owner action:** set up trusted publishing on TestPyPI and PyPI for the repo.
