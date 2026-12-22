@@ -37,7 +37,17 @@ STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "not_found": HTTPStatus.NOT_FOUND,
     "unauthenticated": HTTPStatus.UNAUTHORIZED,
     "sign_in_failed": HTTPStatus.BAD_REQUEST,
+    "invalid_request": HTTPStatus.UNPROCESSABLE_ENTITY,
 }
+
+
+class InvalidRequest(DbSayError):
+    """The request is well formed but asks for something that can't be done, such as editing a
+    relationship the database declares."""
+
+    code = "invalid_request"
+
+
 CODE_BY_STATUS = {
     HTTPStatus.BAD_REQUEST: "bad_request",
     HTTPStatus.UNAUTHORIZED: "unauthenticated",

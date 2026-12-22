@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 9 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 10 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -879,11 +879,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. Decided outside the LLD, for the owner to review: the PRD wants the estimate confirmed before anything costs money, but the SDK only knows it after reading. So `POST /ingest` without `confirm` returns an estimate made from the table list and stored hashes (new SDK function `estimate_before_reading`, equal to `ingest()`'s own estimate when no values are sampled), and `confirm: true` starts the job. The job keeps to 1.5 × the confirmed model calls, because values read later make prompts longer; above that it keeps the tables without new descriptions. A start while a job is running returns that job. The ingestion handler now takes a `DatabaseOpener`, so it also runs in a single process. 8 API tests on Pagila: the estimate first with no job, a confirmed ingestion through Celery that reads, indexes and ends at 22 tables done (about 12 s), the running job returned again, cancel, analyst limits, other workspaces, an unknown job, and the cap with a model that must not be called. Two surprises. Progress is per stage, which the first version of the test assumed otherwise. "Unchanged" counts only described tables, so without a model a second estimate still lists every table to describe. The API has no model settings yet (`Services.llm`), so it doesn't describe tables until P3-10 adds them.
 
 ### P3-09 · Schema endpoints
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P3-08
 - **Steps:** view (permission-filtered), edit description and PII flags, confirm or remove inferred relationships.
 - **Done when:** API tests; an edited description survives a refresh when the table's structure didn't change.
+- **Notes:** 22 Dec 2026. 9 API tests on Pagila. An edited `film` description survives a refresh (new version, same text, source `user`) and is found by keyword search at once, because the edit indexes the table again. Marking `film.rating` personal drops its five stored values. The tests also cover unknown table, column and relationship ids, a declared relationship that can't be removed, an analyst's view, the refusal while a refresh runs, and a connection not read yet. Found and fixed in the SDK: ingestion threw away the user's decisions on inferred relationships. `keep_decisions` now carries them over: a removed one stays removed if inferred again, and a confirmed one stays while both tables exist. 3 unit tests, plus an API test where a hand-confirmed link survives a refresh. Decided outside the LLD, for the owner to review: an analyst sees no table until an admin grants some, because safety comes first (P3-11 adds the grant endpoints). Edits are refused (409) while a refresh runs, because the refresh started from the old schema and would undo them. New API error `invalid_request` (422).
 
 ### P3-10 · Ask endpoint with streaming
 - **Status:** todo

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from dbsay.embeddings.base import Embedder
 from dbsay.llm.base import LLMClient
 from dbsay.security.crypto import KeyProvider
 from fastapi import Request
@@ -29,6 +30,7 @@ class Services:
     keys: KeyProvider | None = None
     databases: DatabaseOpener | None = None
     jobs: JobRunners | None = None
+    embedder: Embedder | None = None  # must be the one ingestion uses, or searches miss
     llm: LLMClient | None = None  # without one, tables get no descriptions
     clock: Callable[[], datetime] = field(default=utc_now)
 

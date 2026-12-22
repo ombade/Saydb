@@ -2,6 +2,7 @@
 
 from typing import Annotated
 
+from dbsay.embeddings.base import Embedder
 from dbsay.errors import ConfigError
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import Connection
@@ -22,6 +23,16 @@ from dbsay_api.connections.records import (
     get_connection,
     list_connections,
 )
+from dbsay_api.connections.schema import (
+    RelationshipDecision,
+    RelationshipOut,
+    SchemaOut,
+    TableEdit,
+    TableOut,
+    decide_relationship,
+    edit_table,
+    view_schema,
+)
 from dbsay_api.databases import DatabaseOpener
 from dbsay_api.jobs import jobs_of
 from dbsay_api.services import Services, services
@@ -38,6 +49,12 @@ def _databases(found: Services) -> DatabaseOpener:
             hint="Set DBSAY_MASTER_KEY, and DBSAY_API_REDIS_URL to use the executor.",
         )
     return found.databases
+
+
+def _embedder(found: Services) -> Embedder:
+    if found.embedder is None:
+        raise ConfigError("the API has no embedding model", hint="Set DBSAY_API_DATABASE_URL.")
+    return found.embedder
 
 
 def connections_router() -> APIRouter:
@@ -89,6 +106,31 @@ def connections_router() -> APIRouter:
         )
         response.status_code = 202 if started.job is not None else 200
         return started
+
+    @router.get("/{connection_id}/schema")
+    def schema(connection_id: str, principal: CurrentPrincipal, found: Found) -> SchemaOut:
+        """The tables and relationships of the active version that the caller may see."""
+        return view_schema(engine_of(found), principal, connection_id)
+
+    @router.patch("/{connection_id}/tables/{table_ref}")
+    def edit(
+        connection_id: str, table_ref: str, change: TableEdit, principal: Admin, found: Found
+    ) -> TableOut:
+        return edit_table(
+            engine_of(found), _embedder(found), principal, connection_id, table_ref, change
+        )
+
+    @router.patch("/{connection_id}/relationships/{relationship_id}")
+    def decide(
+        connection_id: str,
+        relationship_id: str,
+        decision: RelationshipDecision,
+        principal: Admin,
+        found: Found,
+    ) -> RelationshipOut:
+        return decide_relationship(
+            engine_of(found), _embedder(found), principal, connection_id, relationship_id, decision
+        )
 
     @router.delete("/{connection_id}", status_code=204)
     def remove(connection_id: str, principal: Admin, connection: TenantConnection) -> Response:

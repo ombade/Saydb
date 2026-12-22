@@ -1064,9 +1064,9 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | POST | `/v1/connections/{id}/ingest` | `{schemas?, describe, confirm}`. Without `confirm`: the estimate only (200), from table structures the executor reads without reading values (`estimate_before_reading`). With it: starts the job and returns job id and estimate (202), or the job already running for that connection. The job makes model calls only if the real estimate stays within 1.5 × the confirmed one | admin |
 | GET | `/v1/jobs/{id}` | job status and progress; progress is per stage (`message` names it), so it starts again at 0 when reading ends | any |
 | POST | `/v1/jobs/{id}/cancel` | cancel | admin |
-| GET | `/v1/connections/{id}/schema` | tables, descriptions, relationships (filtered by permissions) | any |
-| PATCH | `/v1/connections/{id}/tables/{table}` | edit description, PII flags | admin |
-| PATCH | `/v1/connections/{id}/relationships/{rid}` | confirm or remove inferred relationship | admin |
+| GET | `/v1/connections/{id}/schema` | tables, descriptions, relationships of the active version (409 `ingestion_incomplete` before the first one). Admins see every table; an analyst sees only tables granted in `table_permissions`, none by default, and only relationships whose both ends they see. Personal columns never show values | any |
+| PATCH | `/v1/connections/{id}/tables/{table}` | `{description?, pii?: {column: none\|likely\|confirmed}}`, table as `schema.name`. Edits the active version in place and indexes the table again; a column marked personal loses its values. 409 while a refresh runs, since it would undo the edit | admin |
+| PATCH | `/v1/connections/{id}/relationships/{rid}` | `{confirmed}` on an inferred relationship (`invalid_request` for a declared one). `rid` is a hash of both ends, the same in every version | admin |
 | POST | `/v1/connections/{id}/ask` | ask a question, server-sent events | any |
 | GET | `/v1/conversations/{id}` | history | owner |
 | GET/POST/PATCH/DELETE | `/v1/connections/{id}/glossary` | glossary CRUD | admin edits, analyst reads |

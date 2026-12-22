@@ -3,6 +3,7 @@
 import os
 from collections.abc import Sequence
 
+from dbsay.embeddings.base import Embedder
 from dbsay.security.crypto import MASTER_KEY_VARIABLE, KeyProvider, LocalKeyProvider
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -40,14 +41,22 @@ def services_from(settings: ApiSettings) -> Services:
     keys = LocalKeyProvider.from_environment() if os.environ.get(MASTER_KEY_VARIABLE) else None
     celery = _celery(settings)
     databases = _databases(settings, keys, celery)
+    embedder = _embedder(settings) if engine is not None else None
     return Services(
         settings=settings,
         engine=engine,
         github=github,
         keys=keys,
         databases=databases,
-        jobs=_jobs(settings, engine, databases, celery),
+        jobs=_jobs(engine, databases, celery, embedder),
+        embedder=embedder,
     )
+
+
+def _embedder(settings: ApiSettings) -> Embedder:
+    from dbsay.embeddings.fastembed_impl import FastEmbedder  # imported only when needed
+
+    return FastEmbedder(settings.embedding_model)  # loads the model on first use
 
 
 def _celery(settings: ApiSettings) -> CeleryJobs | None:
@@ -69,17 +78,15 @@ def _databases(
 
 
 def _jobs(
-    settings: ApiSettings,
     engine: Engine | None,
     databases: DatabaseOpener | None,
     celery: CeleryJobs | None,
+    embedder: Embedder | None,
 ) -> JobRunners | None:
     """With Celery the handlers run on the pipeline worker; these run only in this process."""
-    if engine is None or databases is None:
+    if engine is None or databases is None or embedder is None:
         return None
-    from dbsay.embeddings.fastembed_impl import FastEmbedder  # loads the model on first use
-
-    handlers = {INGEST: Ingestion(databases, engine, FastEmbedder(settings.embedding_model))}
+    handlers = {INGEST: Ingestion(databases, engine, embedder)}
     return JobRunners(engine, handlers, celery)
 
 
