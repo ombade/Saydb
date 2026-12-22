@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 10 | in progress |
+| 2. SDK | 27 | 11 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -634,17 +634,26 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
   - A question asked during ingestion gets `IngestionIncomplete` with progress in the message.
 - **Notes:** Crash test: a source that dies at the third table, then a rerun that reads only that one. Refresh test: one changed table among three is the only one sampled, described and embedded. A question before ingestion gets IngestionIncomplete with the job's progress, or the error it ended with. Description calls run in parallel (a test checks that three run at once and no more). A table whose values can't be read is kept without values. The job runner keeps state and progress in the store; a job left running by a process that ended shows as failed, and running it again continues from the checkpoints.
 
-### P2-11 · Retrieval
-- **Status:** doing
-- **Size:** M
+### P2-11a · Retrieval and the schema context
+- **Status:** done
+- **Size:** S
 - **Depends on:** P2-10
 - **Steps:** move retrieval and join paths; `context.py` builds the schema context string with a token budget.
-- **Done when:** unit tests moved; retrieval numbers on the scale set match phase 1 within 2 points.
+- **Done when:** unit tests moved; `make lint typecheck test` passes.
+- **Notes:** 22 Dec 2026, commit `bdddc7e`. Retrieval, join paths and their tests had already moved in P2-09. `context.py` describes tables in retrieval order up to `retrieval.max_context_tokens` (default 8000, estimated at 0.3 tokens per character) and names the rest, inside the untrusted block. The first table is always described; hidden tables are neither described nor named. LLD 9.6 and the config listing updated. The default is repeated in `RetrievalConfig`, `PipelineConfig` and `Knowledge` until P2-17 passes the config through. Split from P2-11 on 22 Dec 2026 with the owner's agreement, because the recall comparison had nothing to compare against.
+
+### P2-11b · Retrieval recall matches phase 1
+- **Status:** blocked
+- **Size:** S
+- **Depends on:** P2-11a, P1-12
+- **Steps:** measure complete-set recall@10 on the scale set with the SDK retriever, in the same session as P1-12's prototype numbers.
+- **Done when:** SDK retrieval numbers on the scale set match phase 1 within 2 points, both recorded with date and settings.
+- **Notes:** Blocked: P1-12 never recorded its numbers, and evals are on hold since 18 Dec 2026. Scale ingestion needs description calls, which cost money outside the dev cache.
 
 ### P2-12 · Tools
 - **Status:** todo
 - **Size:** M
-- **Depends on:** P2-11
+- **Depends on:** P2-11a
 - **Steps:** five tools with YAML data (dialect cheat sheets, seed patterns for both dialects), respecting permissions and PII.
 - **Done when:** each tool has unit tests; schema lookup never returns a forbidden table or a PII value.
 
