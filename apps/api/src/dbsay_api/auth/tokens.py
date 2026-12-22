@@ -43,12 +43,18 @@ def verify(token: str, secret: str, now: datetime) -> Claims:
     """Check the signature, audience and expiry. Raises Unauthenticated, never says which failed."""
     try:
         # The algorithm is fixed: a token claiming "none" or RS256 is refused, not trusted.
+        # PyJWT would check `exp` against the wall clock; it's checked below against `now`, the
+        # clock the app was given, so tests with a fixed clock don't start failing an hour later.
         payload = jwt.decode(
             token,
             secret,
             algorithms=[ALGORITHM],
             audience=AUDIENCE,
-            options={"require": ["exp", "iat", "sub", "aud"], "verify_iat": False},
+            options={
+                "require": ["exp", "iat", "sub", "aud"],
+                "verify_iat": False,
+                "verify_exp": False,
+            },
             leeway=0,
         )
         if payload["exp"] <= now.timestamp():
