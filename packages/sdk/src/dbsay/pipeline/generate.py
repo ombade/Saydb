@@ -128,10 +128,25 @@ class DirectReply(BaseModel):
     )
 
 
+WRITE_SQL = "One complete SELECT, or one INSERT, UPDATE or DELETE if the user asks to change data"
+
+
+class WriteSubmission(Submission):
+    """The same fields. Only the description differs, so a read-only spec stays as it was."""
+
+    sql: str = Field(min_length=1, description=WRITE_SQL)
+
+
+class DirectWriteReply(DirectReply):
+    sql: str = Field(default="", description=WRITE_SQL)
+
+
+SUBMIT_DESCRIPTION = "Give the final query. It is checked; if it is rejected you get the reason."
 SUBMIT_SQL = ToolSpec(
-    name="submit_sql",
-    description="Give the final query. It is checked; if it is rejected you get the reason.",
-    parameters=json_schema(Submission),
+    name="submit_sql", description=SUBMIT_DESCRIPTION, parameters=json_schema(Submission)
+)
+SUBMIT_WRITE = ToolSpec(
+    name="submit_sql", description=SUBMIT_DESCRIPTION, parameters=json_schema(WriteSubmission)
 )
 CANNOT_ANSWER = ToolSpec(
     name="cannot_answer",
@@ -139,7 +154,13 @@ CANNOT_ANSWER = ToolSpec(
     parameters=json_schema(CannotAnswer),
 )
 FINAL_TOOLS = (SUBMIT_SQL, CANNOT_ANSWER)
+WRITE_FINAL_TOOLS = (SUBMIT_WRITE, CANNOT_ANSWER)
 FINAL_NAMES = frozenset(tool.name for tool in FINAL_TOOLS)
+
+
+def _writes(context: GuardContext) -> bool:
+    """A read_write context is the only thing that lets the model propose a change."""
+    return context.mode == "read_write"
 
 
 def generate(
@@ -155,8 +176,10 @@ def generate(
 ) -> Draft | Refusal:
     """Return SQL that passed the guard, or the model's reason for not answering.
 
-    `toolbox=None` turns the tools off. Raises GenerationFailed after `max_attempts` unusable
-    answers, BudgetExceeded, and whatever the client raises.
+    With `context.mode` "read_write" the model is told it may write one change, and the draft
+    can be a write. Nothing here runs it. `toolbox=None` turns the tools off. Raises
+    GenerationFailed after `max_attempts` unusable answers, BudgetExceeded, and whatever the
+    client raises.
     """
     messages = [
         _system_message(knowledge, context, with_tools=toolbox is not None),
@@ -171,8 +194,10 @@ def generate(
     ]
     attempts = _Attempts(context, max_attempts)
     if toolbox is None:
-        return _ask_directly(client, messages, attempts, budget, model)
-    return _ToolLoop(client, messages, attempts, budget, toolbox, model).run()
+        schema = DirectWriteReply if _writes(context) else DirectReply
+        return _ask_directly(client, messages, attempts, budget, model, schema)
+    final = WRITE_FINAL_TOOLS if _writes(context) else FINAL_TOOLS
+    return _ToolLoop(client, messages, attempts, budget, toolbox, model, final).run()
 
 
 def _system_message(knowledge: Knowledge, context: GuardContext, *, with_tools: bool) -> Message:
@@ -192,6 +217,7 @@ def _system_message(knowledge: Knowledge, context: GuardContext, *, with_tools: 
         dialect=DIALECT_NAMES[context.dialect],
         default_schema=context.default_schema,
         tools=with_tools,
+        writes=_writes(context),
         tables=wrap_untrusted("\n\n".join(tables)) if tables else "(none found)",
         glossary=_wrapped([describe_term(term) for term in knowledge.glossary]),
         examples=_wrapped(examples),
@@ -248,6 +274,7 @@ class _ToolLoop:
         budget: QuestionBudget,
         toolbox: Toolbox,
         model: str | None,
+        final_tools: tuple[ToolSpec, ToolSpec] = FINAL_TOOLS,
     ) -> None:
         self._client = client
         self._messages = messages
@@ -255,7 +282,8 @@ class _ToolLoop:
         self._budget = budget
         self._toolbox = toolbox
         self._model = model
-        self._tools = [*toolbox.specs, *FINAL_TOOLS]
+        self._final_tools = final_tools
+        self._tools = [*toolbox.specs, *final_tools]
 
     def run(self) -> Draft | Refusal:
         # Each round makes a model call, and the budget allows only so many.
@@ -277,7 +305,7 @@ class _ToolLoop:
         if len(self._tools) == len(FINAL_TOOLS):
             return
         if self._budget.tool_calls_left == 0 or self._budget.llm_calls_left <= 1:
-            self._tools = list(FINAL_TOOLS)
+            self._tools = list(self._final_tools)
             self._messages.append(Message(role="user", content=LAST_CHANCE))
 
     def _answer_calls(self, calls: tuple[ToolCall, ...]) -> Draft | Refusal | None:
@@ -323,9 +351,10 @@ def _ask_directly(
     attempts: _Attempts,
     budget: QuestionBudget,
     model: str | None,
+    schema: type[DirectReply] = DirectReply,
 ) -> Draft | Refusal:
     while True:
-        reply = client.complete(messages, budget=budget, response_schema=DirectReply, model=model)
+        reply = client.complete(messages, budget=budget, response_schema=schema, model=model)
         outcome = _read_direct(reply, attempts)
         if not isinstance(outcome, str):
             return outcome

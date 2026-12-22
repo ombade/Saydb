@@ -9,7 +9,14 @@ import pytest
 from dbsay.adapters.base import ReadResult
 from dbsay.config import BudgetConfig
 from dbsay.embeddings.fake import FakeEmbedder
-from dbsay.errors import BudgetExceeded, ConfigError, GenerationFailed, QueryFailed
+from dbsay.errors import (
+    BudgetExceeded,
+    ConfigError,
+    GenerationFailed,
+    QueryFailed,
+    WriteConflict,
+    WritesDisabled,
+)
 from dbsay.guard import GuardContext
 from dbsay.ingestion.pipeline import ingest
 from dbsay.llm import FakeLLMClient, QuestionBudget
@@ -22,11 +29,14 @@ from dbsay.pipeline.orchestrator import (
     Pipeline,
     PipelineConfig,
     Refreshed,
+    WriteProposal,
 )
 from dbsay.pipeline.understand import Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase, KnowledgeConfig
 from dbsay.store.sqlite import SqliteStateStore
+from dbsay.writes.flow import WriteFlow
+from dbsay.writes.models import WritePreview, WriteState
 from proto.evals.dataset import load_dataset, load_verified_queries
 from proto.evals.leakage import find_leaks
 
@@ -46,6 +56,7 @@ def table(name: str, *columns: str) -> RawTable:
         ref=ref(name),
         kind="table",
         columns=tuple(RawColumn(name=c, data_type="text", nullable=True) for c in columns),
+        primary_key=columns[:1],
         row_estimate=10,
     )
 
@@ -74,6 +85,7 @@ def build(
     database: Any = None,
     refresher: Any = None,
     store: SqliteStateStore | None = None,
+    writes: bool = False,
     **config: Any,
 ) -> tuple[Pipeline, FakeLLMClient]:
     monkeypatch.setattr(
@@ -90,8 +102,17 @@ def build(
     )
     settings = PipelineConfig(tools=False, **config)
     retriever = Retriever(store, version, embedder)
+    flow = WriteFlow(store, settings.connection_id, database) if writes else None
     pipeline = Pipeline(
-        client, catalog, retriever, knowledge, database, settings, store=store, refresher=refresher
+        client,
+        catalog,
+        retriever,
+        knowledge,
+        database,
+        settings,
+        store=store,
+        refresher=refresher,
+        writes=flow,
     )
     return pipeline, client
 
@@ -389,6 +410,92 @@ def test_the_trace_names_every_stage_and_holds_no_rows(monkeypatch: pytest.Monke
     assert trace.spans[2].llm_calls == trace.spans[3].llm_calls == 1
     assert trace.spans[4].outputs == {"rows": 1, "truncated": False}
     assert ROW_VALUE not in trace.model_dump_json()
+
+
+class WritableDatabase(Database):
+    """Previews one affected row and records each write it is asked to run."""
+
+    writes_enabled = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.previewed: list[str] = []
+        self.written: list[str] = []
+
+    def preview_write(self, guarded: Any, context: Any, limits: Any) -> tuple[WritePreview, str]:
+        self.previewed.append(guarded.sql)
+        preview = WritePreview(
+            affected_rows=1, sample_rows=({"rental_id": "7"},), cascades=(), triggers=()
+        )
+        return preview, "ids-hash"
+
+    def run_write(self, guarded: Any, context: Any, **options: Any) -> str:
+        self.written.append(guarded.sql)
+        options["before_commit"]("tx-1")
+        return "tx-1"
+
+
+CHANGE = "update rental set status = 'closed' where rental_id = '7'"
+
+
+def test_a_change_is_proposed_and_not_run(monkeypatch: pytest.MonkeyPatch):
+    store, database = SqliteStateStore(None), WritableDatabase()
+    pipeline, client = build(
+        monkeypatch, COMPLETE, sql(CHANGE), database=database, store=store, writes=True
+    )
+    proposal = pipeline.ask("close rental 7", TODAY, caller="ana")
+    assert isinstance(proposal, WriteProposal)
+    assert proposal.request.state == WriteState.PREVIEWED
+    assert proposal.request.requested_by == "ana"
+    assert proposal.request.preview.affected_rows == 1
+    assert len(database.previewed) == 1
+    assert database.written == database.queries == []
+    assert "Changing data:" in client.requests[1][0].content
+    trace = store.trace(proposal.trace_id or "")
+    assert trace is not None
+    assert trace.outcome == "write_proposal"
+    assert trace.spans[-1].name == "propose"
+    assert "sample_rows" not in trace.model_dump_json()
+    assert set(trace.spans[-1].outputs) == {"write_request_id", "affected_rows"}
+
+
+def test_an_approved_change_runs_once(monkeypatch: pytest.MonkeyPatch):
+    store, database = SqliteStateStore(None), WritableDatabase()
+    pipeline, _ = build(
+        monkeypatch, COMPLETE, sql(CHANGE), database=database, store=store, writes=True
+    )
+    proposal = pipeline.ask("close rental 7", TODAY, caller="ana")
+    assert isinstance(proposal, WriteProposal)
+    request_id = proposal.request.id
+    with pytest.raises(WriteConflict):
+        pipeline.approve_write(request_id, "ana", "a hash for another statement")
+    approved = pipeline.approve_write(request_id, "ana", proposal.request.sql_hash)
+    assert approved.approval_kind == "self_confirmation"
+    assert pipeline.execute_write(request_id, "ana").state == WriteState.EXECUTED
+    assert pipeline.execute_write(request_id, "ana").state == WriteState.EXECUTED
+    assert len(database.written) == 1
+
+
+def test_a_change_to_a_hidden_table_is_not_proposed(monkeypatch: pytest.MonkeyPatch):
+    database = WritableDatabase()
+    hidden_change = sql("update staff set salary = '1' where staff_id = '2'")
+    pipeline, _ = build(monkeypatch, COMPLETE, *[hidden_change] * 3, database=database, writes=True)
+    with pytest.raises(GenerationFailed):
+        pipeline.ask("raise salary 2", TODAY, allowed_tables=frozenset({ref("rental")}))
+    assert database.previewed == []
+
+
+def test_without_writes_a_change_is_never_offered_or_accepted(monkeypatch: pytest.MonkeyPatch):
+    database = WritableDatabase()
+    pipeline, client = build(monkeypatch, COMPLETE, *[sql(CHANGE)] * 3, database=database)
+    with pytest.raises(GenerationFailed):
+        pipeline.ask("close rental 7", TODAY)
+    system = client.requests[1][0].content
+    assert "Changing data:" not in system
+    assert "asks to change data, fill in cannot_answer" in system
+    assert database.previewed == database.written == []
+    with pytest.raises(WritesDisabled):
+        pipeline.approve_write("any", "ana", "hash")
 
 
 def context(*allowed: str) -> GuardContext:

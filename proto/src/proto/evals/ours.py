@@ -18,7 +18,7 @@ from dbsay.llm import CachedLLMClient, LLMClient, OpenAICompatClient, QuestionBu
 from dbsay.models import GlossaryTerm
 from dbsay.pipeline.generate import SYSTEM_PROMPT_VERSION, Example, Refusal
 from dbsay.pipeline.orchestrator import Answer as PipelineAnswer
-from dbsay.pipeline.orchestrator import Catalog, Pipeline, PipelineConfig
+from dbsay.pipeline.orchestrator import Catalog, Pipeline, PipelineConfig, WriteProposal
 from dbsay.pipeline.understand import COMPLETENESS_VERSION, Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase
@@ -99,6 +99,9 @@ def _load(name: str, options: SystemOptions, *, tools: bool, glossary: bool = Tr
             return Answer(sql=outcome.draft.sql, usage=_usage(budget))
         if isinstance(outcome, Refusal):
             return Error(message=f"cannot answer: {outcome.reason}", usage=_usage(budget))
+        if isinstance(outcome, WriteProposal):
+            # Evals build the pipeline without writes, so this means a write slipped through.
+            return Error(message="proposed a write", usage=_usage(budget))
         return Clarification(clarifying_question=outcome.clarifying_question, usage=_usage(budget))
 
     return LoadedSystem(

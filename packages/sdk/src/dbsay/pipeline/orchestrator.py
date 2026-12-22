@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol
 
 from dbsay.adapters.base import DatabaseAdapter, ReadLimits, ReadResult
-from dbsay.errors import ConfigError, QueryFailed
+from dbsay.errors import ConfigError, QueryFailed, WritesDisabled
 from dbsay.guard import GuardContext
 from dbsay.guard.fanout import KeyFacts
 from dbsay.ids import new_id
@@ -34,6 +34,8 @@ from dbsay.retrieval.knowledge import FoundKnowledge, KnowledgeBase
 from dbsay.store.base import StateStore
 from dbsay.tools import TableDetails, build_toolbox
 from dbsay.types import ResultWarning
+from dbsay.writes.flow import WriteFlow
+from dbsay.writes.models import WriteRequest
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,16 @@ class Clarification:
     options: tuple[str, ...]
     reason: Literal["incomplete", "ambiguous_term", "logical_warning"]
     sql: str | None = None
+    trace_id: str | None = None
+
+
+@dataclass(frozen=True)
+class WriteProposal:
+    """A change waiting for approval. Nothing has run; `request.preview` shows what would."""
+
+    standalone_question: str
+    draft: Draft
+    request: WriteRequest
     trace_id: str | None = None
 
 
@@ -104,13 +116,19 @@ class Catalog:
         }
 
     def guard_context(
-        self, default_schema: str, row_cap: int, dialect: Dialect = "postgres"
+        self,
+        default_schema: str,
+        row_cap: int,
+        dialect: Dialect = "postgres",
+        mode: Literal["read_only", "read_write"] = "read_only",
     ) -> GuardContext:
         return GuardContext(
             tables={
                 ref: {column.name: column.data_type for column in table.columns}
                 for ref, table in self.raw.items()
             },
+            mode=mode,
+            primary_keys={ref: table.primary_key for ref, table in self.raw.items()},
             default_schema=default_schema,
             row_cap=row_cap,
             dialect=dialect,
@@ -147,7 +165,7 @@ class SchemaRefresher(Protocol):
         ...
 
 
-Outcome = Answer | Clarification | Refusal
+Outcome = Answer | Clarification | Refusal | WriteProposal
 
 
 @dataclass(frozen=True)
@@ -177,9 +195,11 @@ class Pipeline:
         *,
         store: StateStore | None = None,
         refresher: SchemaRefresher | None = None,
+        writes: WriteFlow | None = None,
     ) -> None:
         """Without `store` there are no traces and no stored conversations. Without `refresher`
-        a query on a table or column that is gone raises QueryFailed."""
+        a query on a table or column that is gone raises QueryFailed. Without `writes` the model
+        is never offered a change, and the guard refuses one."""
         self._client = client
         self._retriever = retriever
         self._knowledge = knowledge
@@ -187,12 +207,16 @@ class Pipeline:
         self._config = config or PipelineConfig()
         self._store = store
         self._refresher = refresher
+        self._writes = writes
         self._use(catalog)
 
     def _use(self, catalog: Catalog) -> None:
         self._catalog = catalog
         self._context = catalog.guard_context(
-            self._config.default_schema, self._config.limits.row_cap, self._config.dialect
+            self._config.default_schema,
+            self._config.limits.row_cap,
+            self._config.dialect,
+            mode="read_write" if self._writes is not None else "read_only",
         )
         self._distinct = catalog.distinct
 
@@ -225,7 +249,9 @@ class Pipeline:
             question=question,
         )
         try:
-            outcome = self._answer(question, calendar, history, allowed_tables, budget, recorder)
+            outcome = self._answer(
+                question, calendar, history, allowed_tables, budget, recorder, caller
+            )
         except Exception as error:
             self._save_trace(trace, recorder, getattr(error, "code", "internal_error"))
             raise
@@ -271,6 +297,7 @@ class Pipeline:
         allowed_tables: frozenset[TableRef] | None,
         budget: QuestionBudget,
         recorder: TraceRecorder,
+        caller: str,
     ) -> Outcome:
         prepared = self.prepare(
             question,
@@ -291,8 +318,10 @@ class Pipeline:
         )
         if isinstance(run, Refusal):
             return run
-        draft, result = run
         context = replace(self._context, allowed_tables=allowed_tables)
+        if isinstance(run, Draft):
+            return self._propose(run, standalone, context, caller, recorder)
+        draft, result = run
         with recorder.span("result_checks") as outputs:
             warnings = self._check(draft, result, context)
             outputs["warnings"] = [warning.check for warning in warnings]
@@ -318,9 +347,12 @@ class Pipeline:
         allowed_tables: frozenset[TableRef] | None,
         budget: QuestionBudget,
         recorder: TraceRecorder,
-    ) -> tuple[Draft, ReadResult] | Refusal:
-        """Generate and run the query. A table or column that is gone means the stored schema
-        is out of date: refresh the tables the query used and generate once more (LLD 9.7)."""
+    ) -> tuple[Draft, ReadResult] | Draft | Refusal:
+        """Generate and run the query. A write comes back as a draft and is not run.
+
+        A table or column that is gone means the stored schema is out of date: refresh the
+        tables the query used and generate once more (LLD 9.7).
+        """
         for attempt in (1, 2):
             context = replace(self._context, allowed_tables=allowed_tables)
             with recorder.span("generate", attempt=attempt) as outputs:
@@ -329,7 +361,7 @@ class Pipeline:
                 if isinstance(draft, Draft):
                     outputs["sql"] = draft.sql
                     outputs["tables_used"] = [str(table) for table in draft.tables_used]
-            if isinstance(draft, Refusal):
+            if isinstance(draft, Refusal) or draft.guarded.kind == "write":
                 return draft
             try:
                 return draft, self._execute(draft, recorder)
@@ -339,6 +371,49 @@ class Pipeline:
                     raise
                 self._refresh(refresher, draft.guarded.tables, recorder)
         raise AssertionError("unreachable: the second attempt returns or raises")
+
+    def _propose(
+        self,
+        draft: Draft,
+        standalone: str,
+        context: GuardContext,
+        caller: str,
+        recorder: TraceRecorder,
+    ) -> WriteProposal:
+        flow = self._write_flow()
+        with recorder.span("propose") as outputs:
+            request = flow.propose(draft.guarded, context, requested_by=caller)
+            outputs["write_request_id"] = request.id
+            outputs["affected_rows"] = request.preview.affected_rows
+        return WriteProposal(standalone, draft, request)
+
+    def approve_write(self, request_id: str, approved_by: str, sql_hash: str) -> WriteRequest:
+        """Approve the statement whose hash the approver was shown. See WriteFlow.approve."""
+        return self._write_flow().approve(request_id, approved_by, sql_hash)
+
+    def reject_write(self, request_id: str, rejected_by: str) -> WriteRequest:
+        return self._write_flow().reject(request_id, rejected_by)
+
+    def execute_write(
+        self,
+        request_id: str,
+        executed_by: str,
+        allowed_tables: frozenset[TableRef] | None = None,
+    ) -> WriteRequest:
+        """Run an approved write once, checked against today's schema and permissions.
+
+        See WriteFlow.execute for what it raises.
+        """
+        context = replace(self._context, allowed_tables=allowed_tables)
+        return self._write_flow().execute(request_id, context, executed_by)
+
+    def _write_flow(self) -> WriteFlow:
+        if self._writes is None:
+            raise WritesDisabled(
+                "writes are turned off for this pipeline",
+                hint="Give the connection a write DSN with its own database role.",
+            )
+        return self._writes
 
     def _execute(self, draft: Draft, recorder: TraceRecorder) -> ReadResult:
         with recorder.span("execute") as outputs:
@@ -441,6 +516,10 @@ class Pipeline:
 
 
 def _kind(outcome: Outcome | Draft) -> str:
-    return {Answer: "answer", Clarification: "clarification", Refusal: "refusal"}.get(
-        type(outcome), "draft"
-    )
+    kinds: dict[type, str] = {
+        Answer: "answer",
+        Clarification: "clarification",
+        Refusal: "refusal",
+        WriteProposal: "write_proposal",
+    }
+    return kinds.get(type(outcome), "draft")

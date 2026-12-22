@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 13 | in progress |
+| 2. SDK | 27 | 14 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -671,11 +671,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
   - The schema refresh test renames a column between attempts and checks that the second prompt has the new name.
 
 ### P2-14 · Writes
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-13
 - **Steps:** move preview, state machine, executor; `approve()` and `execute_write()` on the client; approval kind recorded.
 - **Done when:** race and double-execute integration tests pass; expired approval raises `ApprovalExpired`.
+- **Notes:** 22 Dec 2026. Preview, state machine and executor had moved in P2-09; their 637 integration tests pass, including both races, two threads executing at once, and the expired approval. New: the model can now write a change, which P1-18 left open. The owner approved the design on 22 Dec 2026 (ADR 0004): only a pipeline built with a `WriteFlow` guards in `read_write` mode and shows the model a "Changing data" section; the read prompt renders byte-for-byte as before (checked by hashing four renderings before and after). `ask()` returns a `WriteProposal` and runs nothing; `approve_write`, `reject_write` and `execute_write` pass through to the flow, and P2-17 puts them on the client. The guard context now carries primary keys, without which step 10 refused every write. Unit tests with fakes: proposal not run, wrong hash refused, approved write runs once, hidden table never previewed, no writes offered without a flow. Writes stay Postgres only; MySQL refuses them.
 
 ### P2-15 · Glossary, verified queries, feedback
 - **Status:** todo

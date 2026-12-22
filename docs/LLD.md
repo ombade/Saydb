@@ -617,6 +617,7 @@ Details the sketch leaves out:
 
 - Spans are `rewrite`, `retrieve`, `completeness`, `generate`, `execute`, `refresh` and `result_checks`, in the order they ran. Span values are names, counts, flags and SQL only (`TraceValue`), cut to 4,000 characters. A failed span keeps the error's code, never its message. The trace is saved also when `ask()` raises, with the error code as the outcome.
 - With a `conversation_id`, history comes from the store (the last 10 turns; the rewrite reads 6). Only an `Answer` adds a turn, and the turn holds the standalone question, so a later rewrite doesn't have to resolve it again. Passing both `history` and `conversation_id` raises `ConfigError`.
+- Writes (ADR 0004): a pipeline built with a `WriteFlow` guards in `read_write` mode and the system prompt gets its "Changing data" section; without one, nothing about writes reaches the model and the guard refuses them. A write draft is not run: `propose` builds the preview and `ask()` returns a `WriteProposal`. `approve_write` and `execute_write` pass through to the flow. The guard context gets each table's primary key, which step 10 needs.
 - The refresh in 9.7 goes through a `SchemaRefresher` passed to the pipeline: `refresh(tables) -> Refreshed(catalog, retriever)`. It runs only for a missing table or column (`QueryFailed.missing_object`), at most once per question. Without a refresher the error is raised. The pipeline keeps the new catalog for later questions.
 
 ### 9.2 Rewrite
