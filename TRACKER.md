@@ -635,7 +635,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** Crash test: a source that dies at the third table, then a rerun that reads only that one. Refresh test: one changed table among three is the only one sampled, described and embedded. A question before ingestion gets IngestionIncomplete with the job's progress, or the error it ended with. Description calls run in parallel (a test checks that three run at once and no more). A table whose values can't be read is kept without values. The job runner keeps state and progress in the store; a job left running by a process that ended shows as failed, and running it again continues from the checkpoints.
 
 ### P2-11 · Retrieval
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P2-10
 - **Steps:** move retrieval and join paths; `context.py` builds the schema context string with a token budget.
