@@ -117,3 +117,9 @@ class StateStoreFailed(DbSayError):
     """dbsay couldn't read or write its own state."""
 
     code = "state_store_failed"
+
+
+class NotFound(DbSayError):
+    """No record with that id or name here, or none in a state that allows the step."""
+
+    code = "not_found"

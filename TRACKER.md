@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 14 | in progress |
+| 2. SDK | 27 | 15 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -679,11 +679,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. Preview, state machine and executor had moved in P2-09; their 637 integration tests pass, including both races, two threads executing at once, and the expired approval. New: the model can now write a change, which P1-18 left open. The owner approved the design on 22 Dec 2026 (ADR 0004): only a pipeline built with a `WriteFlow` guards in `read_write` mode and shows the model a "Changing data" section; the read prompt renders byte-for-byte as before (checked by hashing four renderings before and after). `ask()` returns a `WriteProposal` and runs nothing; `approve_write`, `reject_write` and `execute_write` pass through to the flow, and P2-17 puts them on the client. The guard context now carries primary keys, without which step 10 refused every write. Unit tests with fakes: proposal not run, wrong hash refused, approved write runs once, hidden table never previewed, no writes offered without a flow. Writes stay Postgres only; MySQL refuses them.
 
 ### P2-15 · Glossary, verified queries, feedback
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-13
 - **Steps:** client methods to add, edit, list and remove terms and verified queries; `feedback(trace_id, correct: bool)`; promoting a confirmed answer to a verified query.
 - **Done when:** tests for each method; promoted queries show up in retrieval.
+- **Notes:** 22 Dec 2026. `Curator` in `retrieval/knowledge.py` holds the methods; P2-17 puts them on the client. Feedback is a field on the stored trace, so no new table. A verified query, typed in or promoted, must pass the guard as a read, and its tables come from the guard. Added `NotFound` (LLD 18) for a missing term, query or trace and for promoting an answer nobody marked correct. 10 unit tests; 1538 unit tests pass.
 
 ### P2-16 · Observability
 - **Status:** todo

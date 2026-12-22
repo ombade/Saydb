@@ -638,6 +638,8 @@ Template `rewrite.v1.md`. Input: last N turns (default 6, each with question and
 10. Separately search glossary terms (top 5, score threshold) and verified queries (top 3, score threshold). Add exact term matches from the glossary (term or synonym appears in the question) even if their score is low. A term whose SQL hint names a table the caller can't see is left out, and so is a verified query the guard rejects for this caller.
 11. Pattern library: top 2 patterns by embedding similarity of the question, with a score threshold.
 
+Editing (`Curator` in `retrieval/knowledge.py`): terms and verified queries are written to the store, then the knowledge base is reloaded from it, so the next question sees the change. A verified query has to pass the guard as a read; its tables come from the guard. `promote(trace_id)` turns an answer with positive feedback into a verified query with `source="user_feedback"`, using the standalone question and the SQL of the last `generate` span.
+
 Output `RetrievedContext`: tables (with full records), relationships among them, glossary terms, verified queries, patterns, plus the scores for the trace.
 
 ### 9.4 Join paths
@@ -1097,7 +1099,7 @@ Demo extras (phase 4): a banner explaining it's a demo, a "try these" list of sa
 
 ## 17. Observability
 
-`Trace`: id, created_at, caller, question, standalone question, spans. `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`dbsay trace <id>`).
+`Trace`: id, created_at, caller, question, standalone question, outcome, spans, feedback (the asker's verdict, `None` until given). `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`dbsay trace <id>`).
 
 Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3), `stage`. Never log DSNs, keys, rows, or unscrubbed errors. A unit test greps captured logs from a full fake run for known secret values.
 
@@ -1127,6 +1129,7 @@ All inherit from `DbSayError(code: str, message: str, hint: str | None)`. The me
 | `DecryptionFailed` | `decryption_failed` | a stored credential was changed, moved to another row, or sealed with another key |
 | `PermissionDenied` | `permission_denied` | phase 3 role checks |
 | `StateStoreFailed` | `state_store_failed` | dbsay's own state can't be read or written |
+| `NotFound` | `not_found` | no term, verified query or trace with that name or id, or a trace that isn't a confirmed answer |
 
 ---
 

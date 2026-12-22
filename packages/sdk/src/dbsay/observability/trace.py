@@ -36,6 +36,7 @@ class Trace(Frozen):
     standalone_question: str | None = None
     outcome: str = "unfinished"  # the kind of result, or the code of the error
     spans: tuple[Span, ...] = ()
+    feedback: bool | None = None  # the asker's verdict: True correct, False wrong
 
 
 MAX_FIELD_CHARACTERS = 4_000  # LLD 17: inputs and outputs are cut to about 4 KB
