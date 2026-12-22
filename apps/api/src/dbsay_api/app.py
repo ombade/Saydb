@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from redis import Redis
 from sqlalchemy import Engine
 
+from dbsay_api.audit import audit_router
 from dbsay_api.auth.dependencies import require_csrf_header
 from dbsay_api.auth.github import HttpGitHub
 from dbsay_api.auth.routes import auth_router, me_router
@@ -28,6 +29,8 @@ from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId
 from dbsay_api.platform_db import engine_for
 from dbsay_api.services import Services
 from dbsay_api.settings import ApiSettings
+from dbsay_api.traces import traces_router
+from dbsay_api.usage import usage_router
 from dbsay_api.worker.celery_app import make_celery
 from dbsay_api.worker.ingestion import INGEST, Ingestion
 from dbsay_api.worker.jobs import CeleryJobs, JobRunners
@@ -137,6 +140,9 @@ def create_app(
     app.include_router(conversations_router())
     app.include_router(writes_router())
     app.include_router(feedback_router())
+    app.include_router(traces_router())
+    app.include_router(usage_router())
+    app.include_router(audit_router())
     # Added last runs first: the request id exists before any other middleware can fail, and
     # CatchUnexpected sits closest to the routes so its answer still gets the id and CORS.
     app.add_middleware(CatchUnexpected)

@@ -21,6 +21,7 @@ from dbsay.models import Pii, Relationship, TableRecord
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, Engine, text
 
+from dbsay_api.audit import record_audit
 from dbsay_api.auth.dependencies import Principal
 from dbsay_api.connections.records import get_connection
 from dbsay_api.errors import InvalidRequest
@@ -239,19 +240,7 @@ def _audit(
     engine: Engine, principal: Principal, action: str, subject: str, details: dict[str, Any]
 ) -> None:
     with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
-        connection.execute(
-            text(
-                "insert into audit_log (tenant_id, actor, action, subject, details)"
-                " values (:tenant, :actor, :action, :subject, cast(:details as jsonb))"
-            ),
-            {
-                "tenant": principal.tenant_id,
-                "actor": principal.user_id,
-                "action": action,
-                "subject": subject,
-                "details": json.dumps(details),
-            },
-        )
+        record_audit(connection, principal, action, subject, details)
 
 
 def _sees(visible: frozenset[str] | None, table_ref: str) -> bool:

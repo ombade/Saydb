@@ -5,13 +5,12 @@ that. What they may not see stays out of retrieval, schema lookups, glossary hin
 context: questions pass these tables to the SDK as `allowed_tables`.
 """
 
-import json
-
 from dbsay.errors import NotFound
 from dbsay.ingestion.pipeline import ready_version
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, Engine, text
 
+from dbsay_api.audit import record_audit
 from dbsay_api.auth.dependencies import Principal
 from dbsay_api.connections.records import get_connection
 from dbsay_api.errors import InvalidRequest
@@ -115,19 +114,8 @@ def set_permissions(
                     for table in tables
                 ],
             )
-        connection.execute(
-            text(
-                "insert into audit_log (tenant_id, actor, action, subject, details)"
-                " values (:tenant, :actor, 'permissions.changed', :subject,"
-                " cast(:details as jsonb))"
-            ),
-            {
-                "tenant": principal.tenant_id,
-                "actor": principal.user_id,
-                "subject": found,
-                "details": json.dumps({"user_id": member.user_id, "tables": tables}),
-            },
-        )
+        details = {"user_id": member.user_id, "tables": tables}
+        record_audit(connection, principal, "permissions.changed", found, details)
     return member.model_copy(update={"tables": None if member.role == "admin" else tables})
 
 

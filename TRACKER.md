@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 15 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 16 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -950,11 +950,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `dbsay_api/limits.py`: `MemoryBuckets` and `RedisBuckets` (Lua script) behind one protocol, `check_rate`, `reserve_question`, `record_usage`. Tests: 6 unit (`test_limits.py`) and 5 integration (`test_limits_api.py`): the member limit gives 429 `rate_limited` with `Retry-After: 30` at 2 a minute; the address limit catches many members from one address; 2 questions a day lets 2 through and refuses the third with `budget_exceeded`; a question using 120 tokens against a 100 budget finishes and the next is refused; budgets are per workspace. Decisions the LLD left open: limits apply to `/ask` only; the budget is one setting for all workspaces (no per-tenant column yet); a failure to add tokens after an answer is logged, not shown, so it can't turn an answer into an error. 1635 unit and 202 API integration tests pass.
 
 ### P3-15 · Traces, usage and audit
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P3-12
 - **Steps:** endpoints; audit events for connection changes, permission changes, approvals, executions.
 - **Done when:** each sensitive action writes one audit row (tested).
+- **Notes:** 22 Dec 2026. `traces.py`, `usage.py`, and `audit.py` (now both `record_audit` and the `/v1/audit` router). The four older copies of the audit insert now call `record_audit`. New audit action `ingestion.started`, since a refresh can spend model calls. `test_activity_api.py` (5 integration tests) runs every sensitive action on a throwaway database with an inferred relationship and checks one row each: 9 connection-level actions plus `previewed`, `approved` and `executed` on the write, and `connection.deleted`. Write events keep the state as their action (`approved`, not `write.approved`), because the SDK's SQLite store and its contract tests use those names. 1635 unit and 207 API integration tests pass.
 
 ### P3-16 · Compose full profile with network isolation
 - **Status:** todo

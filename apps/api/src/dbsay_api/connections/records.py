@@ -14,6 +14,7 @@ from dbsay.security.egress import DIALECTS
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import Connection, Engine, RowMapping, text
 
+from dbsay_api.audit import record_audit
 from dbsay_api.auth.dependencies import Principal
 from dbsay_api.credentials import SealedConnection, seal_dsn, wrapped_data_key
 from dbsay_api.databases import DatabaseOpener
@@ -131,7 +132,7 @@ def delete_connection(connection: Connection, principal: Principal, connection_i
     connection.execute(
         text("delete from connections where id = cast(:id as uuid)"), {"id": row["id"]}
     )
-    _audit(connection, principal, "connection.deleted", row["id"], {"name": row["name"]})
+    record_audit(connection, principal, "connection.deleted", row["id"], {"name": row["name"]})
 
 
 def _seal(
@@ -198,29 +199,7 @@ def _insert(
         },
     )
     details = {"name": new.name, "dialect": info.dialect, "status": status}
-    _audit(connection, principal, "connection.created", sealed.connection_id, details)
-
-
-def _audit(
-    connection: Connection,
-    principal: Principal,
-    action: str,
-    subject: str,
-    details: dict[str, Any],
-) -> None:
-    connection.execute(
-        text(
-            "insert into audit_log (tenant_id, actor, action, subject, details)"
-            " values (:tenant, :actor, :action, :subject, cast(:details as jsonb))"
-        ),
-        {
-            "tenant": principal.tenant_id,
-            "actor": principal.user_id,
-            "action": action,
-            "subject": subject,
-            "details": json.dumps(details),
-        },
-    )
+    record_audit(connection, principal, "connection.created", sealed.connection_id, details)
 
 
 def _row(connection: Connection, connection_id: str) -> RowMapping:

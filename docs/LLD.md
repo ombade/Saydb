@@ -1076,9 +1076,10 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | POST | `/v1/writes/{id}/approve` | approve `{sql_hash}`; a hash that differs from the stored statement gets 409 `write_conflict`. Under `second_person` the requester gets 403; under `self_confirmation` the requester or an admin approves | per write policy |
 | POST | `/v1/writes/{id}/reject` | reject | requester or admin |
 | POST | `/v1/writes/{id}/execute` | execute, needs `Idempotency-Key` header (422 without). The write runs at most once: a repeat with any key returns the stored result. A request not yet approved, rejected or expired gets 409 | requester or approver |
-| GET | `/v1/traces/{id}` | trace view | admin or owner |
+| GET | `/v1/traces/{id}`, `/v1/traces?connection_id=` | one trace, or the latest summaries on a connection (newest first, up to 100). Someone else's trace is 404 | admin, or the asker for their own |
 | GET/PUT | `/v1/connections/{id}/permissions` | GET: every member with their tables (None for admins, who see all). PUT `{user_id, tables}` replaces one member's list; each table must be in the current schema. An analyst sees no table until granted. Questions pass the list to the SDK as `allowed_tables`, which retrieval, tools, glossary hints and the guard all honour. Audited as `permissions.changed` | admin |
-| GET | `/v1/usage` | usage and remaining budget | admin |
+| GET | `/v1/usage?days=30` | today's questions, model calls and tokens, the daily limits and what is left, and one row per day with any use | admin |
+| GET | `/v1/audit?action=&subject=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, and for writes the state the request moved to, with the request id as subject | admin |
 
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
 `started {trace_id, conversation_id}`, `rewritten {standalone}`, `retrieved {tables}`, `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `refusal {reason}` (ends), `write_proposal {...}` (ends), `done {assumptions}`, `error {code, message, hint}` (ends).

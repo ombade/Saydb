@@ -7,6 +7,7 @@ from dbsay.jobs.base import JobRunner, JobStatus
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
+from dbsay_api.audit import record_audit
 from dbsay_api.auth.dependencies import Principal
 from dbsay_api.connections.records import get_connection
 from dbsay_api.credentials import load_sealed_connection
@@ -117,4 +118,7 @@ def start_ingestion(
         "confirmed_calls": calls,
     }
     job_id = jobs.submit(INGEST, payload)
+    with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
+        details = {"job_id": job_id, "schemas": request.schemas, "llm_calls": calls}
+        record_audit(connection, principal, "ingestion.started", found.id, details)
     return out.model_copy(update={"job": JobOut.of(jobs.status(job_id))})
