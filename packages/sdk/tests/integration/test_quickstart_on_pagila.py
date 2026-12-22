@@ -1,22 +1,18 @@
-"""The README quickstart, run as written against the local Pagila, with a scripted model.
-
-Unit and integration tests never call a real model, so the client gets a fake one and the hash
-embedder; everything else is real: settings from the environment, the egress guard, the
-privilege check, ingestion, the guard and the read-only execution.
-"""
+"""The README quickstart, run as written against the local Pagila, with a scripted model."""
 
 import contextlib
 import io
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from dbsay.embeddings.fake import FakeEmbedder
-from dbsay.evals.local import load_settings
 from dbsay.llm import FakeLLMClient, LLMResponse, ToolCall
 
 pytestmark = pytest.mark.integration
+
+UseModel = Callable[[FakeLLMClient], None]
 
 README = Path(__file__).parents[4] / "README.md"
 FILMS_PER_CATEGORY = (
@@ -41,25 +37,8 @@ def scripted_model() -> FakeLLMClient:
     )
 
 
-def test_the_readme_quickstart_runs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    settings = load_settings()
-    password = settings.passwords["read"]
-    port = settings.ports["pagila"]
-    variables = {
-        "DBSAY_READ_DSN": f"postgresql://dbsay_read:{password}@127.0.0.1:{port}/pagila",
-        "DBSAY_LLM__BASE_URL": "https://llm.example/v1",
-        "DBSAY_LLM__API_KEY": "unused",
-        "DBSAY_LLM__MODEL": "scripted",
-        "DBSAY_STATE_PATH": str(tmp_path),
-        "DBSAY_INGESTION__DESCRIBE_TABLES": "false",
-        "DBSAY_EGRESS__ENABLED": "false",  # the local database is on loopback
-        "DBSAY_EGRESS__REQUIRE_TLS": "false",  # and has no certificate
-    }
-    for name, value in variables.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.chdir(tmp_path)  # no dbsay.toml here
-    monkeypatch.setattr("dbsay.client._llm_client", lambda _: scripted_model())
-    monkeypatch.setattr("dbsay.client._embedder", lambda _: FakeEmbedder())
+def test_the_readme_quickstart_runs(pagila_client: UseModel):
+    pagila_client(scripted_model())
 
     output = io.StringIO()
     with contextlib.redirect_stdout(output):

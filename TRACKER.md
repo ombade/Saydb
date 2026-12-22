@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 29 | 21 | in progress |
+| 2. SDK | 29 | 22 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -753,11 +753,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** the owner has read both and their comments are addressed.
 
 ### P2-22 · Examples
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-17
 - **Steps:** `examples/` with a notebook using the SDK, a script, and a tiny FastAPI integration.
 - **Done when:** each example runs against Pagila.
+- **Notes:** 22 Dec 2026. `examples/walkthrough.ipynb`, `ask.py` and `fastapi_app.py`. `tests/integration/test_examples_on_pagila.py` runs all three against the local Pagila with a scripted model (5 tests), so no real model calls; the environment setup the quickstart test had is now the `pagila_client` fixture in `tests/integration/conftest.py`. The FastAPI example has no approval endpoint on purpose: approval needs a signed-in person, which is phase 3. New dev dependencies: fastapi and httpx (its test client), both needed again by `apps/api` in phase 3. `examples/` is type-checked.
 
 ### P2-23 · TestPyPI release
 - **Status:** todo

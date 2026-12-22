@@ -80,6 +80,7 @@ dbsay/
 │   ├── datasets/              # questions.jsonl per dataset
 │   ├── safety/                # red-team SQL and injection fixtures
 │   └── reports/               # generated, gitignored except summaries
+├── examples/                  # SDK examples: notebook, script, FastAPI; run by an integration test
 ├── scripts/                   # dev scripts: git hooks, gold-SQL checks, LLM smoke test
 ├── notebooks/                 # phase 1, numbered, one idea each
 ├── proto/                     # phase 1 helper code imported by notebooks, with tests

@@ -20,6 +20,8 @@ dev = [
   "types-pyyaml>=6.0",
   "mkdocs-material>=9.6",
   "mkdocstrings[python]>=0.30",
+  "fastapi>=0.120",
+  "httpx>=0.28",
 ]
 
 [tool.uv]
