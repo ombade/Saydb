@@ -871,7 +871,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. 13 API tests against a real executor worker and Pagila. The covered cases: create (the privilege report from the executor), 169.254.169.254 blocked with nothing stored, `file://` refused before anything is sent, `dbsay_write` given as the read credential (stored as `insecure` with its warning and fix script, or refused with 422 when `refuse_insecure_credentials` is on), a write DSN, isolation between workspaces, a bad id, analyst limits, delete with store rows and audit lines, no DSN in any response, and the in-process opener. Decided outside the LLD: unsafe credentials are stored with a warning by default, because the PRD says "flagged and warned" and makes refusing a setting. The executor is called between two short transactions, so no platform transaction stays open while it connects. Test helpers for Redis and Pagila moved to `apps/api/tests/worker_support.py`.
 
 ### P3-08 · Ingestion endpoints
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P3-07
 - **Steps:** start with estimate, job status, cancel.
