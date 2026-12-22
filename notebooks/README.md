@@ -1,6 +1,6 @@
 # Notebooks
 
-One notebook per idea, numbered in run order. They import reusable code from `proto/`, so a notebook holds only the demonstration and its numbers.
+New notebooks use the SDK (`from dbsay import DbSay`) and, for the local sample databases, `dbsay.evals.local`. One notebook per idea, numbered in run order.
 
 - The first cell is Markdown titled "What this proves".
 - The last cell is Markdown titled "Result" and states the numbers in plain words, with the date. Outputs are stripped on commit, so this cell is the record.
@@ -10,8 +10,20 @@ One notebook per idea, numbered in run order. They import reusable code from `pr
 Run `make up` first, then `uv run jupyter lab`. To run one without opening it:
 
 ```
-uv run jupyter execute notebooks/00_setup_and_smoke.ipynb
+uv run jupyter execute notebooks/<name>.ipynb
 ```
+
+For a walkthrough of the SDK itself, see `examples/walkthrough.ipynb`.
+
+## Archive
+
+`archive/` holds the phase 1 notebooks as they were at GATE-1. They imported the prototype package `proto`, which was deleted at the end of phase 2 (P2-24), so they no longer run as written. Their "Result" cells are the record of what phase 1 measured. The code they used now lives here:
+
+| Phase 1 import | Now |
+| --- | --- |
+| `proto.config`, `proto.db`, `proto.llm_config` | `dbsay.evals.local` |
+| `proto.evals.*` | `dbsay.evals.*` |
+| `proto.baseline` | `dbsay.evals.baseline` |
 
 | Notebook | Idea |
 | --- | --- |

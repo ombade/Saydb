@@ -19,25 +19,26 @@ from pathlib import Path
 
 import psycopg
 import pymysql
-from proto.config import Database, load_settings
-from proto.db import connect_mysql, connect_postgres
-from proto.errors import DbSayError
-from proto.evals.dataset import (
+from dbsay.adapters.base import ReadLimits
+from dbsay.adapters.sql.common import run_read
+from dbsay.adapters.sql.introspect_mysql import introspect_mysql
+from dbsay.adapters.sql.introspect_pg import introspect_postgres
+from dbsay.errors import DbSayError
+from dbsay.evals.dataset import (
     DATASETS,
     load_dataset,
     load_glossary,
     load_verified_queries,
     load_write_cases,
 )
-from proto.evals.models import Question, WriteCase
-from proto.execute import ReadLimits, run_read
-from proto.guard import GuardContext, check
-from proto.guard.fanout import KeyFacts
-from proto.guard.writes import parse_write
-from proto.ingest.introspect import introspect_mysql, introspect_postgres
-from proto.ingest.models import RawTable
-from proto.writes.models import WriteLimits
-from proto.writes.preview import build_preview
+from dbsay.evals.local import Database, connect_mysql, connect_postgres, load_settings
+from dbsay.evals.models import Question, WriteCase
+from dbsay.guard import GuardContext, check
+from dbsay.guard.fanout import KeyFacts
+from dbsay.guard.writes import parse_write
+from dbsay.models import RawTable
+from dbsay.writes.models import WriteLimits
+from dbsay.writes.preview import build_preview
 
 Connection = psycopg.Connection | pymysql.Connection
 

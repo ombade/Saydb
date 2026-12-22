@@ -3,10 +3,11 @@ name = "dbsay-workspace"
 version = "0.0.0"
 description = "Workspace root for dbsay. Not published."
 requires-python = ">=3.12"
-dependencies = ["proto"]
+dependencies = ["dbsay[cli,evals,mysql]"]
 
 [dependency-groups]
 dev = [
+  "hypothesis>=6.140",
   "mypy>=1.18",
   "pre-commit>=4.7",
   "pytest>=8.4",
@@ -17,17 +18,21 @@ dev = [
   "nbconvert>=7.18.0",
   "types-networkx>=3.6",
   "types-pyyaml>=6.0",
+  "mkdocs-material>=9.6",
+  "mkdocstrings[python]>=0.30",
+  "fastapi>=0.120",
+  "httpx>=0.28",
 ]
 
 [tool.uv]
 package = false
 
-# packages/sdk joins in P2-01 and apps/api in P3-01.
+# apps/api joins in P3-01.
 [tool.uv.workspace]
-members = ["proto"]
+members = ["packages/sdk"]
 
 [tool.uv.sources]
-proto = { workspace = true }
+dbsay = { workspace = true }
 
 [tool.ruff]
 target-version = "py312"
@@ -40,20 +45,22 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "ANN"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["ANN", "S101"]
+"**/test_guard_properties.py" = ["S608"] # building odd SQL is its job
 "scripts/**" = ["ANN"]
 "notebooks/**" = ["ANN", "S101"]
 "infra/sample-data/scale/generate.py" = ["S311", "S608"] # seeded test data, fixed identifiers
 
-# Strict mode can't be set per module here; P2-01 runs `mypy --strict` on packages/sdk instead.
+# Strict mode can't be set per module here, so `make typecheck` runs `mypy --strict` on the SDK.
 [tool.mypy]
 python_version = "3.12"
-mypy_path = "proto/src"
+mypy_path = "packages/sdk/src:packages/sdk/tests"
 warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true
 
 [tool.pytest.ini_options]
-testpaths = ["proto/tests"]
+testpaths = ["packages/sdk/tests"]
+pythonpath = ["packages/sdk/tests"]  # for the shared contract suites
 addopts = "--strict-markers --strict-config"
 markers = [
   "unit: fast, no network, no Docker",

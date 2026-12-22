@@ -33,7 +33,8 @@ fmt:
 	uv run ruff format .
 
 typecheck:
-	uv run mypy proto scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
+	uv run mypy --strict packages/sdk/src
+	uv run mypy packages/sdk/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
 
 test: ## unit tests only
 	uv run pytest -m "not integration and not eval and not slow"
@@ -42,7 +43,7 @@ test-int: ## integration tests (needs make up)
 	uv run pytest -m integration
 
 eval: ## run an eval dataset (from P1-08)
-	uv run python -m proto.evals --dataset $(DATASET) $(ARGS)
+	uv run python -m dbsay.evals --dataset $(DATASET) $(ARGS)
 
 clean: ## remove caches and build output, not the LLM cache in .cache
 	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage dist build

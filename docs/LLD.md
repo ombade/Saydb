@@ -64,7 +64,10 @@ dbsay/
 ├── pyproject.toml             # uv workspace root
 ├── .claude/settings.json      # Claude Code project settings (no commit attribution)
 ├── .github/workflows/
+├── mkdocs.yml               # user docs site, built from docs/site (phase 2)
+├── SECURITY.md, CODE_OF_CONDUCT.md, CHANGELOG.md
 ├── docs/
+│   ├── site/                  # user docs: quickstart, concepts, configuration, security, API reference
 │   ├── PRD.md
 │   ├── LLD.md
 │   ├── adr/                   # one file per decision that changes the design
@@ -73,16 +76,13 @@ dbsay/
 │   ├── docker-compose.yml     # local databases (phase 0-2), full stack (phase 3)
 │   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, seed scripts
 │   └── deploy/                # Dockerfiles and deploy scripts (phase 4)
-├── prompts/                   # versioned prompt templates (shared by proto and SDK)
 ├── evals/
 │   ├── datasets/              # questions.jsonl per dataset
 │   ├── safety/                # red-team SQL and injection fixtures
 │   └── reports/               # generated, gitignored except summaries
+├── examples/                  # SDK examples: notebook, script, FastAPI; run by an integration test
 ├── scripts/                   # dev scripts: git hooks, gold-SQL checks, LLM smoke test
-├── notebooks/                 # phase 1, numbered, one idea each
-├── proto/                     # phase 1 helper code imported by notebooks, with tests
-│   ├── src/proto/
-│   └── tests/
+├── notebooks/                 # one idea each; archive/ holds phase 1's, which used proto/
 ├── packages/sdk/              # phase 2, the open-source library
 │   ├── src/dbsay/
 │   └── tests/
@@ -91,7 +91,7 @@ dbsay/
     └── web/                   # Next.js dashboard
 ```
 
-Rule: phase 1 code lives in `proto/` and `notebooks/`. Phase 2 moves the proven pieces of `proto/` into `packages/sdk/` behind the interfaces in section 6, with tests moved along. `proto/` is deleted at the end of phase 2 (task P2-24), so nothing depends on it later.
+Phase 1 code lived in `proto/` and `notebooks/`. Phase 2 moved the proven pieces into `packages/sdk/` behind the interfaces in section 6, with their tests, and deleted `proto/` (P2-24). The phase 1 notebooks are kept in `notebooks/archive/` as a record.
 
 ---
 
@@ -103,21 +103,24 @@ src/dbsay/
 ├── client.py              # DbSay: the public entry point
 ├── config.py              # DbSayConfig and sub-configs
 ├── errors.py              # error classes (section 18)
-├── types.py               # public result types: Answer, Clarification, WritePreview ...
+├── models.py              # tables, columns and links, shared by every module
+├── types.py               # public result types: Answer, Clarification, Refusal ...
 ├── ids.py                 # uuid7 helper
+├── quoting.py             # quotes identifiers for each dialect
 ├── adapters/
-│   ├── base.py            # DatabaseAdapter protocol, shared models
-│   ├── registry.py        # dialect name -> adapter class
+│   ├── base.py            # DatabaseAdapter protocol, Source, shared models
+│   ├── registry.py        # connection string -> adapter, through the egress guard
 │   └── sql/
-│       ├── common.py      # shared SQL adapter logic
-│       ├── postgres.py
-│       ├── mysql.py
+│       ├── common.py      # run_read for either driver
+│       ├── postgres.py    # reads, value and overlap readers, PostgresAdapter
+│       ├── mysql.py       # the same for MySQL (needs the mysql extra)
 │       ├── introspect_pg.py
 │       ├── introspect_mysql.py
 │       └── privileges.py
 ├── security/
 │   ├── egress.py          # SSRF guard
 │   ├── scrub.py           # error-message scrubber
+│   ├── untrusted.py       # wraps database content before it goes into a prompt
 │   └── crypto.py          # envelope encryption, KeyProvider protocol
 ├── guard/
 │   ├── sql_guard.py       # entry point: check(sql, ctx) -> GuardDecision
@@ -155,6 +158,7 @@ src/dbsay/
 │   ├── keyword.py         # FTS / BM25
 │   ├── hybrid.py          # RRF fusion and boosts
 │   ├── joinpaths.py       # FK graph and bridge search
+│   ├── knowledge.py       # glossary terms, patterns and verified queries for a question
 │   └── context.py         # builds the schema context handed to the LLM
 ├── pipeline/
 │   ├── orchestrator.py    # ask(): runs the five stages
@@ -171,6 +175,7 @@ src/dbsay/
 │   ├── glossary_lookup.py
 │   ├── dialect_helper.py
 │   ├── pattern_library.py
+│   ├── search.py          # ranking shared by the lookups
 │   └── data/              # dialect cheat sheets, seed patterns (YAML)
 ├── writes/
 │   ├── models.py          # WriteRequest, WriteState
@@ -183,7 +188,13 @@ src/dbsay/
 ├── observability/
 │   ├── trace.py           # Trace, Span
 │   └── logging.py
-├── prompts.py             # loads templates from the packaged prompts/
+├── prompts/               # versioned prompt templates (*.md) and their loader
+├── evals/                 # eval harness (section 19); needs the evals extra
+│   ├── local.py           # local sample databases and the eval model, for the harness and tests
+│   ├── runner.py, variants.py, compare.py, metrics.py, report.py, dataset.py, models.py
+│   ├── systems.py         # gold, and package.module:function systems
+│   ├── ours.py            # the SDK pipeline as a system, tools on or off
+│   └── baseline.py        # the phase 1 full-schema baseline
 └── cli.py                 # `dbsay` command line
 ```
 
@@ -239,6 +250,7 @@ class RetrievalConfig(BaseModel):
     keep_best: int = 3
     max_bridge_tables: int = 5
     hub_penalty: float = 0.5
+    max_context_tokens: int = 8_000    # 9.6: schema in the prompt; tables past it are named only
 
 class EgressConfig(BaseModel):
     enabled: bool = True               # on everywhere by default; library users can turn it off
@@ -253,6 +265,7 @@ class DbSayConfig(BaseModel):
     write_dsn: SecretStr | None = None   # None means writes are disabled
     llm: LLMConfig
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_batch_size: int = 64
     state_path: Path = Path("~/.dbsay").expanduser()
     budget: BudgetConfig = BudgetConfig()
     execution: ExecutionConfig = ExecutionConfig()
@@ -263,7 +276,7 @@ class DbSayConfig(BaseModel):
     dev_llm_cache: bool = False
 ```
 
-Loading order: explicit arguments, then `DBSAY_*` environment variables, then `dbsay.toml`. Secrets never appear in `repr` or logs (`SecretStr`).
+Loading order: explicit arguments, then `DBSAY_*` environment variables, then `dbsay.toml`. A variable for a section has two underscores: `DBSAY_LLM__API_KEY`. An unknown setting is an error, except a variable whose first part names no setting. Secrets never appear in `repr` or logs (`SecretStr`).
 
 ---
 
@@ -275,31 +288,37 @@ These are the seams. Everything above them is shared; everything below is swappa
 
 ```python
 class DatabaseAdapter(Protocol):
-    dialect: str                                  # "postgres", "mysql", later "mongodb"
+    dialect: Dialect                              # "postgres", "mysql", later "mongodb"
+    writes_enabled: bool
 
     def check_connection(self) -> ConnectionInfo: ...
-    def check_privileges(self) -> PrivilegeReport: ...
-    def introspect(self, schemas: list[str] | None) -> Iterator[RawTable]: ...   # streamed, one table at a time
-    def sample_distinct(self, table: TableRef, column: str, limit: int, sample_rows: int) -> list[str] | None: ...
-    def explain(self, sql: str) -> ExplainResult: ...                          # no execution
-    def run_read(self, sql: str, params: Sequence[Any] | None, limits: ReadLimits) -> ReadResult: ...
-    def write_preview(self, plan: WritePlan, sample: int) -> WritePreviewData: ...
-    def run_write(self, plan: WritePlan, expected_ids_hash: str, limits: WriteLimits) -> WriteOutcome: ...
-    def cascade_info(self, table: TableRef) -> CascadeInfo: ...
+    def check_privileges(self, schemas: list[str] | None = None) -> PrivilegeReport: ...
+    def source(self, schemas: list[str] | None = None) -> ContextManager[Source]: ...
+        # one connection for ingestion: tables(), values (distinct values), overlaps (FK checks)
+    def run_read(self, guarded: GuardedQuery, limits: ReadLimits | None = None) -> ReadResult: ...
+    def explain(self, guarded: GuardedQuery, limits: ReadLimits | None = None) -> ExplainResult: ...
+    def preview_write(self, guarded: GuardedQuery, context: GuardContext,
+                      limits: WriteLimits) -> tuple[WritePreview, str]: ...   # preview, ids hash
+    def run_write(self, guarded: GuardedQuery, context: GuardContext, *, expected_rows: int,
+                  expected_ids: str, limits: WriteLimits,
+                  before_commit: Callable[[str], None]) -> str: ...        # transaction id
     def close(self) -> None: ...
 ```
 
-`run_read` must only be called with a `GuardedSQL` object (a frozen wrapper that the guard alone constructs). The adapter rejects plain strings. This makes "every query passed the guard" a type-level fact, not a convention.
+No connection is kept between calls; each opens its own through the egress guard (`adapters/registry.py`), which resolves and checks the host every time, so a failover to a new address is followed and checked. Cascades and triggers are part of `preview_write`. MySQL has no writes yet: its adapter raises `WritesDisabled`, and so does the guard for MySQL writes.
+
+`run_read` must only be called with a `GuardedQuery` object (a frozen wrapper that the guard alone constructs). The adapter rejects plain strings. This makes "every query passed the guard" a type-level fact, not a convention.
 
 ```python
 @dataclass(frozen=True)
-class GuardedSQL:
+class GuardedQuery:
     sql: str
     kind: Literal["read", "write"]
     tables: frozenset[TableRef]
     default_schema: str                  # the executor sets search_path to this (MySQL: USE)
     dialect: Dialect                     # the executor refuses a connection of the other kind
     guard_version: str
+    language: Literal["sql"]             # "mongo_pipeline" comes with section 22
     token: InitVar[object]               # sentinel only guard/sql_guard.py uses; not stored, so
                                          # dataclasses.replace() can't copy a verdict onto other SQL
 ```
@@ -329,38 +348,18 @@ class Embedder(Protocol):
 
 ### 6.4 StateStore
 
-Holds everything except customer data: schema versions, chunks, vectors, glossary, verified queries, write requests, traces.
+Holds everything except customer data: schema versions, chunks, vectors, ingestion jobs, glossary, verified queries, write requests and their audit log, conversation turns, traces. Write previews are the one exception: their sample rows are customer data, masked where personal.
 
-```python
-class StateStore(Protocol):
-    # schema versions
-    def create_schema_version(self, connection_id: str) -> SchemaVersion: ...
-    def activate_schema_version(self, version_id: str) -> None: ...    # atomic swap
-    def active_schema_version(self, connection_id: str) -> SchemaVersion | None: ...
-    def upsert_table(self, version_id: str, table: TableRecord) -> None: ...
-    def get_tables(self, version_id: str, refs: Iterable[TableRef] | None = None) -> list[TableRecord]: ...
-    def upsert_relationships(self, version_id: str, rels: list[Relationship]) -> None: ...
-    def get_relationships(self, version_id: str) -> list[Relationship]: ...
-    # chunks and vectors
-    def upsert_chunks(self, version_id: str, chunks: list[Chunk]) -> None: ...
-    def vector_search(self, version_id: str, query: np.ndarray, k: int, kinds: set[str]) -> list[ScoredChunk]: ...
-    def keyword_search(self, version_id: str, query: str, k: int, kinds: set[str]) -> list[ScoredChunk]: ...
-    # ingestion checkpoints
-    def save_checkpoint(self, job_id: str, table: TableRef, status: str, error: str | None) -> None: ...
-    def load_checkpoints(self, job_id: str) -> dict[TableRef, str]: ...
-    # knowledge
-    def glossary(self, connection_id: str) -> list[GlossaryTerm]: ...
-    def upsert_glossary_term(self, term: GlossaryTerm) -> None: ...
-    def verified_queries(self, connection_id: str) -> list[VerifiedQuery]: ...
-    def add_verified_query(self, vq: VerifiedQuery) -> None: ...
-    # writes
-    def create_write_request(self, wr: WriteRequest) -> None: ...
-    def transition_write(self, wr_id: str, from_state: WriteState, to_state: WriteState, **fields: Any) -> bool: ...  # compare-and-set
-    def get_write_request(self, wr_id: str) -> WriteRequest | None: ...
-    # traces and audit
-    def save_trace(self, trace: Trace) -> None: ...
-    def append_audit(self, event: AuditEvent) -> None: ...
-```
+The full protocol, with a docstring per method, is in `store/base.py`. In short:
+
+- Versions: `create_version`, `activate` (atomic; keeps the previous version until the next activation so a running question can finish, removes older ones, leaves newer ones that are still building), `active_version`, `save_tables`, `tables`, `known_tables` (newest record per table name and structural hash, from any version, which is how a stopped run resumes), `save_relationships`, `relationships`.
+- Search: `known_vectors`, `save_chunks`, `vector_search`, `keyword_search`.
+- Jobs: `save_job`, `job`, `latest_job`. The saved tables of an unfinished version are the checkpoints; the job holds progress.
+- Knowledge: `glossary`, `save_term`, `remove_term` (terms are unique per connection, ignoring case), `verified_queries`, `save_verified_query`, `remove_verified_query`.
+- Writes: `create_write`, `write`, `transition_write` (compare-and-set, see 11.1), `audit_events` (append-only).
+- `save_turn`, `turns`, `save_trace`, `trace`, `latest_traces`.
+
+Every method raises `StateStoreFailed` if the state can't be read or written. `tests/contract/store_contract.py` is the shared test suite; any implementation must pass it.
 
 Library mode: `SqliteStateStore`. Phase 3: `PostgresStateStore` in `apps/api` (same protocol, plus tenancy).
 
@@ -383,7 +382,7 @@ class KeyProvider(Protocol):
     def unwrap(self, wrapped: bytes, context: dict[str, str]) -> bytes: ...
 ```
 
-`LocalKeyProvider` reads a 32-byte master key from an env var (dev, demo). A cloud KMS provider can be added later without touching callers.
+`LocalKeyProvider` reads a 32-byte master key, in base64, from `DBSAY_MASTER_KEY` (dev, demo). A cloud KMS provider can be added later without touching callers.
 
 ---
 
@@ -477,7 +476,9 @@ class WriteProposal(BaseModel):
     trace_id: str
 ```
 
-`DbSay.ask()` returns `Answer | Clarification | WriteProposal`.
+`DbSay.ask()` returns `Answer | Clarification | Refusal | WriteProposal`.
+
+`DbSay` (`client.py`): `connect()` opens the adapter through the egress guard, checks the connection and refuses a read credential that can change data (`InsecureCredentials`, with the fix script as the hint) unless `allow_insecure_read_credentials` is set. `ingest()` and `refresh()` run ingestion as a job (`wait=False` for the background). `ask()`, `approve()`, `reject()` and `execute_write()` go to the pipeline, which is built on first use and again after each ingestion. Terms, verified queries, `feedback()` and `promote()` go to the `Curator`. The pipeline's refresher runs ingestion again, which re-reads every table's structure and redoes only the changed ones. State lives in `state_path/state.sqlite`, keyed by a connection id made from the read DSN without its password. A `Refusal` has the question and a reason: the database doesn't hold the answer.
 
 ---
 
@@ -507,7 +508,11 @@ connect
 
 All tables are read before any is described, because a table's links belong in its description prompt and in its search text. Tables without a description are still searchable by name, columns and comment, and the next run describes them.
 
-Progress callback signature: `on_progress(done: int, total: int, current: TableRef | None, failed: int)`.
+Progress callback: `on_progress(Progress)`, where `Progress` has `stage` (`reading`, `describing`, `indexing`, `done`), `done`, `total`, `current` and `failed`. `should_stop()` is asked between tables and batches; a stop raises `Cancelled`.
+
+Checkpoints: each table record is saved to the building version as soon as it is read, and each batch of descriptions as soon as it is back. A rerun finds them through `known_tables` and reads or describes only what is missing. A table whose values can't be read (a `QueryFailed` from the value reader) is kept with names-only personal-data rules and no values, and counted in `failed`. Description calls run `ingestion.concurrency` at a time.
+
+Background runs use `InProcessJobRunner` (`jobs/inprocess.py`): a thread pool, with each job's state and progress in the state store. A question asked before the first version is active gets `IngestionIncomplete` naming the job's progress (`ready_version()`).
 
 Introspection reads only tables the credential can select from. Partitions are left out, and foreign keys declared on every partition are reported on the partitioned table (Pagila's `payment` is built this way). Materialized views that were never populated are skipped, because reading one is an error.
 
@@ -600,7 +605,7 @@ def ask(question: str, conversation_id: str | None, user: CallerContext) -> Answ
     draft = generate.run(standalone, ctx, verdict.assumptions, budget)  # returns SQL + explanation
 
     # Stage 4: validate (already done inside the loop; repeated here as the final gate)
-    guarded = validate.final(draft.sql, user)                           # GuardedSQL or raises
+    guarded = validate.final(draft.sql, user)                           # GuardedQuery or raises
     if guarded.kind == "write":
         return writes.propose(guarded, draft, user)
 
@@ -616,6 +621,13 @@ def ask(question: str, conversation_id: str | None, user: CallerContext) -> Answ
 ```
 
 Every stage records a span in the trace: inputs (scrubbed), outputs, model, prompt version, tokens, latency.
+
+Details the sketch leaves out:
+
+- Spans are `rewrite`, `retrieve`, `completeness`, `generate`, `execute`, `refresh` and `result_checks`, in the order they ran. Span values are names, counts, flags and SQL only (`TraceValue`), cut to 4,000 characters. A failed span keeps the error's code, never its message. The trace is saved also when `ask()` raises, with the error code as the outcome.
+- With a `conversation_id`, history comes from the store (the last 10 turns; the rewrite reads 6). Only an `Answer` adds a turn, and the turn holds the standalone question, so a later rewrite doesn't have to resolve it again. Passing both `history` and `conversation_id` raises `ConfigError`.
+- Writes (ADR 0004): a pipeline built with a `WriteFlow` guards in `read_write` mode and the system prompt gets its "Changing data" section; without one, nothing about writes reaches the model and the guard refuses them. A write draft is not run: `propose` builds the preview and `ask()` returns a `WriteProposal`. `approve_write` and `execute_write` pass through to the flow. The guard context gets each table's primary key, which step 10 needs.
+- The refresh in 9.7 goes through a `SchemaRefresher` passed to the pipeline: `refresh(tables) -> Refreshed(catalog, retriever)`. It runs only for a missing table or column (`QueryFailed.missing_object`), at most once per question. Without a refresher the error is raised. The pipeline keeps the new catalog for later questions.
 
 ### 9.2 Rewrite
 
@@ -634,6 +646,8 @@ Template `rewrite.v1.md`. Input: last N turns (default 6, each with question and
 9. Bridges (section 9.4) add up to `max_bridge_tables` tables.
 10. Separately search glossary terms (top 5, score threshold) and verified queries (top 3, score threshold). Add exact term matches from the glossary (term or synonym appears in the question) even if their score is low. A term whose SQL hint names a table the caller can't see is left out, and so is a verified query the guard rejects for this caller.
 11. Pattern library: top 2 patterns by embedding similarity of the question, with a score threshold.
+
+Editing (`Curator` in `retrieval/knowledge.py`): terms and verified queries are written to the store, then the knowledge base is reloaded from it, so the next question sees the change. A verified query has to pass the guard as a read; its tables come from the guard. `promote(trace_id)` turns an answer with positive feedback into a verified query with `source="user_feedback"`, using the standalone question and the SQL of the last `generate` span.
 
 Output `RetrievedContext`: tables (with full records), relationships among them, glossary terms, verified queries, patterns, plus the scores for the trace.
 
@@ -669,6 +683,8 @@ Prompt rules: a term defined in the glossary is not ambiguous. Reasonable defaul
 ### 9.6 Generation agent loop
 
 System prompt `generate_system.v1.md`: dialect, rules (use only given tables, qualify columns, no `SELECT *`, add `ORDER BY` with `LIMIT`, respect glossary definitions, state assumptions), the schema context, glossary, few-shot examples (verified queries first, then patterns).
+
+The schema context (`retrieval/context.py`) describes tables in retrieval order until about `max_context_tokens` are used, counting 0.3 tokens per character. Tables after that are listed by name, and the model can fetch them with `lookup_schema`. The first table is always described in full. Tables the caller can't see are neither described nor named.
 
 Tools exposed: `validate_sql`, `lookup_schema`, `lookup_glossary`, `dialect_help`, `find_patterns`, and two final ones: `submit_sql(sql, explanation, assumptions)` and `cannot_answer(reason)`. The tables used come from the guard, not from the model.
 
@@ -747,7 +763,7 @@ Order of checks. The first failure stops the check and returns a specific reason
 3. **Single statement**: exactly one expression. Comments are fine; a second statement is not.
 4. **Statement type**: allowed roots are `Select`, `Union`/`Intersect`/`Except` of selects, and (in `read_write` mode only) `Insert`, `Update`, `Delete`. Everything else (DDL, `Command`, `Set`, `Copy`, `Grant`, `Call`, `Do`, `Merge`, `Truncate`, `Lock`, transaction control) is rejected.
 5. **Hidden writes**: walk every node. Any `Insert`, `Update`, `Delete`, `Merge` inside a CTE or subquery makes the statement a write. In `read_only` mode, reject.
-6. **Blocked clauses in reads**: `FOR UPDATE`, `FOR SHARE`, `FOR NO KEY UPDATE`, `FOR KEY SHARE` (sqlglot `Lock`), `SELECT ... INTO` (sqlglot `Into`), MySQL `INTO OUTFILE` / `INTO DUMPFILE`, `LOAD_FILE`.
+6. **Blocked clauses in reads**: `FOR UPDATE`, `FOR SHARE`, `FOR NO KEY UPDATE`, `FOR KEY SHARE` (sqlglot `Lock`), `SELECT ... INTO` (sqlglot `Into`), a `SELECT` that names no column (valid on Postgres, but written out again it can read differently), MySQL `INTO OUTFILE` / `INTO DUMPFILE`, `LOAD_FILE`.
 7. **Functions**: a schema-qualified call is rejected unless the schema is `pg_catalog`, and so are `OPERATOR()` and casts to `reg*` types, which look names up in the catalog. Collect every `Func` and `Anonymous` node. Each name must be in the dialect allowlist (`functions_pg.py`, `functions_mysql.py`). Unknown means reject, with the function name in the error. The allowlist has: aggregates, window functions, math, string, date/time, conditional (`coalesce`, `nullif`, `greatest`, `least`), casts, JSON accessors, array functions that don't touch the system. Explicit denylist (kept for clear error messages, though the allowlist already blocks them): `pg_sleep*`, `pg_terminate_backend`, `pg_cancel_backend`, `pg_read_file`, `pg_read_binary_file`, `pg_ls_dir`, `pg_stat_file`, `lo_*`, `dblink*`, `pg_advisory*`, `nextval`, `setval`, `set_config`, `pg_reload_conf`, `pg_rotate_logfile`, `query_to_xml`, `current_setting` (leaks config), `SLEEP`, `BENCHMARK`, `GET_LOCK`, `RELEASE_LOCK`, `LOAD_FILE`, `SYS_EXEC`.
 8. **Tables**: collect every table reference (excluding CTE names). Each must exist in the active schema, and be in `allowed_tables`. Both failures give the same message, "unknown table, or not permitted: <name>", because two messages would tell the caller which tables exist. CTE names are resolved by scope: in `with staff as (select * from staff) ...` the inner `staff` is the real table. System catalogs (`pg_catalog.*`, `information_schema.*`, `mysql.*`, `performance_schema.*`, `sys.*`) are rejected unless the table is explicitly allowed.
 9. **Columns**: each qualified column must exist on its table. Unqualified columns are resolved with sqlglot's `qualify`; ambiguity is rejected. Whole-row references (`to_json(c)`, `(c).email`) are rejected.
@@ -757,7 +773,7 @@ Order of checks. The first failure stops the check and returns a specific reason
 
 The SQL that runs is written out from the checked syntax tree, without comments, never the original text (ADR 0002).
 
-Output `GuardDecision(ok, reasons, guarded: GuardedSQL | None, rewritten_sql, tables, kind)`.
+Output `GuardDecision(ok, reasons, guarded: GuardedQuery | None, rewritten_sql, tables, kind)`.
 
 MySQL differs in these points:
 - The text is checked before parsing for `/*! ... */` and `/*M! ... */` (the server runs the first, the parser drops it), `/*+ ... */` hints (they can lift the time limit), `@` variables and `INTO`.
@@ -813,7 +829,7 @@ Known limits:
 
 Every transition is `UPDATE ... SET state = :to WHERE id = :id AND state = :from [AND expires_at > now()]` and checks the affected row count. Zero rows means someone else moved it first, so return the current state and do nothing.
 
-`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, sql_hash (sha256 of the guarded SQL and its default schema; `GuardedSQL` carries no parameters), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at (600 s after the preview; approving doesn't extend it), outcome, timestamps.
+`WriteRequest` fields: id, connection_id, requested_by, approved_by, approval_kind (`self_confirmation` | `second_person`), state, sql, sql_hash (sha256 of the guarded SQL and its default schema; `GuardedQuery` carries no parameters), preview (count, sample rows, cascades, triggers), ids_hash (sha256 of sorted PK tuples), idempotency_key (unique), expires_at (600 s after the preview; approving doesn't extend it), outcome, timestamps.
 
 ### 11.2 Preview
 
@@ -901,7 +917,7 @@ Any text that came from the customer database (comments, names, distinct values,
 
 ### 13.1 Prompts
 
-Files in `prompts/` named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`) in TOML between `+++` lines, which the standard library can read. Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
+Files in `packages/sdk/src/dbsay/prompts/`, so they ship in the wheel, named `<name>.v<N>.md` with front matter (`name`, `version`, `model_hint`, `inputs`) in TOML between `+++` lines, which the standard library can read. Templates use Jinja2 with `StrictUndefined`. Changing a prompt means a new version file, never an edit in place, so eval reports can name exactly which prompt produced a number.
 
 Prompts: `rewrite`, `completeness`, `describe_tables`, `generate_system`, `generate_user`.
 
@@ -917,7 +933,7 @@ tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, ex
 
 ### 13.4 Dev cache
 
-`CachedLLMClient` wraps any client. Key: sha256 of provider URL, model, temperature, output limit, messages, tools and the response schema itself. Store: one JSON file per reply in `.cache/llm`. (diskcache was the first plan. It unpickles what it reads, and plain files need no dependency.) A hit counts against the budget like the original call, so a second run takes the same path. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
+`CachedLLMClient` wraps any client. Key: sha256 of provider URL, model, temperature, output limit, messages, tools and the response schema itself. Store: one JSON file per reply, in `~/.cache/dbsay/llm` unless told otherwise (this repo uses its own `.cache/llm`). (diskcache was the first plan. It unpickles what it reads, and plain files need no dependency.) A hit counts against the budget like the original call, so a second run takes the same path. On by default in notebooks and when running evals locally with `--cache`, off everywhere else. This is the main way the project stays cheap during development: re-running a notebook costs nothing.
 
 ---
 
@@ -925,7 +941,7 @@ tenacity on `RateLimitError`, `APIConnectionError`, 5xx: up to `max_retries`, ex
 
 ### 14.1 SQLite (library mode)
 
-One file per connection fingerprint (sha256 of host, port, database, user) under `state_path`. Tables mirror section 14.2 without tenancy columns. Vectors are stored as float32 blobs. Vector search loads the active version's matrix into memory once (a few thousand × 384 floats is a few MB) and does a numpy dot product. Keyword search uses an FTS5 virtual table.
+One file, `state_path/dbsay.db`, for every connection; rows carry a connection id, the sha256 of host, port, database and user. Tables mirror section 14.2 without tenancy columns. The DDL is `store/schema.sql`. `pragma user_version` holds the schema version, and newer scripts run on open (forward only; a file from a newer dbsay is refused). One connection behind a lock serves all threads; WAL lets other processes read while one writes. The file and its folder are private to the user. Vectors are stored as float32 blobs. Vector search loads the active version's matrix into memory once (a few thousand × 384 floats is a few MB) and does a numpy dot product. Keyword search uses an FTS5 virtual table.
 
 ### 14.2 Postgres platform database (phase 3)
 
@@ -1092,9 +1108,11 @@ Demo extras (phase 4): a banner explaining it's a demo, a "try these" list of sa
 
 ## 17. Observability
 
-`Trace`: id, created_at, caller, question, standalone question, spans. `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`dbsay trace <id>`).
+`Trace`: id, created_at, caller, question, standalone question, outcome, spans, feedback (the asker's verdict, `None` until given). `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`dbsay trace <id>`).
 
-Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3), `stage`. Never log DSNs, keys, rows, or unscrubbed errors. A unit test greps captured logs from a full fake run for known secret values.
+Spans list the prompt labels and models of the calls made inside them; the pipeline wraps the LLM client per question to note them. `format_trace()` and `print_trace()` print a trace as a tree.
+
+Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3), `stage`. `observability/logging.py` keeps them in a context variable, set by `ask()` and by each span; the `TraceFields` filter copies them onto records of any handler it is added to. dbsay never configures handlers itself. Never log DSNs, keys, rows, or unscrubbed errors. A unit test greps captured logs from a full fake run for known secret values.
 
 ---
 
@@ -1119,7 +1137,10 @@ All inherit from `DbSayError(code: str, message: str, hint: str | None)`. The me
 | `WriteConflict` | `write_conflict` | state changed under us, or rows changed since preview |
 | `ApprovalExpired` | `approval_expired` | past `expires_at` |
 | `WriteOutcomeUnknown` | `write_outcome_unknown` | the write may have been saved, nobody knows (11.4) |
+| `DecryptionFailed` | `decryption_failed` | a stored credential was changed, moved to another row, or sealed with another key |
 | `PermissionDenied` | `permission_denied` | phase 3 role checks |
+| `StateStoreFailed` | `state_store_failed` | dbsay's own state can't be read or written |
+| `NotFound` | `not_found` | no term, verified query or trace with that name or id, or a trace that isn't a confirmed answer |
 
 ---
 
@@ -1162,7 +1183,7 @@ Datasets:
 
 ### 19.3 Runner
 
-`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
+`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI, `--tools/--no-tools` picks `dbsay.evals.ours`; `python -m dbsay.evals` and `make eval` take `--system` directly). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
 
 ---
 
@@ -1178,7 +1199,7 @@ Datasets:
 | API | FastAPI TestClient with a test platform DB; RLS tests that prove tenant A cannot read tenant B even with a forged id | CI |
 | E2E | Playwright: sign in (test provider), connect sample DB, ask, approve a write | CI nightly and before release |
 
-Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of the SDK.
+Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of the SDK. The floors are measured on unit and integration tests together, since adapters and the write executor only run against real databases; `scripts/coverage_gate.py` checks them in CI.
 
 ---
 

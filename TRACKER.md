@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 26 | 0 | in progress |
+| 2. SDK | 29 | 24 | waiting for GATE-2 |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -138,6 +138,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
 - **Done when:**
   - CI is green on the main branch.
 - **Notes:** 17 Dec 2026. Blocked: there is no GitHub repo yet, so it has never run. Lint, types and unit tests pass in a fresh checkout on this machine. The integration job starts the databases with `make up` and not with service containers, because those start before the checkout and can't see the init scripts.
+  - 22 Dec 2026: the GitHub repo exists and CI runs on every phase branch, integration job included. The one failure on `main` (run 50129233656, 17 Dec, 613 passed and 1 failed) was `test_lucky_queries_pass_on_the_base_data_and_fail_on_a_variant`: its lucky query for pg-045 still said `select 546` after pg-045 moved to `activebool` (560). `a9e8814` on phase-2 already has 560. The owner approved merging `phase-2` into `main` to close this.
 
 ### P0-08 · Pagila eval questions
 - **Status:** done
@@ -548,74 +549,83 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 Goal: an open-source Python package that does everything phase 1 proved, with a clean API, docs, tests and a release on PyPI.
 
 ### P2-01 · Package scaffold
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** GATE-1
 - **Steps:**
   1. `packages/sdk` with src layout, `py.typed`, version `0.1.0.dev0`, extras `[mysql]`, `[evals]`, `[cli]`.
   2. Add to the uv workspace; mypy strict passes on the empty package.
 - **Done when:** `uv build` produces a wheel and sdist.
+- **Notes:** 18 Dec 2026. `uv build` gives a wheel and an sdist. The prototype stays until P2-24, but its code is moved, not copied: each task below moves its modules and changes the imports in `proto`, the tests and the notebooks.
 
 ### P2-02 · Config, errors, public types
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-01
 - **Steps:** `config.py` (LLD 5) with env and TOML loading; `errors.py` (LLD 18); `types.py` (LLD 7); `ids.py`.
 - **Done when:** tests for load order, validation errors, and that `repr(config)` never contains a secret.
+- **Notes:** 18 Dec 2026. Config, errors, public types and ids are in. `ask()` can also return a `Refusal`, which LLD 7 didn't have. Pydantic's own error text quotes values, so `DbSayConfig.load` raises `ConfigError` with setting names only.
 
 ### P2-03 · Interfaces and fakes
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-02
 - **Steps:** Protocols from LLD 6; `FakeLLMClient`, `FakeEmbedder` (hash-based, deterministic); a shared **contract test suite** for `StateStore` that any implementation must pass (reused in phase 3).
 - **Done when:** mypy strict passes; fakes have their own tests.
+- **Notes:** Protocols in `store/base.py`, `jobs/base.py`, `embeddings/base.py`, `llm/base.py`; the LLM and embedder protocols came from phase 1 unchanged. The embedder protocol has no `dim`: FastEmbedder only knows it after loading the model, and nothing needs it. Fakes: `FakeLLMClient`, `FakeEmbedder`, with tests in test_fakes.py. Contract suite: `tests/contract/store_contract.py`, 40 tests. Committed with P2-07.
 
 ### P2-04 · Security module
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:** move egress and scrub from proto with their tests; add `crypto.py` (AES-GCM envelope, `LocalKeyProvider`, associated data) per LLD 12.3.
 - **Done when:** coverage ≥ 90%; tampered ciphertext and wrong associated data both fail to decrypt.
+- **Notes:** egress, scrub and the prompt wrapper moved, so there is one EgressConfig, with `enabled` for programs that only their operator gives connection strings to. pymysql is loaded only when a MySQL connection opens, because it is an extra. `crypto.py`: any changed byte, another row, another purpose or another key raises `DecryptionFailed`. All tests now live in `packages/sdk/tests`. Coverage of `security/` is above 90% with the integration tests. Committed with P2-05, since the two share their imports.
 
 ### P2-05 · Guard as GuardedQuery
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:**
   1. Move the guard, allowlists, fan-out and rewrite. Rename `GuardedSQL` to `GuardedQuery` with a `language` field (LLD 22).
   2. Property tests with hypothesis: generated statements containing any write node are never allowed in read mode.
 - **Done when:** all safety cases pass for both dialects; coverage ≥ 90%.
+- **Notes:** renamed to `GuardedQuery` with `language`. Hypothesis builds 500 statements per dialect with a write around, before, after or inside a query, plus 500 random word lists per dialect. The word lists found one gap: `select` with no columns was accepted and came out as SQL that sqlglot couldn't read back. It is now refused. All safety cases pass; coverage of `guard/` is above 90%.
 
 ### P2-06 · SQL adapters
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P2-04, P2-05
 - **Steps:** Postgres and MySQL adapters implementing every method in LLD 6.1, using egress pinning and TLS settings. `run_read` accepts only `GuardedQuery`.
 - **Done when:** integration tests for each method on both databases; passing a plain string to `run_read` raises `TypeError`.
+- **Notes:** Every method of LLD 6.1 on both databases, reached through the egress guard as a user would (test_adapters_on_databases.py, 22 tests). Changes to 6.1: `source()` hands ingestion one connection with its value and overlap readers, since a connection per column would mean thousands of TLS handshakes; cascades are part of `preview_write`. No connection is kept between calls, and each one resolves and checks the host again. pymysql is imported only for MySQL; the package imports without it. Open: MySQL writes. The guard has refused them since P1-19 and the MySQL adapter raises `WritesDisabled`. Doing them means a MySQL executor (no txid_status, so the unknown-outcome check works differently), MySQL cascade and trigger queries, and the two skipped safety cases. That is the one gap in PRD 6 for phase 2.
 
 ### P2-07 · SQLite state store
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:** `store/schema.sql`, schema version number with forward migrations, vector blobs, FTS5, atomic version activation, compare-and-set transitions.
 - **Done when:** passes the StateStore contract suite; concurrent transition test (two threads) lets exactly one win.
+- **Notes:** One file for all connections instead of one per connection, so a write request, its audit log and the schema live together. The write store from phase 1 merged into it. Ids are uuid7 strings, as phase 3 will use. Activation keeps the previous version until the next one, since a question may still be reading it. The contract runs in memory and on disk; eight threads race for one transition and one wins, and so do two stores on one file. The prototype's state files in .cache/state (integer ids, no user_version) are not converted: the new store refuses them rather than changing them. A conversion script is needed before the next eval run.
 
 ### P2-08 · Embeddings
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-03
 - **Steps:** fastembed implementation with lazy model download into a cache dir, normalised vectors, batch size config.
 - **Done when:** a slow-marked test embeds and checks dimension and norm.
+- **Notes:** The model is downloaded on first use into ~/.cache/fastembed, and fastembed itself is imported only then, because loading the ONNX runtime takes a second that most commands don't need. The slow test checks shape, length one and that the right document wins.
 
 ### P2-09 · LLM layer
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-03
 - **Steps:** move the client, budget, retries and cache; package `prompts/` inside the wheel; prompt version in every response.
 - **Done when:** tests from P1-02 moved and passing; `BudgetExceeded` raised before a call that would exceed a limit.
+- **Notes:** Moved with the other modules in 59a4d52. Prompt files now live in `dbsay/prompts/` and are in the wheel (checked with `uv build`). Every response lists the prompt versions behind it. The budget is charged before each call, so a call that would go over is never sent. The reply cache defaults to ~/.cache/dbsay/llm; this repo passes its own .cache/llm.
 
 ### P2-10 · Ingestion runner
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P2-06, P2-07, P2-08, P2-09
 - **Steps:** LLD 8.1 in full: checkpoints, bounded concurrency, progress and estimate callbacks, partial versions, hash reuse, `InProcessJobRunner` for background runs.
@@ -623,115 +633,159 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
   - Crash-resume test: fail on table N, rerun, only remaining tables are processed.
   - Refresh test: change one table's structure, only that table is re-described and re-embedded.
   - A question asked during ingestion gets `IngestionIncomplete` with progress in the message.
+- **Notes:** Crash test: a source that dies at the third table, then a rerun that reads only that one. Refresh test: one changed table among three is the only one sampled, described and embedded. A question before ingestion gets IngestionIncomplete with the job's progress, or the error it ended with. Description calls run in parallel (a test checks that three run at once and no more). A table whose values can't be read is kept without values. The job runner keeps state and progress in the store; a job left running by a process that ended shows as failed, and running it again continues from the checkpoints.
 
-### P2-11 · Retrieval
-- **Status:** todo
-- **Size:** M
+### P2-11a · Retrieval and the schema context
+- **Status:** done
+- **Size:** S
 - **Depends on:** P2-10
 - **Steps:** move retrieval and join paths; `context.py` builds the schema context string with a token budget.
-- **Done when:** unit tests moved; retrieval numbers on the scale set match phase 1 within 2 points.
+- **Done when:** unit tests moved; `make lint typecheck test` passes.
+- **Notes:** 22 Dec 2026, commit `bdddc7e`. Retrieval, join paths and their tests had already moved in P2-09. `context.py` describes tables in retrieval order up to `retrieval.max_context_tokens` (default 8000, estimated at 0.3 tokens per character) and names the rest, inside the untrusted block. The first table is always described; hidden tables are neither described nor named. LLD 9.6 and the config listing updated. The default is repeated in `RetrievalConfig`, `PipelineConfig` and `Knowledge` until P2-17 passes the config through. Split from P2-11 on 22 Dec 2026 with the owner's agreement, because the recall comparison had nothing to compare against.
+
+### P2-11b · Retrieval recall matches phase 1
+- **Status:** blocked
+- **Size:** S
+- **Depends on:** P2-11a, P1-12
+- **Steps:** measure complete-set recall@10 on the scale set with the SDK retriever, in the same session as P1-12's prototype numbers.
+- **Done when:** SDK retrieval numbers on the scale set match phase 1 within 2 points, both recorded with date and settings.
+- **Notes:** Blocked: P1-12 never recorded its numbers, and evals are on hold since 18 Dec 2026. Scale ingestion needs description calls, which cost money outside the dev cache.
 
 ### P2-12 · Tools
-- **Status:** todo
+- **Status:** done
 - **Size:** M
-- **Depends on:** P2-11
+- **Depends on:** P2-11a
 - **Steps:** five tools with YAML data (dialect cheat sheets, seed patterns for both dialects), respecting permissions and PII.
 - **Done when:** each tool has unit tests; schema lookup never returns a forbidden table or a PII value.
+- **Notes:** 22 Dec 2026, commit `12093f2`. The five tools, the dialect sheets and 25 patterns had moved in P2-09 with their tests. The patterns are one set written to run on both dialects; the integration test runs every pattern and dialect example on Postgres and MySQL (97 passed). Schema lookup tests cover hidden tables (same message as a missing one, not suggested for typos, links to them left out) and personal columns (values never shown). Found and fixed: the glossary permission check compared plain table names, so a term on a hidden `hr.staff` passed for a caller who may see `public.staff`. Hints are now compared with their schema; a hint whose tables can't be told is still left out.
 
 ### P2-13 · Pipeline and orchestrator
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P2-12
 - **Steps:** stages and `ask()` per LLD 9.1, conversation store, traces, result checks.
 - **Done when:** pipeline tests with fakes cover: answer, clarification, guard retry then success, budget exceeded, empty result, logical warning, missing column triggering a refresh.
+- **Notes:** 22 Dec 2026. Most stages were in from P2-09; added the conversation store, traces and the refresh. 1524 unit and 637 integration tests pass. Decisions the LLD didn't cover, now in LLD 9.1:
+  - A turn stores the standalone question, not the typed one, and only answers become turns.
+  - Spans hold names, counts, flags and SQL only, and an error by its code. The trace is saved when `ask()` raises too.
+  - The refresh is a `SchemaRefresher` passed in, used once per question and only for a missing table or column. The ingestion-backed one is a P2-17 step: ingestion re-reads every table's structure but samples and describes only the changed ones, so it is close to "targeted" without new code.
+  - The schema refresh test renames a column between attempts and checks that the second prompt has the new name.
 
 ### P2-14 · Writes
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-13
 - **Steps:** move preview, state machine, executor; `approve()` and `execute_write()` on the client; approval kind recorded.
 - **Done when:** race and double-execute integration tests pass; expired approval raises `ApprovalExpired`.
+- **Notes:** 22 Dec 2026. Preview, state machine and executor had moved in P2-09; their 637 integration tests pass, including both races, two threads executing at once, and the expired approval. New: the model can now write a change, which P1-18 left open. The owner approved the design on 22 Dec 2026 (ADR 0004): only a pipeline built with a `WriteFlow` guards in `read_write` mode and shows the model a "Changing data" section; the read prompt renders byte-for-byte as before (checked by hashing four renderings before and after). `ask()` returns a `WriteProposal` and runs nothing; `approve_write`, `reject_write` and `execute_write` pass through to the flow, and P2-17 puts them on the client. The guard context now carries primary keys, without which step 10 refused every write. Unit tests with fakes: proposal not run, wrong hash refused, approved write runs once, hidden table never previewed, no writes offered without a flow. Writes stay Postgres only; MySQL refuses them.
 
 ### P2-15 · Glossary, verified queries, feedback
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-13
 - **Steps:** client methods to add, edit, list and remove terms and verified queries; `feedback(trace_id, correct: bool)`; promoting a confirmed answer to a verified query.
 - **Done when:** tests for each method; promoted queries show up in retrieval.
+- **Notes:** 22 Dec 2026. `Curator` in `retrieval/knowledge.py` holds the methods; P2-17 puts them on the client. Feedback is a field on the stored trace, so no new table. A verified query, typed in or promoted, must pass the guard as a read, and its tables come from the guard. Added `NotFound` (LLD 18) for a missing term, query or trace and for promoting an answer nobody marked correct. 10 unit tests; 1538 unit tests pass.
 
 ### P2-16 · Observability
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-13
-- **Steps:** trace spans in every stage, logging helpers, `print_trace()`.
+- **Steps:** trace spans in every stage, logging helpers, `print_trace()`. Spans per stage exist since P2-13; still missing in them are model and prompt versions.
 - **Done when:** the secret-leak test passes (LLD 17).
+- **Notes:** 22 Dec 2026. Spans now carry the prompt labels and models of their calls. Log fields live in a context variable (the one piece of module state in the SDK; it holds nothing between questions), and `TraceFields` copies them onto records for any handler. `format_trace()`/`print_trace()` write to a stream, not `print`. The leak test runs a failing query whose error holds the DSN, a guard retry, an answer and a write whose preview holds an email address, then searches captured logs, record attributes, every trace and the config repr for the planted password, API key, email and result value. 1543 unit tests pass.
 
 ### P2-17 · Public client
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-14, P2-15, P2-16
-- **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples.
+- **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples. Pass the pipeline a `SchemaRefresher` that re-runs ingestion (added from P2-13), and pass `retrieval.max_context_tokens` through to `PipelineConfig` (from P2-11a).
 - **Done when:** the README quickstart code runs as a test against Pagila.
+- **Notes:** 22 Dec 2026. `test_quickstart_on_pagila.py` takes the one Python block from the README and runs it unchanged: settings from `DBSAY_*` variables, real egress check, privilege check, ingestion, guard and read-only execution on Pagila, with a scripted model and the hash embedder swapped in (no real model calls in tests). It prints 16 rows, one per category, e.g. ('Action', 149). Seven unit tests with a fake adapter cover ask before and after ingestion, clarification, refusal, a write proposed, approved and run once, writes off, glossary and promotion, the refresh after a renamed column, and `connect()` refusing a credential that can write. `connect()` takes a `settings_file` instead of loose keyword settings; tests and notebooks can pass every part to the constructor.
 
 ### P2-18 · CLI
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-17
 - **Steps:** `dbsay init` (writes `dbsay.toml`), `ingest`, `ask` (interactive loop), `trace`, `eval run`.
 - **Done when:** CLI smoke tests via `typer.testing` or `click.testing`.
+- **Notes:** 22 Dec 2026. Typer, from the existing `cli` extra; without it the command says which extra to install. `init` asks for the connection strings with hidden input and writes `dbsay.toml` with mode 0600; the API key stays in `DBSAY_LLM__API_KEY`. `ask` without a question is a conversation with one conversation id; a write proposal shows its preview and runs only after a yes. `eval run` moved to P2-19 with the harness. 8 smoke tests; 1558 unit tests pass. Also on 22 Dec, commit `b949602` fixed `test_slow_column_gives_nothing` (P2-10), which patched the timeout in the wrong module and passed only while the view was slower than 5 s.
 
-### P2-19 · Evals on the SDK
-- **Status:** todo
+### P2-19a · Eval harness in the SDK
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-17
-- **Steps:** move the harness into `dbsay.evals`; run every dataset.
+- **Steps:** move the harness and the local-database helpers from `proto/` into `dbsay.evals`; add `dbsay eval run` (moved from P2-18, because the SDK must not import `proto`). `proto/` keeps one-line re-exports for the phase 1 notebooks until P2-24.
+- **Done when:** the eval unit tests and the gold self-check run from `dbsay.evals`; `make lint typecheck test` and `make test-int` pass.
+- **Notes:** 22 Dec 2026. Moved with `git mv`, so history follows. `proto.config`, `proto.db` and `proto.llm_config` became `dbsay.evals.local`; tests import from there. The code passed `mypy --strict` without changes. New `evals` extra (pymysql, python-dotenv), because the harness reaches the local databases. `ours.py` keeps using `Pipeline` directly: it needs the tools and glossary switches the client doesn't expose. Gold self-check from the new place: 100% on 10 Pagila questions, base and variants, no model calls. 1559 unit and 638 integration tests pass.
+
+### P2-19b · Evals on the SDK
+- **Status:** blocked
+- **Size:** S
+- **Depends on:** P2-19a
+- **Steps:** run every dataset on the SDK.
 - **Done when:** no metric is more than 2 points below phase 1 (or the drop is explained and accepted by the owner).
+- **Notes:** Blocked: the evals are on hold since 18 Dec 2026, and phase 1 has no full numbers to compare with yet (P1-08 baseline only). Split from P2-19 on 22 Dec 2026.
 
 ### P2-20 · CI for the package
-- **Status:** todo
+- **Status:** done
 - **Size:** S
-- **Depends on:** P2-19
+- **Depends on:** P2-19a
 - **Steps:** matrix Python 3.12 and 3.13, coverage gates (LLD 20), build and `twine check`, pip-audit.
 - **Done when:** CI green.
+- **Notes:** 22 Dec 2026. The floors are checked on unit and integration tests together, in the integration job (`scripts/coverage_gate.py`). Unit tests alone leave `writes/` at 67% and `adapters/` at 47%, because the executor and adapters only run against real databases. Combined: guard 98.7%, security 98.5%, writes 98.3%, everything else 95.3% (2196 tests). "80% for the rest" is read as the rest taken together; `embeddings/` alone is 72% because the fastembed model is only loaded in `slow` tests. pip-audit found CVE-2026-137940 in pillow 13.0.0 (via fastembed), with no fixed version yet. It is in `ImageMath` integer divide, which dbsay never calls, so CI ignores that ID with the reason in the workflow. Remove the ignore when pillow ships a fix.
 
-### P2-21 · Documentation
-- **Status:** todo
-- **Size:** L
+### P2-21a · Documentation
+- **Status:** done
+- **Size:** M
 - **Depends on:** P2-17
 - **Steps:**
   1. MkDocs Material: quickstart, concepts (pipeline, guard, writes), configuration, security model, evals and results, API reference.
   2. README: what it is, a 10-line example, architecture diagram, eval table, safety model in five bullets.
   3. `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, issue and PR templates.
-- **Done when:** `mkdocs build --strict` passes; the owner has read the README and quickstart.
+- **Done when:** `mkdocs build --strict` passes.
+- **Notes:** 22 Dec 2026. Site in `docs/site/` (nine pages), built from `mkdocs.yml` into `build/site`; `mkdocs build --strict` passes and runs in CI. The API reference comes from docstrings with mkdocstrings. New dev dependencies: mkdocs-material and mkdocstrings. Material prints that it reaches end of life on 5 May 2027, with Zensical as its successor; worth a look before then. `.gitignore` had `site/`, which hid `docs/site/`; it is now `/site/`. The eval table uses the phase 1 numbers, because the pipeline's own runs are on hold; it says so. `packages/sdk/README.md` (the PyPI page) has the same quickstart and safety list without the Mermaid diagram, which PyPI doesn't render. SECURITY.md points to GitHub private vulnerability reporting, which the owner has to turn on in the repository settings (added to the owner doc).
+
+### P2-21b · Owner reads the README and quickstart
+- **Status:** blocked
+- **Size:** S
+- **Depends on:** P2-21a
+- **Owner action:** read the README and the quickstart page and say what is unclear. Done together with GATE-2.
+- **Done when:** the owner has read both and their comments are addressed.
 
 ### P2-22 · Examples
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-17
 - **Steps:** `examples/` with a notebook using the SDK, a script, and a tiny FastAPI integration.
 - **Done when:** each example runs against Pagila.
+- **Notes:** 22 Dec 2026. `examples/walkthrough.ipynb`, `ask.py` and `fastapi_app.py`. `tests/integration/test_examples_on_pagila.py` runs all three against the local Pagila with a scripted model (5 tests), so no real model calls; the environment setup the quickstart test had is now the `pagila_client` fixture in `tests/integration/conftest.py`. The FastAPI example has no approval endpoint on purpose: approval needs a signed-in person, which is phase 3. New dev dependencies: fastapi and httpx (its test client), both needed again by `apps/api` in phase 3. `examples/` is type-checked.
 
 ### P2-23 · TestPyPI release
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
-- **Depends on:** P2-20, P2-21
+- **Depends on:** P2-20, P2-21a
 - **Owner action:** set up trusted publishing on TestPyPI and PyPI for the repo.
 - **Steps:** release workflow on tags using trusted publishing; publish `0.1.0rc1` to TestPyPI; install in a fresh venv and run the quickstart.
 - **Done when:** fresh install works in under five minutes by following the README (time it).
+- **Notes:** 22 Dec 2026. Blocked on the owner action. Done so far: `.github/workflows/release.yml`. A tag with only numbers (`v0.1.0`) publishes to TestPyPI and then to PyPI behind the `pypi` environment; any other tag (`v0.1.0rc1`) stops after TestPyPI. The build job fails if the tag doesn't match the version in `packages/sdk/pyproject.toml` (`scripts/package_version.py`), and a unit test keeps `dbsay.__version__` equal to it. Added project URLs for the PyPI page. Left to do once trusted publishing is set up: set the version to `0.1.0rc1`, tag, push the tag, install in a fresh venv and time the quickstart.
+  - 22 Dec 2026, commit `2049ddc`: the owner set up trusted publishing and the `pypi` environment, with the owner as required reviewer. Tag `v0.1.0rc1` published `dbsay 0.1.0rc1` to TestPyPI (release run 51008521797: build and testpypi passed, pypi skipped as it should be). A fresh venv installs it from TestPyPI and `dbsay.__version__` is `0.1.0rc1`. Left: the timed quickstart run, which the owner does with the GATE-2 checklist (`docs/reports/gate-2-checklist.md`).
 
 ### P2-24 · Remove proto
-- **Status:** todo
+- **Status:** done
 - **Size:** S
-- **Depends on:** P2-19
+- **Depends on:** P2-19a
 - **Steps:** delete `proto/`; move phase 1 notebooks to `notebooks/archive/` with a note that they used the prototype; keep new notebooks on the SDK.
 - **Done when:** nothing imports `proto`; CI green.
+- **Notes:** 22 Dec 2026. `proto/` deleted and dropped from the uv workspace, mypy path and Makefile. The six phase 1 notebooks moved unchanged to `notebooks/archive/`; `notebooks/README.md` says they imported `proto` and no longer run as written, and maps each import to its place in `dbsay.evals`. They weren't rewritten, so their Result cells stay a record of what was measured with that code. No Python file imports `proto`. 2202 unit and integration tests pass; coverage unchanged (guard 98.7%, security 98.5%, writes 98.3%, rest 95.3%).
 
 ### P2-25 · Phase 2 report
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** all P2 tasks above
 - **Steps:** `docs/reports/phase-2.md`: API surface, metrics, test counts and coverage, known limits.
 - **Done when:** written and PRD/LLD updated where needed.
+- **Notes:** 22 Dec 2026. `docs/reports/phase-2.md`. The LLD was updated task by task (sections 3, 4, 9, 17, 18, 20); the PRD needed no change. The main gap it records: the pipeline's accuracy is still unmeasured because of the evals hold.
 
 ### P2-26 · PyPI 0.1.0
 - **Status:** todo
@@ -741,9 +795,10 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** `pip install <name>` works from PyPI.
 
 ### GATE-2 · SDK review
-- **Status:** todo
+- **Status:** blocked
 - **Owner action:** yes. The owner installs from TestPyPI and runs the quickstart themselves.
 - **Done when:** the owner says go. Then do P2-26, merge `phase-2`, tag `phase-2-done`.
+- **Notes:** 22 Dec 2026. Report written. The owner chose to review phases 2 and 3 together and asked for phase 3 to go on meanwhile. So phase 3 runs on `phase-3`, branched from `phase-2`; `phase-2` is not merged into `main`, and P2-26 waits for this gate. Also waiting: P2-23 (trusted publishing), P2-21b, P2-11b and P2-19b.
 
 ---
 

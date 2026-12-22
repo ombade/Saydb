@@ -1,0 +1,51 @@
+[project]
+name = "dbsay"
+version = "0.1.0rc1"
+description = "Ask a database questions in plain English and get checked SQL and real answers."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+keywords = ["text-to-sql", "postgres", "mysql", "llm"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+  "Typing :: Typed",
+]
+dependencies = [
+  "certifi>=2025.1",
+  "cryptography>=45",
+  "fastembed>=0.10.0",
+  "jinja2>=3.1.6",
+  "networkx>=3.7",
+  "numpy>=2.5.5",
+  "openai>=2",
+  "pyyaml>=6.0",
+  "tenacity>=9.2.1",
+  "psycopg[binary]>=3.2",
+  "pydantic>=2.11",
+  "sqlglot==30.40.0", # the guard is tested against exactly this parser
+]
+
+[project.scripts]
+dbsay = "dbsay.cli:main"
+
+[project.urls]
+Source = "https://github.com/ombade/Saydb"
+Documentation = "https://github.com/ombade/Saydb/tree/main/docs/site"
+Changelog = "https://github.com/ombade/Saydb/blob/main/CHANGELOG.md"
+Issues = "https://github.com/ombade/Saydb/issues"
+
+[project.optional-dependencies]
+cli = ["typer>=0.16"]
+mysql = ["pymysql[rsa]>=1.1"] # rsa: MySQL 8 password login without TLS
+evals = ["pymysql[rsa]>=1.1", "python-dotenv>=1.1"] # the harness reaches the local sample databases
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dbsay"]

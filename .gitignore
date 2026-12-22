@@ -27,7 +27,7 @@ node_modules/
 .cache/
 evals/reports/*
 !evals/reports/.gitkeep
-site/
+/site/
 
 # Editors and OS
 .idea/
@@ -35,3 +35,4 @@ site/
 .DS_Store
 infra/sample-data/downloads/
 infra/sample-data/scale/generated/
+.hypothesis/
