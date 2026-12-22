@@ -2,11 +2,14 @@
 
     make eval ARGS="--system dbsay.evals.ours:with_tools --cache"
 
-The database has to be ingested first (notebook 04).
+The database has to be ingested first: python -m dbsay.evals.ingest pagila
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
+
+import psycopg
 
 from dbsay.adapters.base import DatabaseAdapter, ReadLimits
 from dbsay.adapters.sql.mysql import MySQLAdapter
@@ -41,17 +44,30 @@ ROW_CAP = 10_000  # the gold queries get the same
 
 
 def build_pipeline(
-    options: SystemOptions, config: PipelineConfig, *, glossary: bool = True
+    options: SystemOptions,
+    config: PipelineConfig,
+    *,
+    glossary: bool = True,
+    copy: tuple[str, Callable[[], psycopg.Connection]] | None = None,
 ) -> Pipeline:
-    """Raises ValueError if the database isn't ingested or a verified query is an eval question."""
+    """Build the pipeline on an ingested sample database.
+
+    `copy` names a throwaway Postgres copy of the dataset's database and how to connect to it;
+    its schema is read from the store under that name, while the glossary and verified queries
+    stay the dataset's. Raises ValueError if the database isn't ingested or a verified query is
+    an eval question.
+    """
     database = options.dataset.header.db
-    store = SqliteStateStore(STATE / f"{database}.sqlite")
-    version = store.active_version(database)
+    name = copy[0] if copy else database
+    store = SqliteStateStore(STATE / f"{name}.sqlite")
+    version = store.active_version(name)
     if version is None:
-        raise ValueError(f"{database} is not ingested yet, run notebook 04 first")
+        raise ValueError(f"{name} is not ingested yet: python -m dbsay.evals.ingest {name}")
     settings = load_settings()
     database_adapter: DatabaseAdapter
-    if database == "sakila":
+    if copy:
+        database_adapter = PostgresAdapter(copy[1])
+    elif database == "sakila":
         config = replace(config, dialect="mysql", default_schema="sakila")
         database_adapter = MySQLAdapter(partial(connect_mysql, settings))
     else:
@@ -113,6 +129,7 @@ def _load(name: str, options: SystemOptions, *, tools: bool, glossary: bool = Tr
         info=SystemInfo(
             name=name,
             model=options.model or load_llm_config().model,
+            embedding_model=FastEmbedder().model_name,
             prompt_versions={
                 "completeness": f"v{COMPLETENESS_VERSION}",
                 "generate_system": f"v{SYSTEM_PROMPT_VERSION}",

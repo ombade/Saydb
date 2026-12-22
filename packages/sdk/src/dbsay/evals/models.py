@@ -229,6 +229,7 @@ class RunHeader(Frozen):
     k: int
     seed: int
     limit: int | None
+    subset: str | None = None
 
 
 class RunReport(Frozen):

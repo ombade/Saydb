@@ -123,6 +123,9 @@ def eval_run(
     ] = None,
     cache: Annotated[bool, typer.Option(help="Reuse stored model replies")] = False,
     k: Annotated[int, typer.Option(help="Number of database variants")] = 3,
+    subset: Annotated[
+        str | None, typer.Option(help="Only the questions in subsets/<name>.txt, like smoke")
+    ] = None,
     limit: Annotated[int | None, typer.Option(help="Only the first N questions")] = None,
 ) -> None:
     """Run the eval and write its report to evals/reports (LLD 19.3).
@@ -130,16 +133,16 @@ def eval_run(
     A run without --cache makes real model calls, which cost money.
     """
     from dbsay.errors import LLMUnavailable
-    from dbsay.evals.dataset import load_dataset
+    from dbsay.evals.dataset import load_dataset, load_subset
     from dbsay.evals.report import to_markdown, write_report
     from dbsay.evals.runner import run
     from dbsay.evals.systems import SystemOptions, load_system
 
     name = system or f"dbsay.evals.ours:{'with_tools' if tools else 'without_tools'}"
     try:
-        questions = load_dataset(dataset)
+        questions = load_subset(dataset, subset) if subset else load_dataset(dataset)
         loaded = load_system(name, SystemOptions(questions, model=model, cache=cache))
-        report = run(loaded.ask, questions, k, limit, info=loaded.info)
+        report = run(loaded.ask, questions, k, limit, info=loaded.info, subset=subset)
     except (ValueError, RuntimeError) as error:
         raise typer.BadParameter(str(error)) from error
     except LLMUnavailable as error:

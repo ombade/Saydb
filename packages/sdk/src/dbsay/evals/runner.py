@@ -75,6 +75,7 @@ def run(
     settings: Settings | None = None,
     seed: int = DEFAULT_SEED,
     prefix: str = DEFAULT_PREFIX,
+    subset: str | None = None,
 ) -> RunReport:
     """Ask the first `limit` questions and score the answers on the base schema and K variants.
 
@@ -108,6 +109,7 @@ def run(
             k=k,
             seed=seed,
             limit=limit,
+            subset=subset,
         ),
         metrics=summarise(results),
         results=results,
