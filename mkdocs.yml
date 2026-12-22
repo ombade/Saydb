@@ -1,0 +1,50 @@
+site_name: dbsay
+site_description: Ask your own database questions in plain English and get answers you can check.
+repo_url: https://github.com/ombade/Saydb
+docs_dir: docs/site
+site_dir: build/site
+strict: true
+
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Concepts:
+      - How a question is answered: concepts/pipeline.md
+      - The SQL guard: concepts/guard.md
+      - Writes: concepts/writes.md
+  - Configuration: configuration.md
+  - Command line: cli.md
+  - Security model: security.md
+  - Evals and results: evals.md
+  - API reference: reference.md
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [packages/sdk/src]
+          options:
+            show_source: false
+            show_root_heading: true
+            members_order: source
+            docstring_section_style: list
+            filters: ["!^_"]

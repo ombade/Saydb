@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 29 | 20 | in progress |
+| 2. SDK | 29 | 21 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -735,7 +735,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. The floors are checked on unit and integration tests together, in the integration job (`scripts/coverage_gate.py`). Unit tests alone leave `writes/` at 67% and `adapters/` at 47%, because the executor and adapters only run against real databases. Combined: guard 98.7%, security 98.5%, writes 98.3%, everything else 95.3% (2196 tests). "80% for the rest" is read as the rest taken together; `embeddings/` alone is 72% because the fastembed model is only loaded in `slow` tests. pip-audit found CVE-2026-137940 in pillow 13.0.0 (via fastembed), with no fixed version yet. It is in `ImageMath` integer divide, which dbsay never calls, so CI ignores that ID with the reason in the workflow. Remove the ignore when pillow ships a fix.
 
 ### P2-21a · Documentation
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P2-17
 - **Steps:**
@@ -743,6 +743,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
   2. README: what it is, a 10-line example, architecture diagram, eval table, safety model in five bullets.
   3. `SECURITY.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, issue and PR templates.
 - **Done when:** `mkdocs build --strict` passes.
+- **Notes:** 22 Dec 2026. Site in `docs/site/` (nine pages), built from `mkdocs.yml` into `build/site`; `mkdocs build --strict` passes and runs in CI. The API reference comes from docstrings with mkdocstrings. New dev dependencies: mkdocs-material and mkdocstrings. Material prints that it reaches end of life on 5 May 2027, with Zensical as its successor; worth a look before then. `.gitignore` had `site/`, which hid `docs/site/`; it is now `/site/`. The eval table uses the phase 1 numbers, because the pipeline's own runs are on hold; it says so. `packages/sdk/README.md` (the PyPI page) has the same quickstart and safety list without the Mermaid diagram, which PyPI doesn't render. SECURITY.md points to GitHub private vulnerability reporting, which the owner has to turn on in the repository settings (added to the owner doc).
 
 ### P2-21b · Owner reads the README and quickstart
 - **Status:** blocked

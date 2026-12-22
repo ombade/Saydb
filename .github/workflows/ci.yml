@@ -37,6 +37,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      - run: uv sync --locked
+      - run: uv run mkdocs build --strict
       - run: uv build --package dbsay --out-dir dist
       - run: uvx twine check --strict dist/*
       - run: uv export --locked --no-dev --no-emit-workspace --no-hashes -o requirements-audit.txt

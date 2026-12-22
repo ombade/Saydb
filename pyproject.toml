@@ -18,6 +18,8 @@ dev = [
   "nbconvert>=7.18.0",
   "types-networkx>=3.6",
   "types-pyyaml>=6.0",
+  "mkdocs-material>=9.6",
+  "mkdocstrings[python]>=0.30",
 ]
 
 [tool.uv]

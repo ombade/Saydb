@@ -64,7 +64,10 @@ dbsay/
 ├── pyproject.toml             # uv workspace root
 ├── .claude/settings.json      # Claude Code project settings (no commit attribution)
 ├── .github/workflows/
+├── mkdocs.yml               # user docs site, built from docs/site (phase 2)
+├── SECURITY.md, CODE_OF_CONDUCT.md, CHANGELOG.md
 ├── docs/
+│   ├── site/                  # user docs: quickstart, concepts, configuration, security, API reference
 │   ├── PRD.md
 │   ├── LLD.md
 │   ├── adr/                   # one file per decision that changes the design
