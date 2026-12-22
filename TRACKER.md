@@ -761,12 +761,13 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `examples/walkthrough.ipynb`, `ask.py` and `fastapi_app.py`. `tests/integration/test_examples_on_pagila.py` runs all three against the local Pagila with a scripted model (5 tests), so no real model calls; the environment setup the quickstart test had is now the `pagila_client` fixture in `tests/integration/conftest.py`. The FastAPI example has no approval endpoint on purpose: approval needs a signed-in person, which is phase 3. New dev dependencies: fastapi and httpx (its test client), both needed again by `apps/api` in phase 3. `examples/` is type-checked.
 
 ### P2-23 · TestPyPI release
-- **Status:** doing
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** P2-20, P2-21a
 - **Owner action:** set up trusted publishing on TestPyPI and PyPI for the repo.
 - **Steps:** release workflow on tags using trusted publishing; publish `0.1.0rc1` to TestPyPI; install in a fresh venv and run the quickstart.
 - **Done when:** fresh install works in under five minutes by following the README (time it).
+- **Notes:** 22 Dec 2026. Blocked on the owner action. Done so far: `.github/workflows/release.yml`. A tag with only numbers (`v0.1.0`) publishes to TestPyPI and then to PyPI behind the `pypi` environment; any other tag (`v0.1.0rc1`) stops after TestPyPI. The build job fails if the tag doesn't match the version in `packages/sdk/pyproject.toml` (`scripts/package_version.py`), and a unit test keeps `dbsay.__version__` equal to it. Added project URLs for the PyPI page. Left to do once trusted publishing is set up: set the version to `0.1.0rc1`, tag, push the tag, install in a fresh venv and time the quickstart.
 
 ### P2-24 · Remove proto
 - **Status:** todo

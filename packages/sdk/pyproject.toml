@@ -32,6 +32,12 @@ dependencies = [
 [project.scripts]
 dbsay = "dbsay.cli:main"
 
+[project.urls]
+Source = "https://github.com/ombade/Saydb"
+Documentation = "https://github.com/ombade/Saydb/tree/main/docs/site"
+Changelog = "https://github.com/ombade/Saydb/blob/main/CHANGELOG.md"
+Issues = "https://github.com/ombade/Saydb/issues"
+
 [project.optional-dependencies]
 cli = ["typer>=0.16"]
 mysql = ["pymysql[rsa]>=1.1"] # rsa: MySQL 8 password login without TLS
