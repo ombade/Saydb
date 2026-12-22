@@ -120,7 +120,11 @@ def test_an_unknown_route_uses_the_error_shape(client: TestClient):
 
 
 def test_a_bad_body_names_the_field_but_not_the_value(client: TestClient):
-    response = client.post("/echo", json={"question": 42, "read_dsn": PLANTED_DSN})
+    response = client.post(
+        "/echo",
+        json={"question": 42, "read_dsn": PLANTED_DSN},
+        headers={"x-requested-with": "dbsay"},
+    )
 
     assert response.status_code == 422
     error = response.json()["error"]
@@ -176,7 +180,8 @@ def test_the_openapi_schema_is_served(client: TestClient):
     assert "/healthz" in schema["paths"]
 
 
-def test_cors_allows_the_web_app_only(client: TestClient):
+def test_cors_allows_only_the_listed_origins():
+    client = TestClient(create_app(ApiSettings(cors_origins=("http://localhost:3000",))))
     allowed = client.options(
         "/healthz",
         headers={"origin": "http://localhost:3000", "access-control-request-method": "GET"},

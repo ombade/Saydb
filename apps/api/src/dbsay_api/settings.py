@@ -2,22 +2,42 @@
 
 import os
 from collections.abc import Mapping
-from typing import Self
+from typing import Literal, Self
 
 from dbsay.errors import ConfigError
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, model_validator
 
 PREFIX = "DBSAY_API_"
 
 
 class ApiSettings(BaseModel):
-    """`max_body_bytes` caps a request body; a question or a DSN is far smaller."""
+    """Settings of the API process. Secrets are SecretStr, so they stay out of repr and logs.
+
+    `cors_origins` is empty by default: the dashboard calls the API on its own origin
+    (ADR 0005). `test_login` turns on the sign-in used by end-to-end tests and is refused in
+    production.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    environment: str = "development"
+    environment: Literal["development", "test", "production"] = "development"
     max_body_bytes: int = 64_000
-    cors_origins: tuple[str, ...] = ("http://localhost:3000",)
+    cors_origins: tuple[str, ...] = ()
+    database_url: SecretStr | None = None
+    jwt_secret: SecretStr | None = None
+    session_minutes: int = 60
+    github_client_id: str | None = None
+    github_client_secret: SecretStr | None = None
+    github_redirect_uri: str = "http://localhost:5173/api/v1/auth/github/callback"
+    test_login: bool = False
+
+    @model_validator(mode="after")
+    def _safe_for_production(self) -> Self:
+        if self.environment == "production" and self.test_login:
+            raise ValueError("test_login can't be on in production")
+        if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
+            raise ValueError("jwt_secret must be at least 32 characters")
+        return self
 
     @classmethod
     def from_environment(cls, environment: Mapping[str, str] | None = None) -> Self:
@@ -38,5 +58,8 @@ class ApiSettings(BaseModel):
         try:
             return cls.model_validate(values)
         except ValidationError as error:
-            names = ", ".join(PREFIX + str(item["loc"][0]).upper() for item in error.errors())
+            names = ", ".join(
+                PREFIX + str(item["loc"][0]).upper() if item["loc"] else str(item["msg"])
+                for item in error.errors(include_input=False)
+            )
         raise ConfigError(f"these API settings are wrong: {names}")

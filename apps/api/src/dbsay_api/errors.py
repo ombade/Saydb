@@ -35,6 +35,8 @@ STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "permission_denied": HTTPStatus.FORBIDDEN,
     "state_store_failed": HTTPStatus.INTERNAL_SERVER_ERROR,
     "not_found": HTTPStatus.NOT_FOUND,
+    "unauthenticated": HTTPStatus.UNAUTHORIZED,
+    "sign_in_failed": HTTPStatus.BAD_REQUEST,
 }
 CODE_BY_STATUS = {
     HTTPStatus.BAD_REQUEST: "bad_request",

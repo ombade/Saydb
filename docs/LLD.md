@@ -1049,6 +1049,11 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | --- | --- | --- | --- |
 | GET | `/healthz` | liveness | public |
 | GET | `/readyz` | DB, Redis, model loaded | public |
+| GET | `/v1/auth/github/start` | redirect to GitHub, sets the `state` cookie | public |
+| GET | `/v1/auth/github/callback` | check `state`, exchange the code, create user and tenant on first sign-in, set the session cookie | public |
+| POST | `/v1/auth/logout` | clear the session cookie | public |
+| POST | `/v1/auth/tenant` | switch the session to another tenant the user belongs to | any |
+| POST | `/v1/auth/test-login` | sign in without GitHub; only with `DBSAY_API_TEST_LOGIN=true`, never in production | public |
 | GET | `/v1/me` | current user and memberships | any |
 | POST | `/v1/connections` | create (runs egress + privilege check, stores encrypted DSNs) | admin |
 | GET | `/v1/connections` | list | any |

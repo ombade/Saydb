@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 25 | 3 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 25 | 4 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -830,12 +830,13 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `dbsay_api/store.py`, one tenant per instance, each call in a `tenant_transaction`. Passes the 40-test contract (80 runs counting both fixtures' parametrised cases), with a new tenant per test, plus two tenancy tests: another tenant sees and changes nothing, and two tenants can use the same write id and idempotency key. Found by the contract: unique keys in the store tables didn't include the tenant, so two tenants with a connection named alike collided on `one_active_version`; every store key now starts with `tenant_id`. Migration 0001 was edited in place rather than followed by 0002, because no platform database exists outside the tests. Vectors go to pgvector in its text form, so no pgvector client library is needed. Keyword search uses Postgres text search (`simple` config, `ts_rank`) where SQLite uses FTS5 with BM25 and Porter stemming, so `films` doesn't match `film` here; noted for P3-10 to check against the retrieval tests. Database errors become `StateStoreFailed` with the driver's error type only, never its message.
 
 ### P3-04 · Auth and tenancy
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-02
 - **Owner action:** create a GitHub OAuth app for local development.
 - **Steps:** GitHub sign-in in the API (start, callback with state check, logout, tenant switch), session JWT in an httpOnly cookie, `X-Requested-With` check on changes, test-only login, JWT verification dependency, first-login bootstrap (user, tenant, admin membership), role checks, tenant-scoped transaction per request (ADR 0005).
 - **Done when:** tests for expired token, wrong signature, analyst calling an admin endpoint, a wrong OAuth state, a change without the header, and test login refused in production.
+- **Notes:** 22 Dec 2026. Built to ADR 0005. The owner action (a GitHub OAuth app, callback `http://localhost:5173/api/v1/auth/github/callback`) is still open; it is needed only to sign in by hand, which P3-17 checks. Tests use a fake GitHub behind the `GitHubOAuth` protocol, so they reach no network. 10 token unit tests (expired, other secret, `alg: none`, other audience, unknown role, garbage) and 17 integration tests on a fresh platform database: first sign-in creates a workspace with the person as admin, a second sign-in reuses it, cookie is HttpOnly, SameSite=Lax and Secure in production, wrong or missing OAuth state refused, no session, expired and forged sessions refused, analyst refused on an admin route, a removed member loses access on the next request (the role is read from the database each time, not from the token), a change without `X-Requested-With: dbsay` refused, switching to a foreign tenant refused, logout, test login off by default and impossible in production. The CSRF check is a dependency of the whole app rather than of each router, so a route added later can't miss it. Settings refuse a JWT secret under 32 characters. New dependencies of apps/api: PyJWT (signing and checking tokens, with the algorithm pinned) and httpx (the GitHub calls).
 
 ### P3-05 · Credential storage
 - **Status:** todo
