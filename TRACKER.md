@@ -533,7 +533,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
   - Not done, for the owner: scale ingestion (886 tables) needs far more description calls than a day allows; see P2-11b.
 
 ### P1-20 · Safety and injection run
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P1-18, P1-19
 - **Steps:**
