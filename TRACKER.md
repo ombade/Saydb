@@ -770,7 +770,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. Blocked on the owner action. Done so far: `.github/workflows/release.yml`. A tag with only numbers (`v0.1.0`) publishes to TestPyPI and then to PyPI behind the `pypi` environment; any other tag (`v0.1.0rc1`) stops after TestPyPI. The build job fails if the tag doesn't match the version in `packages/sdk/pyproject.toml` (`scripts/package_version.py`), and a unit test keeps `dbsay.__version__` equal to it. Added project URLs for the PyPI page. Left to do once trusted publishing is set up: set the version to `0.1.0rc1`, tag, push the tag, install in a fresh venv and time the quickstart.
 
 ### P2-24 · Remove proto
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P2-19a
 - **Steps:** delete `proto/`; move phase 1 notebooks to `notebooks/archive/` with a note that they used the prototype; keep new notebooks on the SDK.
