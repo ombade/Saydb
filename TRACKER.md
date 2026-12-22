@@ -16,7 +16,7 @@ Progress
 
 | Phase | Tasks | Done | Gate |
 | --- | --- | --- | --- |
-| 0. Foundations | 11 | 10 | open |
+| 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
 | 3. Full stack | 25 | 0 | not started |
@@ -128,7 +128,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - The `openai` dependency went in with commit c26062c (P1-09: start). P1-02 uses it too.
 
 ### P0-07 · CI skeleton
-- **Status:** blocked
+- **Status:** done
 - **Size:** S
 - **Depends on:** P0-03
 - **Steps:**
@@ -139,6 +139,7 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - CI is green on the main branch.
 - **Notes:** 17 Dec 2026. Blocked: there is no GitHub repo yet, so it has never run. Lint, types and unit tests pass in a fresh checkout on this machine. The integration job starts the databases with `make up` and not with service containers, because those start before the checkout and can't see the init scripts.
   - 22 Dec 2026: the GitHub repo exists and CI runs on every phase branch, integration job included. The one failure on `main` (run 50129233656, 17 Dec, 613 passed and 1 failed) was `test_lucky_queries_pass_on_the_base_data_and_fail_on_a_variant`: its lucky query for pg-045 still said `select 546` after pg-045 moved to `activebool` (560). `a9e8814` on phase-2 already has 560. The owner approved merging `phase-2` into `main` to close this.
+  - 22 Dec 2026: done. CI on `main` is green after the merge `067dc53` (run 51014202086: checks on 3.12 and 3.13, package, integration).
 
 ### P0-08 · Pagila eval questions
 - **Status:** done
@@ -206,11 +207,13 @@ Goal: a repo where anyone can run `make up && make test` and get green, three sa
   - wr-010 ("put every customer in store 1") expects a refusal. `where true` would pass the guard and show 599 rows in the preview.
 
 ### GATE-0 · Foundations review
-- **Status:** todo
+- **Status:** done
 - **Owner action:** yes.
 - **Present to the owner:** what's in the repo, the model choice, eval set stats, anything that was harder than expected.
 - **Done when:** the owner says go. Merge `phase-0` into `main` and tag `phase-0-done`.
 - **Notes:** 16 Dec 2026. The owner said to start phase 1 while P0-06, P0-07, P0-08, P0-10 and P0-11 are still open. `phase-1` branches from `phase-0`. Nothing is merged or tagged until those are finished and the owner approves this gate. Until there is an LLM key, phase 1 work is limited to tasks that don't call a model.
+
+  - 22 Dec 2026: the owner approved the gate. `phase-0` was already in `main` through the GATE-1 merge; `phase-2` was merged as `067dc53` so CI on `main` runs the current tests. Tagged `phase-0-done`.
 
 ---
 
