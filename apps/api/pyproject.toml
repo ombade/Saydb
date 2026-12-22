@@ -5,6 +5,7 @@ description = "The hosted dbsay API (phase 3). Not published."
 requires-python = ">=3.12"
 dependencies = [
   "alembic>=1.16",
+  "celery[redis]>=5.5",
   "dbsay",
   "fastapi>=0.120",
   "httpx>=0.28",

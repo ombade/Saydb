@@ -207,6 +207,15 @@ def test_settings_come_from_the_environment():
     assert settings.cors_origins == ("https://a.example", "https://b.example")
 
 
+def test_the_redis_url_stays_out_of_repr():
+    url = "redis://:queue-password@127.0.0.1:56379/0"  # gitleaks:allow
+    settings = ApiSettings.from_environment({"DBSAY_API_REDIS_URL": url})
+
+    assert settings.redis_url is not None
+    assert settings.redis_url.get_secret_value() == url
+    assert "queue-password" not in repr(settings)
+
+
 def test_wrong_settings_are_named_without_their_values():
     with pytest.raises(ConfigError, match="DBSAY_API_MAX_BODY_BYTES") as raised:
         ApiSettings.from_environment({"DBSAY_API_MAX_BODY_BYTES": "lots"})

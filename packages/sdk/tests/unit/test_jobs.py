@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 from dbsay.errors import QueryFailed
-from dbsay.jobs.base import Cancelled
-from dbsay.jobs.inprocess import InProcessJobRunner, JobControl
+from dbsay.jobs.base import Cancelled, JobControl
+from dbsay.jobs.inprocess import InProcessJobRunner
 from dbsay.store.sqlite import SqliteStateStore
 
 pytestmark = pytest.mark.unit

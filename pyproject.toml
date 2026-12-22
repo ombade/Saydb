@@ -58,6 +58,11 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true
 
+# Celery ships no type information. The worker module wraps it in typed classes.
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*", "kombu", "kombu.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["packages/sdk/tests", "apps/api/tests"]
 pythonpath = ["packages/sdk/tests", "apps/api/tests"]  # shared suites and helpers

@@ -9,15 +9,15 @@ from typing import Any
 
 from dbsay.errors import DbSayError
 from dbsay.ids import new_id
-from dbsay.jobs.base import Cancelled, JobStatus
+from dbsay.jobs.base import Cancelled, JobControl, JobStatus
 from dbsay.store.base import StateStore
 from dbsay.store.sqlite import utc_now
 
 logger = logging.getLogger(__name__)
 
 
-class JobControl:
-    """Given to a running job: report progress, and ask whether to stop."""
+class InProcessControl:
+    """The JobControl of a job on a thread here: progress to the store, stop by an Event."""
 
     def __init__(self, runner: "InProcessJobRunner", job_id: str, stop: Event) -> None:
         self._runner = runner
@@ -32,6 +32,7 @@ class JobControl:
 
 
 Handler = Callable[[Mapping[str, Any], JobControl], str]
+"""Runs a job and returns its final message. Any runner can call it."""
 
 
 class InProcessJobRunner:
@@ -110,7 +111,7 @@ class InProcessJobRunner:
     def _run(self, job_id: str, handler: Handler, payload: dict[str, Any], stop: Event) -> None:
         try:
             self._update(job_id, state="running")
-            message = handler(payload, JobControl(self, job_id, stop))
+            message = handler(payload, InProcessControl(self, job_id, stop))
             self._update(job_id, state="done", message=message)
         except Cancelled as cancelled:
             self._update(job_id, state="cancelled", message=str(cancelled))

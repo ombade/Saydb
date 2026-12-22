@@ -15,7 +15,7 @@ class ApiSettings(BaseModel):
 
     `cors_origins` is empty by default: the dashboard calls the API on its own origin
     (ADR 0005). `test_login` turns on the sign-in used by end-to-end tests and is refused in
-    production.
+    production. Without `redis_url`, jobs run in a thread pool inside the API process.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -30,6 +30,7 @@ class ApiSettings(BaseModel):
     github_client_secret: SecretStr | None = None
     github_redirect_uri: str = "http://localhost:5173/api/v1/auth/github/callback"
     test_login: bool = False
+    redis_url: SecretStr | None = None
 
     @model_validator(mode="after")
     def _safe_for_production(self) -> Self:

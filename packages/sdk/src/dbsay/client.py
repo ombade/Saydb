@@ -21,8 +21,8 @@ from dbsay.config import DbSayConfig
 from dbsay.embeddings.base import Embedder
 from dbsay.errors import InsecureCredentials
 from dbsay.ingestion.pipeline import Estimate, IngestionOptions, Progress, ingest, ready_version
-from dbsay.jobs.base import JobStatus
-from dbsay.jobs.inprocess import InProcessJobRunner, JobControl
+from dbsay.jobs.base import JobControl, JobStatus
+from dbsay.jobs.inprocess import InProcessJobRunner
 from dbsay.llm import CachedLLMClient, LLMClient, OpenAICompatClient, QuestionBudget
 from dbsay.models import GlossaryTerm, TableRef, VerifiedQuery
 from dbsay.observability.trace import Trace

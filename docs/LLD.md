@@ -1100,6 +1100,15 @@ Rate limits: per user and per IP with a token bucket in Redis (in memory in demo
 
 `platform` is a Docker network with `internal: true`. The executor is not attached to it, so it can't reach the platform database even if compromised. Messages to the executor carry the encrypted DSN; the executor has the `KeyProvider` (master key env var) and decrypts in memory. Results come back through the Celery result backend with a short TTL. In demo mode (phase 4), all of this collapses into one process with in-process runners, as the PRD says.
 
+Jobs on Celery (`dbsay_api.worker`):
+
+- The Celery app is built by `make_celery(broker_url)`, not at import time. Tasks reach the Redis client, platform engine and job handlers through `app.context` (a `WorkerContext` set when the worker starts).
+- Messages are JSON only (no pickle). Tasks are acknowledged late and requeued if a worker dies; prefetch is 1, so one slow ingestion doesn't hold back queued jobs.
+- `CeleryJobRunner.submit` saves the `JobStatus` in the tenant's Postgres store first, then queues `dbsay.pipeline.run_job`. Progress and the final state go to the same store, so `status` reads Postgres, never the result backend.
+- `cancel` sets `dbsay:job:<id>:cancel` in Redis (24 h TTL). The handler sees it through `JobControl.should_stop()` and stops between steps.
+- A failed job's message is the scrubbed error. A job that is no longer queued or running when its message arrives is skipped, so a redelivered message doesn't run twice.
+- Without `DBSAY_API_REDIS_URL`, `JobRunners` hands out one `InProcessJobRunner` per tenant instead. The same handlers run in the API process; their jobs die with it.
+
 ---
 
 ## 16. Frontend (phase 3)

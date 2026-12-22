@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 5 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 6 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -847,11 +847,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `dbsay_api/credentials.py` and `dbsay_api/rotate_master_key.py` on top of the SDK's `security/crypto.py`. 7 integration tests: opens where sealed, stored bytes hold neither the password nor the host, a DSN moved to another connection row fails, the read DSN doesn't open as the write DSN, a DSN doesn't open in another tenant, rotation moves every tenant to the new key and the old key stops working, and rotation changes nothing when one tenant's key doesn't unwrap. Rotation runs as the database admin, since `FORCE ROW LEVEL SECURITY` hides other tenants even from the table owner; that is an operator task, not something the API can do.
 
 ### P3-06a · Celery job runner
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-03, P3-05
 - **Steps:** Redis in compose; Celery app with `pipeline` and `executor` queues (LLD 15.1); `CeleryJobRunner` with progress in the Postgres store and cancel through Redis; a setting to run jobs in-process instead.
 - **Done when:** a job submitted through Celery runs on a worker, reports progress, can be cancelled, and fails with a scrubbed error; the in-process setting runs the same handler without Celery.
+- **Notes:** 22 Dec 2026. Redis 7.4 in compose (port 56379, password from `init_env.py`). `dbsay_api.worker`: `make_celery`, `CeleryJobRunner`, `JobRunners` (Celery when `DBSAY_API_REDIS_URL` is set, else one in-process runner per tenant, so a cancel in a later request still reaches the job). The SDK's job control is now a `JobControl` protocol in `dbsay.jobs.base`, so the same handlers run under both runners. 9 integration tests run a real worker thread (`start_worker`, solo pool) against Redis and a throwaway platform database: progress, done, cancel, a failure that keeps its error code, an unexpected error that keeps only its type (a planted DSN does not appear), an unknown job kind, tenant isolation, and the in-process path. Celery has no type stubs: a mypy override ignores its imports and the app subclass carries one `type: ignore[misc]`.
 
 ### P3-06b · Executor isolation
 - **Status:** todo
@@ -925,7 +926,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 ### P3-16 · Compose full profile with network isolation
 - **Status:** todo
 - **Size:** M
-- **Depends on:** P3-06
+- **Depends on:** P3-06b
 - **Steps:** networks per LLD 15.1; `platform` network internal.
 - **Done when:** a test script shows the executor cannot connect to the platform database and the api cannot connect to the sample customer databases.
 
