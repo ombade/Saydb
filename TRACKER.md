@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 29 | 23 | in progress |
+| 2. SDK | 29 | 24 | waiting for GATE-2 |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -778,11 +778,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `proto/` deleted and dropped from the uv workspace, mypy path and Makefile. The six phase 1 notebooks moved unchanged to `notebooks/archive/`; `notebooks/README.md` says they imported `proto` and no longer run as written, and maps each import to its place in `dbsay.evals`. They weren't rewritten, so their Result cells stay a record of what was measured with that code. No Python file imports `proto`. 2202 unit and integration tests pass; coverage unchanged (guard 98.7%, security 98.5%, writes 98.3%, rest 95.3%).
 
 ### P2-25 · Phase 2 report
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** all P2 tasks above
 - **Steps:** `docs/reports/phase-2.md`: API surface, metrics, test counts and coverage, known limits.
 - **Done when:** written and PRD/LLD updated where needed.
+- **Notes:** 22 Dec 2026. `docs/reports/phase-2.md`. The LLD was updated task by task (sections 3, 4, 9, 17, 18, 20); the PRD needed no change. The main gap it records: the pipeline's accuracy is still unmeasured because of the evals hold.
 
 ### P2-26 · PyPI 0.1.0
 - **Status:** todo
@@ -792,9 +793,10 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** `pip install <name>` works from PyPI.
 
 ### GATE-2 · SDK review
-- **Status:** todo
+- **Status:** blocked
 - **Owner action:** yes. The owner installs from TestPyPI and runs the quickstart themselves.
 - **Done when:** the owner says go. Then do P2-26, merge `phase-2`, tag `phase-2-done`.
+- **Notes:** 22 Dec 2026. Report written. The owner chose to review phases 2 and 3 together and asked for phase 3 to go on meanwhile. So phase 3 runs on `phase-3`, branched from `phase-2`; `phase-2` is not merged into `main`, and P2-26 waits for this gate. Also waiting: P2-23 (trusted publishing), P2-21b, P2-11b and P2-19b.
 
 ---
 
