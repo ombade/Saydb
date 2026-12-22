@@ -651,7 +651,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** Blocked: P1-12 never recorded its numbers, and evals are on hold since 18 Dec 2026. Scale ingestion needs description calls, which cost money outside the dev cache.
 
 ### P2-12 · Tools
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P2-11a
 - **Steps:** five tools with YAML data (dialect cheat sheets, seed patterns for both dialects), respecting permissions and PII.
