@@ -99,10 +99,11 @@ class WriteFlow:
             approval_kind="self_confirmation" if own else "second_person",
         ):
             request = self._after_refusal(request_id, approved_by)
-            if request.state == WriteState.PREVIEWED:
-                raise WriteConflict("the approval is for a different statement")
             if request.state == WriteState.REJECTED:
                 raise WriteConflict("the write was rejected")
+            # A repeat approval only counts as a no-op for the statement that was approved.
+            if request.state == WriteState.PREVIEWED or request.sql_hash != sql_hash:
+                raise WriteConflict("the approval is for a different statement")
         return self._load(request_id)
 
     def reject(self, request_id: str, rejected_by: str) -> WriteRequest:
