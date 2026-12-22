@@ -671,7 +671,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
   - The schema refresh test renames a column between attempts and checks that the second prompt has the new name.
 
 ### P2-14 · Writes
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P2-13
 - **Steps:** move preview, state machine, executor; `approve()` and `execute_write()` on the client; approval kind recorded.
