@@ -950,7 +950,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `dbsay_api/limits.py`: `MemoryBuckets` and `RedisBuckets` (Lua script) behind one protocol, `check_rate`, `reserve_question`, `record_usage`. Tests: 6 unit (`test_limits.py`) and 5 integration (`test_limits_api.py`): the member limit gives 429 `rate_limited` with `Retry-After: 30` at 2 a minute; the address limit catches many members from one address; 2 questions a day lets 2 through and refuses the third with `budget_exceeded`; a question using 120 tokens against a 100 budget finishes and the next is refused; budgets are per workspace. Decisions the LLD left open: limits apply to `/ask` only; the budget is one setting for all workspaces (no per-tenant column yet); a failure to add tokens after an answer is logged, not shown, so it can't turn an answer into an error. 1635 unit and 202 API integration tests pass.
 
 ### P3-15 · Traces, usage and audit
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P3-12
 - **Steps:** endpoints; audit events for connection changes, permission changes, approvals, executions.
