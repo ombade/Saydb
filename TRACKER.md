@@ -560,6 +560,7 @@ Goal: prove every risky idea in the PRD on real databases, with numbers. Reusabl
 - **Done when:**
   - Report written in plain language; PRD and LLD updated; ADRs added.
 - **Notes:** 18 Dec 2026: draft in `docs/reports/phase-1.md`, with the missing numbers marked.
+  - 22 Dec 2026: the draft has the smoke run and P1-20 results, and P1-20 is off the open list. Still `doing`: step 1 needs every eval re-run, and the owner paused the evals again on 22 Dec.
 
 ### GATE-1 · Notebook review
 - **Status:** done
