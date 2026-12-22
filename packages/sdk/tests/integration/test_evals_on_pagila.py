@@ -6,13 +6,12 @@ from datetime import date
 import psycopg
 import pytest
 from dbsay.errors import LLMUnavailable
-from proto.config import load_settings
-from proto.db import connect_postgres
-from proto.evals import run
-from proto.evals.dataset import load_dataset
-from proto.evals.models import Answer, Ask, Clarification, Dataset, Error, Outcome, RunReport
-from proto.evals.systems import SystemOptions, load_system
-from proto.evals.variants import PAGILA, create_variants, drop_variants, temporary_variants
+from dbsay.evals import run
+from dbsay.evals.dataset import load_dataset
+from dbsay.evals.local import connect_postgres, load_settings
+from dbsay.evals.models import Answer, Ask, Clarification, Dataset, Error, Outcome, RunReport
+from dbsay.evals.systems import SystemOptions, load_system
+from dbsay.evals.variants import PAGILA, create_variants, drop_variants, temporary_variants
 from psycopg import sql
 
 pytestmark = pytest.mark.integration

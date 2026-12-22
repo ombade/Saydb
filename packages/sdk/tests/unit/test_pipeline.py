@@ -18,6 +18,8 @@ from dbsay.errors import (
     WriteConflict,
     WritesDisabled,
 )
+from dbsay.evals.dataset import load_dataset, load_verified_queries
+from dbsay.evals.leakage import find_leaks
 from dbsay.guard import GuardContext
 from dbsay.ingestion.pipeline import ingest
 from dbsay.llm import FakeLLMClient, QuestionBudget
@@ -39,8 +41,6 @@ from dbsay.retrieval.knowledge import KnowledgeBase, KnowledgeConfig
 from dbsay.store.sqlite import SqliteStateStore
 from dbsay.writes.flow import WriteFlow
 from dbsay.writes.models import WritePreview, WriteState
-from proto.evals.dataset import load_dataset, load_verified_queries
-from proto.evals.leakage import find_leaks
 from pydantic import SecretStr
 
 pytestmark = pytest.mark.unit

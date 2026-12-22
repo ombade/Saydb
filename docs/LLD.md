@@ -188,6 +188,12 @@ src/dbsay/
 │   ├── trace.py           # Trace, Span
 │   └── logging.py
 ├── prompts/               # versioned prompt templates (*.md) and their loader
+├── evals/                 # eval harness (section 19); needs the evals extra
+│   ├── local.py           # local sample databases and the eval model, for the harness and tests
+│   ├── runner.py, variants.py, compare.py, metrics.py, report.py, dataset.py, models.py
+│   ├── systems.py         # gold, and package.module:function systems
+│   ├── ours.py            # the SDK pipeline as a system, tools on or off
+│   └── baseline.py        # the phase 1 full-schema baseline
 └── cli.py                 # `dbsay` command line
 ```
 
@@ -1176,7 +1182,7 @@ Datasets:
 
 ### 19.3 Runner
 
-`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI; phase 1 has the same as `proto.evals.run()`). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
+`dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--limit N]` (phase 2 CLI, `--tools/--no-tools` picks `dbsay.evals.ours`; `python -m dbsay.evals` and `make eval` take `--system` directly). Writes `evals/reports/<timestamp>_<dataset>_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
 
 ---
 

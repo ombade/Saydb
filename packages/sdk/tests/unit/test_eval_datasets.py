@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from proto.evals.dataset import (
+from dbsay.evals.dataset import (
     load_dataset,
     load_glossary,
     load_verified_queries,

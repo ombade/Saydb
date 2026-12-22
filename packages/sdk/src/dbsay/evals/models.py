@@ -4,8 +4,9 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Literal, Self
 
-from dbsay.models import TableRef
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from dbsay.models import TableRef
 
 
 class Frozen(BaseModel):

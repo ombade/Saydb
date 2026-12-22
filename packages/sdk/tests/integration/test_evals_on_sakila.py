@@ -3,14 +3,13 @@
 import pytest
 from dbsay.adapters.sql.mysql import MySQLSource
 from dbsay.embeddings.fake import FakeEmbedder
+from dbsay.evals import run
+from dbsay.evals.dataset import load_dataset
+from dbsay.evals.local import connect_mysql, load_settings
+from dbsay.evals.models import Answer, Ask
+from dbsay.evals.systems import SystemOptions, load_system
 from dbsay.ingestion.pipeline import ingest
 from dbsay.store.sqlite import SqliteStateStore
-from proto.config import load_settings
-from proto.db import connect_mysql
-from proto.evals import run
-from proto.evals.dataset import load_dataset
-from proto.evals.models import Answer, Ask
-from proto.evals.systems import SystemOptions, load_system
 
 pytestmark = pytest.mark.integration
 

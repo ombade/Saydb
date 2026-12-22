@@ -197,3 +197,28 @@ def test_trace(stub: Stub):
     assert "trace t-1  answer  caller=cli" in runner.invoke(app, ["trace", "t-1"]).output
     missing = runner.invoke(app, ["trace", "t-9"])
     assert missing.exit_code == 1
+
+
+def test_eval_run_picks_the_system_and_writes_the_report(monkeypatch: pytest.MonkeyPatch):
+    seen: dict[str, Any] = {}
+
+    def load_system(name: str, options: Any) -> Any:
+        seen["system"] = name
+        return type("Loaded", (), {"ask": None, "info": None})()
+
+    def run(ask: Any, dataset: Any, k: int, limit: int | None, info: Any) -> str:
+        seen["k"], seen["limit"] = k, limit
+        return "report"
+
+    monkeypatch.setattr("dbsay.evals.dataset.load_dataset", lambda name: name)
+    monkeypatch.setattr("dbsay.evals.systems.load_system", load_system)
+    monkeypatch.setattr("dbsay.evals.runner.run", run)
+    monkeypatch.setattr("dbsay.evals.report.to_markdown", lambda report: "# summary")
+    monkeypatch.setattr("dbsay.evals.report.write_report", lambda report: ["evals/reports/x.json"])
+    result = runner.invoke(
+        app, ["eval", "run", "--dataset", "pagila", "--no-tools", "--limit", "10"]
+    )
+    assert result.exit_code == 0, result.output
+    assert seen == {"system": "dbsay.evals.ours:without_tools", "k": 3, "limit": 10}
+    assert "# summary" in result.output
+    assert "Wrote evals/reports/x.json" in result.output

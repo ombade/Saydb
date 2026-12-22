@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from proto.config import load_settings
+from dbsay.evals.local import load_settings
 
 pytestmark = pytest.mark.unit
 

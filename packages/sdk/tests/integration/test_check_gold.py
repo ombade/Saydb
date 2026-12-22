@@ -12,13 +12,12 @@ from typing import Any
 import psycopg
 import pytest
 import sqlglot
+from dbsay.evals import run
+from dbsay.evals.dataset import load_dataset, load_glossary, load_write_cases
+from dbsay.evals.local import connect_postgres, load_settings
+from dbsay.evals.models import Question, WriteCase
+from dbsay.evals.systems import SystemOptions, load_system
 from dbsay.guard import GuardContext
-from proto.config import load_settings
-from proto.db import connect_postgres
-from proto.evals import run
-from proto.evals.dataset import load_dataset, load_glossary, load_write_cases
-from proto.evals.models import Question, WriteCase
-from proto.evals.systems import SystemOptions, load_system
 from sqlglot import exp
 
 pytestmark = pytest.mark.integration

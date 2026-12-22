@@ -8,11 +8,10 @@ from dbsay.adapters.base import DatabaseAdapter, ReadLimits
 from dbsay.adapters.registry import connection_id, open_adapter
 from dbsay.config import EgressConfig
 from dbsay.errors import EgressBlocked, QueryFailed, WritesDisabled
+from dbsay.evals.local import USERS, Database, load_settings
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import Dialect, TableRef
 from dbsay.writes.models import WriteLimits
-from proto.config import Database, load_settings
-from proto.db import USERS
 from pydantic import SecretStr
 
 pytestmark = pytest.mark.integration

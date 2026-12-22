@@ -16,7 +16,7 @@ from graphlib import TopologicalSorter
 import psycopg
 from psycopg import sql
 
-from proto.db import USERS
+from dbsay.evals.local import USERS
 
 logger = logging.getLogger(__name__)
 

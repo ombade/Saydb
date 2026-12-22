@@ -12,8 +12,7 @@ from dbsay.adapters.sql.privileges import (
     mysql_fix_script,
     postgres_fix_script,
 )
-from proto.config import Role, Settings, load_settings
-from proto.db import connect_mysql, connect_postgres
+from dbsay.evals.local import Role, Settings, connect_mysql, connect_postgres, load_settings
 
 pytestmark = pytest.mark.integration
 

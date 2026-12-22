@@ -29,6 +29,7 @@ from dbsay.errors import (
     WriteConflict,
     WriteOutcomeUnknown,
 )
+from dbsay.evals.local import USERS, Role, connect_postgres, load_settings
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef
 from dbsay.store.sqlite import SqliteStateStore
@@ -36,8 +37,6 @@ from dbsay.writes import executor as executor_module
 from dbsay.writes.flow import WriteFlow
 from dbsay.writes.models import WriteLimits, WriteRequest, WriteState
 from dbsay.writes.side_effects import find_side_effects
-from proto.config import Role, load_settings
-from proto.db import USERS, connect_postgres
 
 pytestmark = pytest.mark.integration
 

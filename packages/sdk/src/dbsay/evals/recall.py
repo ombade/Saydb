@@ -4,9 +4,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from statistics import mean
 
+from dbsay.evals.models import Question
 from dbsay.retrieval.hybrid import Retriever
-
-from proto.evals.models import Question
 
 
 @dataclass(frozen=True)

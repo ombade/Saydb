@@ -8,11 +8,10 @@ from typing import Any
 import pymysql
 import pytest
 import sqlglot
+from dbsay.evals.local import connect_mysql, load_settings
 from dbsay.guard import GuardContext, check
 from dbsay.guard.functions_mysql import ALLOWED_CLASSES, ALLOWED_NAMES
 from dbsay.models import TableRef
-from proto.config import load_settings
-from proto.db import connect_mysql
 from sqlglot import exp
 
 pytestmark = pytest.mark.integration

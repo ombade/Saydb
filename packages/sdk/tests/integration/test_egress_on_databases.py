@@ -7,8 +7,8 @@ with require_tls both have to be refused.
 import pytest
 from dbsay.config import EgressConfig
 from dbsay.errors import ConnectionFailed, EgressBlocked
+from dbsay.evals.local import Settings, load_settings
 from dbsay.security.egress import open_mysql, open_postgres, resolve_and_check
-from proto.config import Settings, load_settings
 
 pytestmark = pytest.mark.integration
 

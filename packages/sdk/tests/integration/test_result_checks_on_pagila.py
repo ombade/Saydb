@@ -8,13 +8,12 @@ from dbsay.adapters.base import ReadLimits
 from dbsay.adapters.sql.common import run_read
 from dbsay.adapters.sql.introspect_pg import introspect_postgres
 from dbsay.adapters.sql.postgres import PostgresValueReader
+from dbsay.evals.local import connect_postgres, load_settings
 from dbsay.guard import GuardContext, check
 from dbsay.ingestion.sampling import profile_columns
 from dbsay.models import DistinctValues, RawTable, TableRef
 from dbsay.pipeline.result_checks import check_result
 from dbsay.types import ResultWarning
-from proto.config import load_settings
-from proto.db import connect_postgres
 
 pytestmark = pytest.mark.integration
 

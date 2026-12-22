@@ -1,4 +1,4 @@
-"""The `dbsay` command: init, ingest, ask, trace.
+"""The `dbsay` command: init, ingest, ask, trace, and eval run for this repo's datasets.
 
 Needs the cli extra: pip install 'dbsay[cli]'.
 """
@@ -22,6 +22,8 @@ from dbsay.observability.trace import format_trace
 from dbsay.types import Answer, Clarification, Refusal, WriteProposal
 
 app = typer.Typer(help="Ask your database questions in plain English.", no_args_is_help=True)
+eval_app = typer.Typer(help="Score a system on a question set (needs the evals extra).")
+app.add_typer(eval_app, name="eval")
 
 MAX_ROWS_SHOWN = 50
 TEMPLATE = """\
@@ -109,6 +111,44 @@ def trace(trace_id: str, config: ConfigOption = None) -> None:
         typer.echo(f"no trace {trace_id}", err=True)
         raise typer.Exit(1)
     typer.echo(format_trace(found))
+
+
+@eval_app.command("run")
+def eval_run(
+    dataset: Annotated[str, typer.Option(help="A folder in evals/datasets")],
+    model: Annotated[str | None, typer.Option(help="Passed to the system")] = None,
+    tools: Annotated[bool, typer.Option("--tools/--no-tools", help="The agent's tools")] = True,
+    system: Annotated[
+        str | None, typer.Option(help="gold, or package.module:function; overrides --tools")
+    ] = None,
+    cache: Annotated[bool, typer.Option(help="Reuse stored model replies")] = False,
+    k: Annotated[int, typer.Option(help="Number of database variants")] = 3,
+    limit: Annotated[int | None, typer.Option(help="Only the first N questions")] = None,
+) -> None:
+    """Run the eval and write its report to evals/reports (LLD 19.3).
+
+    A run without --cache makes real model calls, which cost money.
+    """
+    from dbsay.errors import LLMUnavailable
+    from dbsay.evals.dataset import load_dataset
+    from dbsay.evals.report import to_markdown, write_report
+    from dbsay.evals.runner import run
+    from dbsay.evals.systems import SystemOptions, load_system
+
+    name = system or f"dbsay.evals.ours:{'with_tools' if tools else 'without_tools'}"
+    try:
+        questions = load_dataset(dataset)
+        loaded = load_system(name, SystemOptions(questions, model=model, cache=cache))
+        report = run(loaded.ask, questions, k, limit, info=loaded.info)
+    except (ValueError, RuntimeError) as error:
+        raise typer.BadParameter(str(error)) from error
+    except LLMUnavailable as error:
+        typer.echo(f"Stopped, no score: {error.message}. {error.hint or ''}", err=True)
+        typer.echo("With --cache, the next run starts where this one stopped.", err=True)
+        raise typer.Exit(1) from error
+    typer.echo(to_markdown(report))
+    for path in write_report(report):
+        typer.echo(f"Wrote {path}")
 
 
 def main() -> None:

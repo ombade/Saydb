@@ -1,6 +1,6 @@
 """The whole pipeline as a system to evaluate, in the variants phase 1 compares.
 
-    make eval ARGS="--system proto.evals.ours:with_tools --cache"
+    make eval ARGS="--system dbsay.evals.ours:with_tools --cache"
 
 The database has to be ingested first (notebook 04).
 """
@@ -14,6 +14,18 @@ from dbsay.adapters.sql.postgres import PostgresAdapter
 from dbsay.config import BudgetConfig
 from dbsay.embeddings.fastembed_impl import FastEmbedder
 from dbsay.errors import DbSayError, LLMUnavailable
+from dbsay.evals.dataset import load_glossary, load_verified_queries
+from dbsay.evals.leakage import find_leaks
+from dbsay.evals.local import (
+    LLM_CACHE,
+    REPO_ROOT,
+    connect_mysql,
+    connect_postgres,
+    load_llm_config,
+    load_settings,
+)
+from dbsay.evals.models import Answer, Ask, Clarification, Error, SystemInfo, Usage
+from dbsay.evals.systems import LoadedSystem, SystemOptions
 from dbsay.llm import CachedLLMClient, LLMClient, OpenAICompatClient, QuestionBudget
 from dbsay.models import GlossaryTerm
 from dbsay.pipeline.generate import SYSTEM_PROMPT_VERSION, Example, Refusal
@@ -23,14 +35,6 @@ from dbsay.pipeline.understand import COMPLETENESS_VERSION, Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase
 from dbsay.store.sqlite import SqliteStateStore
-
-from proto.config import REPO_ROOT, load_settings
-from proto.db import connect_mysql, connect_postgres
-from proto.evals.dataset import load_glossary, load_verified_queries
-from proto.evals.leakage import find_leaks
-from proto.evals.models import Answer, Ask, Clarification, Error, SystemInfo, Usage
-from proto.evals.systems import LoadedSystem, SystemOptions
-from proto.llm_config import LLM_CACHE, load_llm_config
 
 STATE = REPO_ROOT / ".cache" / "state"
 ROW_CAP = 10_000  # the gold queries get the same

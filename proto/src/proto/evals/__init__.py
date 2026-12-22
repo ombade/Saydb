@@ -1,5 +1,3 @@
-"""Eval harness: run a system over a question set and score it against gold SQL (LLD 19)."""
+"""Moved to dbsay.evals in P2-19a; kept for the phase 1 notebooks until P2-24."""
 
-from proto.evals.runner import run
-
-__all__ = ["run"]
+from dbsay.evals import *  # noqa: F403

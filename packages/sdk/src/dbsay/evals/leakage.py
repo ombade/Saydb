@@ -3,8 +3,7 @@
 from collections.abc import Sequence
 
 from dbsay.embeddings.base import Embedder
-
-from proto.evals.models import Question, VerifiedQuery
+from dbsay.evals.models import Question, VerifiedQuery
 
 MAX_SIMILARITY = 0.9
 

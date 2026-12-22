@@ -8,6 +8,7 @@ import httpx2
 import pytest
 from dbsay.config import BudgetConfig, LLMConfig
 from dbsay.errors import BudgetExceeded, ConfigError, GenerationFailed, LLMUnavailable
+from dbsay.evals.local import load_llm_config
 from dbsay.llm import (
     CachedLLMClient,
     FakeLLMClient,
@@ -20,7 +21,6 @@ from dbsay.llm import (
 )
 from dbsay.prompts import load_prompt
 from openai import DefaultHttpxClient
-from proto.llm_config import load_llm_config
 from pydantic import BaseModel, SecretStr
 
 pytestmark = pytest.mark.unit

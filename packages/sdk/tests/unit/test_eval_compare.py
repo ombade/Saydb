@@ -6,7 +6,7 @@ from itertools import product
 from typing import Any
 
 import pytest
-from proto.evals.compare import Comparison, compare, normalise
+from dbsay.evals.compare import Comparison, compare, normalise
 
 pytestmark = pytest.mark.unit
 

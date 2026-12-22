@@ -16,10 +16,9 @@ from dbsay.adapters.sql.introspect_mysql import introspect_mysql
 from dbsay.adapters.sql.introspect_pg import introspect_postgres
 from dbsay.adapters.sql.mysql import MySQLOverlapReader
 from dbsay.adapters.sql.postgres import PostgresOverlapReader
+from dbsay.evals.local import connect_mysql, connect_postgres, load_settings
 from dbsay.ingestion.relationships import OverlapReader, declared_relationships, infer_relationships
 from dbsay.models import RawTable, Relationship, TableRef
-from proto.config import load_settings
-from proto.db import connect_mysql, connect_postgres
 
 pytestmark = pytest.mark.integration
 

@@ -2,9 +2,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from dbsay.evals.dataset import load_dataset
+from dbsay.evals.recall import measure_recall
 from dbsay.models import TableRef
-from proto.evals.dataset import load_dataset
-from proto.evals.recall import measure_recall
 
 pytestmark = pytest.mark.unit
 

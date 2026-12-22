@@ -704,6 +704,10 @@ dependencies = [
 cli = [
     { name = "typer" },
 ]
+evals = [
+    { name = "pymysql", extra = ["rsa"] },
+    { name = "python-dotenv" },
+]
 mysql = [
     { name = "pymysql", extra = ["rsa"] },
 ]
@@ -719,20 +723,22 @@ requires-dist = [
     { name = "openai", specifier = ">=2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.11" },
+    { name = "pymysql", extras = ["rsa"], marker = "extra == 'evals'", specifier = ">=1.1" },
     { name = "pymysql", extras = ["rsa"], marker = "extra == 'mysql'", specifier = ">=1.1" },
+    { name = "python-dotenv", marker = "extra == 'evals'", specifier = ">=1.1" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "sqlglot", specifier = "==30.40.0" },
     { name = "tenacity", specifier = ">=9.2.1" },
     { name = "typer", marker = "extra == 'cli'", specifier = ">=0.16" },
 ]
-provides-extras = ["cli", "mysql"]
+provides-extras = ["cli", "mysql", "evals"]
 
 [[package]]
 name = "dbsay-workspace"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "dbsay", extra = ["cli", "mysql"] },
+    { name = "dbsay", extra = ["cli", "evals", "mysql"] },
     { name = "proto" },
 ]
 

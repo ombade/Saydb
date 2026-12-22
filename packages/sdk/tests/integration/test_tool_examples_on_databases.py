@@ -14,13 +14,12 @@ from dbsay.adapters.base import ReadResult
 from dbsay.adapters.sql.common import run_read
 from dbsay.adapters.sql.introspect_mysql import introspect_mysql
 from dbsay.adapters.sql.introspect_pg import introspect_postgres
+from dbsay.evals.local import connect_mysql, connect_postgres, load_settings
 from dbsay.guard import GuardContext, check
 from dbsay.guard.fanout import KeyFacts
 from dbsay.models import Dialect, RawTable
 from dbsay.tools import load_patterns
 from dbsay.tools.dialect_helper import load_dialect_help
-from proto.config import load_settings
-from proto.db import connect_mysql, connect_postgres
 from sqlglot import exp
 
 pytestmark = pytest.mark.integration

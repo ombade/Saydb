@@ -4,7 +4,7 @@ import math
 from collections.abc import Iterable, Sequence
 from statistics import median
 
-from proto.evals.models import Metrics, QuestionResult, Spread, TagScore
+from dbsay.evals.models import Metrics, QuestionResult, Spread, TagScore
 
 
 def summarise(results: Sequence[QuestionResult]) -> Metrics:

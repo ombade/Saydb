@@ -1,19 +1,18 @@
-"""Run an eval: python -m proto.evals --dataset pagila --system gold [--k 3] [--limit N]"""
+"""Run an eval: python -m dbsay.evals --dataset pagila --system gold [--k 3] [--limit N]"""
 
 import argparse
 import sys
 
 from dbsay.errors import LLMUnavailable
-
-from proto.evals.dataset import load_dataset
-from proto.evals.report import to_markdown, write_report
-from proto.evals.runner import run
-from proto.evals.systems import SYSTEMS, SystemOptions, load_system
-from proto.evals.variants import DEFAULT_PREFIX, DEFAULT_SEED
+from dbsay.evals.dataset import load_dataset
+from dbsay.evals.report import to_markdown, write_report
+from dbsay.evals.runner import run
+from dbsay.evals.systems import SYSTEMS, SystemOptions, load_system
+from dbsay.evals.variants import DEFAULT_PREFIX, DEFAULT_SEED
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="python -m proto.evals", description=__doc__)
+    parser = argparse.ArgumentParser(prog="python -m dbsay.evals", description=__doc__)
     parser.add_argument("--dataset", required=True, help="a folder in evals/datasets")
     parser.add_argument(
         "--system",

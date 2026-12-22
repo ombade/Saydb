@@ -5,9 +5,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from proto.evals.dataset import load_dataset
-from proto.evals.metrics import summarise
-from proto.evals.models import (
+from dbsay.evals.dataset import load_dataset
+from dbsay.evals.metrics import summarise
+from dbsay.evals.models import (
     Answer,
     Ask,
     Clarification,
@@ -19,10 +19,10 @@ from proto.evals.models import (
     SystemInfo,
     Usage,
 )
-from proto.evals.report import write_report
-from proto.evals.runner import move_to_schema, to_request
-from proto.evals.systems import SystemOptions, load_system
-from proto.evals.variants import variant_names
+from dbsay.evals.report import write_report
+from dbsay.evals.runner import move_to_schema, to_request
+from dbsay.evals.systems import SystemOptions, load_system
+from dbsay.evals.variants import variant_names
 
 pytestmark = pytest.mark.unit
 
@@ -160,8 +160,8 @@ def test_system_never_sees_the_gold_answer():
 
 def test_system_from_a_module():
     options = SystemOptions(load_dataset("pagila"))
-    assert load_system("proto.evals.systems:gold_system", options).info.name == "gold"
-    for name in ("baseline", "proto.evals.systems:nothing", "proto.nothing:system"):
+    assert load_system("dbsay.evals.systems:gold_system", options).info.name == "gold"
+    for name in ("baseline", "dbsay.evals.systems:nothing", "proto.nothing:system"):
         with pytest.raises(ValueError, match=name):
             load_system(name, options)
 

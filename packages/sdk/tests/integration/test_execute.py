@@ -10,10 +10,9 @@ import pytest
 from dbsay.adapters.base import ReadLimits
 from dbsay.adapters.sql.common import run_read
 from dbsay.errors import QueryFailed, QueryTimeout
+from dbsay.evals.local import connect_postgres, load_settings
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import TableRef
-from proto.config import load_settings
-from proto.db import connect_postgres
 
 pytestmark = pytest.mark.integration
 

@@ -10,11 +10,10 @@ from typing import Any
 import psycopg
 import pytest
 from dbsay.adapters.sql.introspect_pg import introspect_postgres
+from dbsay.evals.local import connect_postgres, load_columns, load_settings
 from dbsay.guard import GuardContext, check
 from dbsay.guard.functions_pg import ALLOWED_CLASSES, ALLOWED_NAMES
 from dbsay.models import TableRef
-from proto.config import load_settings
-from proto.db import connect_postgres, load_columns
 from sqlglot import exp
 
 pytestmark = pytest.mark.integration
