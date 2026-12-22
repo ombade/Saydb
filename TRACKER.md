@@ -825,6 +825,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Owner action:** yes. The owner installs from TestPyPI and runs the quickstart themselves.
 - **Done when:** the owner says go. Then do P2-26, merge `phase-2`, tag `phase-2-done`.
 - **Notes:** 22 Dec 2026. Report written. The owner chose to review phases 2 and 3 together and asked for phase 3 to go on meanwhile. So phase 3 runs on `phase-3`, branched from `phase-2`; `phase-2` is not merged into `main`, and P2-26 waits for this gate. Also waiting: P2-23 (trusted publishing), P2-21b, P2-11b and P2-19b.
+  - 22 Dec 2026, later: `phase-2` was merged into `main` for GATE-0 (CI on `main` had to run the current tests), with the owner's approval; this gate still decides P2-26. Trusted publishing works: `dbsay 0.1.0rc1` is on TestPyPI and the owner is the required reviewer on the `pypi` environment. What the owner does for this gate is in `docs/reports/gate-2-checklist.md` (TestPyPI install, timed quickstart, README read, which also closes P2-23 and P2-21b). P1-20 is done. Still waiting on the paused evals: P2-11b and P2-19b, and the rest of phase 1 before P2-26. `phase-2` was merged into `phase-3` the same day.
 
 ---
 
