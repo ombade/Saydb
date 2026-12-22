@@ -26,8 +26,13 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19"
       - run: uv sync --locked
+      - run: corepack pnpm@10.34.10 --dir apps/web install --frozen-lockfile
       - run: make lint typecheck test
+      - run: make web-api-check web-build
 
   package:
     runs-on: ubuntu-latest

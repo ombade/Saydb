@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 17 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 18 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -995,11 +995,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. `make up-full`, then `make check-isolation` (`scripts/check_isolation.sh`): 11 of 11 probes as expected. The executor can't reach the platform database by name, by either of its addresses, or through its published port on the host; the api and pipeline worker can't reach Pagila by name, address or published port; controls (executor to Redis and Pagila, api to platform) connect. New: `infra/deploy/api.Dockerfile` (one image, three commands), `dbsay_api/worker/__main__.py` (worker entrypoint; there was none, since tests start workers in-process), `.dockerignore` that admits only the two packages and the lock file. `make setup` now also writes a local `DBSAY_JWT_SECRET` and `DBSAY_MASTER_KEY`. `dbsay-api` depends on `dbsay[mysql]` so the executor can open MySQL. Found on the way: with the full stack up, the integration tests hung, because the compose workers took their tasks from the shared Redis; the stack now uses Redis database 1. uvicorn trusts `X-Forwarded-For` only from `FORWARDED_ALLOW_IPS`, so a client can't choose the address the rate limit counts. The old `dbsay_default` network had to be removed by hand once (`docker network rm dbsay_default`) because the new `customers` network takes its subnet. 1640 unit tests, 850 integration tests (`make test-int`, with the full stack running) pass.
 
 ### P3-17 · Web scaffold
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-04
 - **Steps:** React with Vite and TypeScript, Tailwind, shadcn/ui, TanStack Query, React Router, typed API client generated from OpenAPI, Vite proxy for `/api`, app shell and navigation, sign-in button that goes to the API's GitHub flow (ADR 0005).
 - **Done when:** `pnpm lint && pnpm typecheck && pnpm build` pass; sign-in works locally.
+- **Notes:** 22 Dec 2026. `apps/web` scaffold: app shell with navigation (Connections, Approvals, Members, Usage), `/login`, `RequireSignIn`, a connections list, placeholder pages for P3-18 to P3-21, shadcn button and theme, typed client from the OpenAPI schema. 7 Vitest tests (sign-in redirect, navigation, sign-out sends the CSRF header and reads don't, API errors shown, `unwrap`). `make lint typecheck test` now run the web checks too, and CI's checks job installs Node 20.19 and runs `make web-api-check web-build`. Sign-in checked locally through the Vite proxy and through the compose `web` service (nginx): `/me` 401 before, test sign-in sets an HttpOnly `dbsay_session` cookie, `/me` then returns the admin, a POST without the CSRF header gets 403. GitHub sign-in needs the owner's OAuth app (still blocked); without it `/v1/auth/github/start` answers 422. Decisions: package versions held to what runs on Node 20 (this machine has 20.20); ESLint's two no-unsafe rules are off in test files only, because typescript-eslint reads vitest's `expect` as unresolved although tsc checks those files. Found on the way: `verify()` checked session expiry against the wall clock as well as the injected one, so the token tests failed after 13:00 UTC; fixed in its own commit (P3-04). Note for the owner: two ADRs are numbered 0005 (`answers-must-read-a-table`, `react-with-vite-and-sign-in-in-the-api`); one should be renumbered. 1663 Python unit, 7 web, 207 API integration tests pass.
 
 ### P3-18 · Connections pages
 - **Status:** todo

@@ -1,0 +1,38 @@
+import { fileURLToPath } from "node:url";
+
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+// The browser calls the API on this origin under /api (ADR 0005), so the session cookie is
+// first-party and no CORS is needed. The default target is the compose api (`make up-full`).
+const apiTarget = process.env.DBSAY_API_TARGET ?? "http://127.0.0.1:58000";
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
+  server: {
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      "/api": {
+        target: apiTarget,
+        rewrite: (path) => path.replace(/^\/api/, ""),
+        // Server-sent events from /ask must reach the browser as they come.
+        configure: (proxy) => {
+          proxy.on("proxyRes", (response) => {
+            response.headers["x-accel-buffering"] = "no";
+          });
+        },
+      },
+    },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./src/test/setup.ts"],
+    css: false,
+  },
+});

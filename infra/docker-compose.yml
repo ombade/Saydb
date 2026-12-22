@@ -146,6 +146,9 @@ services:
       DBSAY_API_LLM_API_KEY: ${DBSAY_LLM_API_KEY:-}
       DBSAY_API_LLM_MODEL: ${DBSAY_LLM_MODEL:-}
       DBSAY_API_LLM_SMALL_MODEL: ${DBSAY_LLM_SMALL_MODEL:-}
+      DBSAY_API_GITHUB_REDIRECT_URI: http://localhost:${DBSAY_WEB_PORT:-58080}/api/v1/auth/github/callback
+      # X-Forwarded-For is believed only from the web service's network, where nginx sets it.
+      FORWARDED_ALLOW_IPS: 172.30.241.0/24
     ports: ["127.0.0.1:${DBSAY_API_PORT:-58000}:8000"]
     networks: [platform, queue, internet]
     depends_on:
@@ -171,6 +174,19 @@ services:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
 
+  web:
+    image: dbsay-web:local
+    build:
+      context: ..
+      dockerfile: infra/deploy/web.Dockerfile
+      args:
+        VITE_TEST_LOGIN: ${DBSAY_API_TEST_LOGIN:-false}
+    profiles: [full]
+    ports: ["127.0.0.1:${DBSAY_WEB_PORT:-58080}:80"]
+    networks: [internet]
+    depends_on:
+      api: {condition: service_healthy}
+
   executor:
     <<: *api-image
     profiles: [full]
@@ -195,7 +211,11 @@ networks:
     internal: true
   queue:
     internal: true
-  internet: {}
+  internet:
+    ipam:
+      config:
+        # Fixed so the api can trust X-Forwarded-For from this network only.
+        - subnet: 172.30.241.0/24
   host: {}
 
 volumes:
