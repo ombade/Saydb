@@ -1072,10 +1072,10 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | GET/POST/PATCH/DELETE | `/v1/connections/{id}/glossary` | glossary CRUD | admin edits, analyst reads |
 | GET/POST/DELETE | `/v1/connections/{id}/verified-queries` | verified queries | admin |
 | POST | `/v1/feedback` | thumbs up or down on an answer | any |
-| GET | `/v1/writes?state=previewed` | pending approvals | any |
-| POST | `/v1/writes/{id}/approve` | approve | per write policy |
-| POST | `/v1/writes/{id}/reject` | reject | any involved |
-| POST | `/v1/writes/{id}/execute` | execute, needs `Idempotency-Key` header | requester or approver |
+| GET | `/v1/writes?state=previewed`, `/v1/writes/{id}` | write requests. An analyst sees only those they asked for or whose tables are all visible to them, since the preview holds rows | any |
+| POST | `/v1/writes/{id}/approve` | approve `{sql_hash}`; a hash that differs from the stored statement gets 409 `write_conflict`. Under `second_person` the requester gets 403; under `self_confirmation` the requester or an admin approves | per write policy |
+| POST | `/v1/writes/{id}/reject` | reject | requester or admin |
+| POST | `/v1/writes/{id}/execute` | execute, needs `Idempotency-Key` header (422 without). The write runs at most once: a repeat with any key returns the stored result. A request not yet approved, rejected or expired gets 409 | requester or approver |
 | GET | `/v1/traces/{id}` | trace view | admin or owner |
 | GET/PUT | `/v1/connections/{id}/permissions` | GET: every member with their tables (None for admins, who see all). PUT `{user_id, tables}` replaces one member's list; each table must be in the current schema. An analyst sees no table until granted. Questions pass the list to the SDK as `allowed_tables`, which retrieval, tools, glossary hints and the guard all honour. Audited as `permissions.changed` | admin |
 | GET | `/v1/usage` | usage and remaining budget | admin |

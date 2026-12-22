@@ -28,6 +28,7 @@ from dbsay_api.settings import ApiSettings
 from dbsay_api.worker.celery_app import make_celery
 from dbsay_api.worker.ingestion import INGEST, Ingestion
 from dbsay_api.worker.jobs import CeleryJobs, JobRunners
+from dbsay_api.writes import writes_router
 
 
 def services_from(settings: ApiSettings) -> Services:
@@ -123,6 +124,7 @@ def create_app(
     app.include_router(connections_router())
     app.include_router(jobs_router())
     app.include_router(conversations_router())
+    app.include_router(writes_router())
     # Added last runs first: the request id exists before any other middleware can fail, and
     # CatchUnexpected sits closest to the routes so its answer still gets the id and CORS.
     app.add_middleware(CatchUnexpected)

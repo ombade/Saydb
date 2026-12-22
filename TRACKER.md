@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 12 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 13 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -927,11 +927,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
   - Grants must name real tables and members; an analyst can't change grants; a grant writes one audit line; the analyst's schema view shows only granted tables.
 
 ### P3-12 · Writes endpoints
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** list, approve, reject, execute with `Idempotency-Key`; write policy per connection (self confirmation or second person).
 - **Done when:** tests for both policies, the second-person rule (requester can't approve), and a repeated execute.
+- **Notes:** 22 Dec 2026. `dbsay_api/writes.py` puts the SDK's `WriteFlow` behind `/v1/writes`; the adapter comes from the `DatabaseOpener`, so with Redis the write runs in the executor. 6 integration tests in `test_writes_api.py` on a throwaway database where `dbsay_write` may update only `shop.customer`. The statement decrements a value, so the row shows how many times it ran: once after two executes with different keys. Decisions the LLD left open: reject is the requester or an admin (LLD said "any involved", which has no approver yet at that point); the key is required but not stored, because the request's state already stops a second run; an analyst can't see a write request on tables hidden from them, even in the list. 1629 unit and 186 API integration tests pass.
 
 ### P3-13 · Glossary, verified queries, feedback endpoints
 - **Status:** todo
