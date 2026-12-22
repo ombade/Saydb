@@ -927,7 +927,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
   - Grants must name real tables and members; an analyst can't change grants; a grant writes one audit line; the analyst's schema view shows only granted tables.
 
 ### P3-12 · Writes endpoints
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** list, approve, reject, execute with `Idempotency-Key`; write policy per connection (self confirmation or second person).
