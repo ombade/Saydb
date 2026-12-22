@@ -1109,6 +1109,15 @@ Jobs on Celery (`dbsay_api.worker`):
 - A failed job's message is the scrubbed error. A job that is no longer queued or running when its message arrives is skipped, so a redelivered message doesn't run twice.
 - Without `DBSAY_API_REDIS_URL`, `JobRunners` hands out one `InProcessJobRunner` per tenant instead. The same handlers run in the API process; their jobs die with it.
 
+The executor (`dbsay_api.worker.executor`, `remote`, `snapshot`, `wire`):
+
+- The API and the pipeline worker use `RemoteAdapter`, a `DatabaseAdapter` whose every call is an executor task, so the SDK's pipeline, write flow and `ingest()` run unchanged. The task message carries the `SealedConnection`: the tenant's wrapped data key and the sealed DSNs, as read from the platform database. The executor unwraps and decrypts in memory, opens the connection with its own `EgressConfig` (never one from the message) and closes it before answering.
+- SQL goes as text with a guard context. The executor runs `check()` again and runs the statement its own check wrote out, so a message with unchecked SQL is refused (`GuardRejected`). The context leaves out `key_facts`: the fan-out check concerns correct answers, not what may run, and the API's check already ran it. Reads are checked against every table of the active schema (`schema_read_context`); per-user table permissions are checked in the API.
+- Ingestion: the executor reads the tables and runs `profile_columns` and `infer_relationships` with readers that record each answer (`record_snapshot`), only for tables whose (name, structural hash) the store doesn't have. The pipeline worker runs `ingest()` on a `SnapshotSource` that replays them. A read that wasn't recorded fails like a refused query, so the table is kept without values. Personal-data columns are never read, as in the SDK.
+- Answers come back as `{"ok": ...}` or `{"error": {type, message, hint, sqlstate}}`. Only classes from `dbsay.errors` are rebuilt; an unexpected error comes back as `ConnectionFailed` naming its type, never its text. Row values Kombu's JSON can't carry are sent as text (bytes as `\x` hex).
+- Executor tasks are acknowledged on arrival and never redelivered, and expire when the caller stops waiting (60 s; 900 s for a snapshot). A timeout raises `ConnectionFailed`.
+- Writes: before COMMIT the executor pushes the transaction id to `dbsay:write:<handshake>:transaction` and waits up to 30 s on `dbsay:write:<handshake>:go`. The API passes the id to the write flow's `before_commit`, then answers `commit`; if that raises, it answers `stop` and the executor rolls back. A timeout after `commit` was sent raises `WriteOutcomeUnknown`.
+
 ---
 
 ## 16. Frontend (phase 3)

@@ -49,6 +49,8 @@ class DbSay:
     `execute_write()`, and only if the configuration has a write connection string.
 
     The constructor takes every part, so tests and notebooks can swap any of them.
+    `connection_name` is the id the state store keeps this database under; by default it is
+    derived from the read connection string.
     """
 
     def __init__(
@@ -60,11 +62,13 @@ class DbSay:
         llm: LLMClient | None = None,
         embedder: Embedder | None = None,
         store: StateStore | None = None,
+        connection_name: str | None = None,
     ) -> None:
         self._config = config
         self._adapter = adapter
         self._info = info
-        self._connection_id = connection_id(config.read_dsn)
+        # A server names connections itself; a library names them by where they point.
+        self._connection_id = connection_name or connection_id(config.read_dsn)
         self._llm = llm or _llm_client(config)
         self._embedder = embedder or _embedder(config)
         self._store = store or SqliteStateStore(_state_file(config.state_path))

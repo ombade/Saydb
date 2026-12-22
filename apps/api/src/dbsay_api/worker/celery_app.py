@@ -7,7 +7,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 from celery import Celery
+from dbsay.config import EgressConfig
 from dbsay.jobs.base import JobControl
+from dbsay.security.crypto import KeyProvider
 from redis import Redis
 from sqlalchemy import Engine
 
@@ -25,12 +27,18 @@ def utc_now() -> datetime:
 
 @dataclass
 class WorkerContext:
-    """What tasks need, set once when a worker starts. `engine` is the platform database."""
+    """What tasks need, set once when a worker starts. `engine` is the platform database.
+
+    A pipeline worker gets `engine` and `handlers`; an executor gets `keys` and `egress` and no
+    engine, because it must not reach the platform database.
+    """
 
     redis: Redis
     engine: Engine | None = None
     handlers: Mapping[str, Handler] = field(default_factory=dict)
     clock: Callable[[], datetime] = utc_now
+    keys: KeyProvider | None = None  # the executor's; pipeline workers don't get it
+    egress: EgressConfig = field(default_factory=EgressConfig)
 
 
 class DbSayCelery(Celery):  # type: ignore[misc]
@@ -62,7 +70,9 @@ def make_celery(broker_url: str) -> DbSayCelery:
         worker_prefetch_multiplier=1,
         broker_connection_retry_on_startup=True,
     )
+    from dbsay_api.worker.executor import register_executor_tasks
     from dbsay_api.worker.jobs import register_job_tasks
 
     register_job_tasks(app)
+    register_executor_tasks(app)
     return app

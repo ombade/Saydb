@@ -153,7 +153,7 @@ def run_job(
 
 
 def register_job_tasks(app: DbSayCelery) -> None:
-    @app.task(name=RUN_JOB, bind=True)  # type: ignore[untyped-decorator]
+    @app.task(name=RUN_JOB, bind=True, shared=False)  # type: ignore[untyped-decorator]
     def run_job_task(
         task: Task, tenant_id: str, job_id: str, kind: str, payload: dict[str, Any]
     ) -> None:

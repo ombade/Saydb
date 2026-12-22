@@ -164,6 +164,24 @@ def ready(*replies: Any, writes: bool = False, database: Database | None = None)
     return db
 
 
+def test_a_server_names_the_connection_in_the_store():
+    database = Database(False)
+    store = SqliteStateStore(None)
+    db = DbSay(
+        config(),
+        database,  # type: ignore[arg-type]
+        database.check_connection(),
+        llm=FakeLLMClient([]),
+        embedder=FakeEmbedder(),
+        store=store,
+        connection_name="0b6c2f0e-pagila",
+    )
+
+    db.ingest()
+
+    assert store.active_version("0b6c2f0e-pagila") is not None
+
+
 def test_clarification_and_refusal_are_public_types():
     verdict = json.dumps({"status": "needs_clarification", "clarifying_question": "Which store?"})
     db = ready(verdict)
