@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 18 | in progress |
+| 2. SDK | 28 | 18 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -710,17 +710,25 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** CLI smoke tests via `typer.testing` or `click.testing`.
 - **Notes:** 22 Dec 2026. Typer, from the existing `cli` extra; without it the command says which extra to install. `init` asks for the connection strings with hidden input and writes `dbsay.toml` with mode 0600; the API key stays in `DBSAY_LLM__API_KEY`. `ask` without a question is a conversation with one conversation id; a write proposal shows its preview and runs only after a yes. `eval run` moved to P2-19 with the harness. 8 smoke tests; 1558 unit tests pass. Also on 22 Dec, commit `b949602` fixed `test_slow_column_gives_nothing` (P2-10), which patched the timeout in the wrong module and passed only while the view was slower than 5 s.
 
-### P2-19 · Evals on the SDK
-- **Status:** todo
+### P2-19a · Eval harness in the SDK
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P2-17
-- **Steps:** move the harness into `dbsay.evals`; run every dataset. Add `dbsay eval run` to the CLI here (moved from P2-18, because the SDK must not import `proto`).
+- **Steps:** move the harness and the local-database helpers from `proto/` into `dbsay.evals`; the system under test builds its pipeline the way the client does; add `dbsay eval run` (moved from P2-18, because the SDK must not import `proto`). `proto/` keeps one-line re-exports for the phase 1 notebooks until P2-24.
+- **Done when:** the eval unit tests and the gold self-check run from `dbsay.evals`; `make lint typecheck test` and `make test-int` pass.
+
+### P2-19b · Evals on the SDK
+- **Status:** blocked
+- **Size:** S
+- **Depends on:** P2-19a
+- **Steps:** run every dataset on the SDK.
 - **Done when:** no metric is more than 2 points below phase 1 (or the drop is explained and accepted by the owner).
+- **Notes:** Blocked: the evals are on hold since 18 Dec 2026, and phase 1 has no full numbers to compare with yet (P1-08 baseline only). Split from P2-19 on 22 Dec 2026.
 
 ### P2-20 · CI for the package
 - **Status:** todo
 - **Size:** S
-- **Depends on:** P2-19
+- **Depends on:** P2-19a
 - **Steps:** matrix Python 3.12 and 3.13, coverage gates (LLD 20), build and `twine check`, pip-audit.
 - **Done when:** CI green.
 
