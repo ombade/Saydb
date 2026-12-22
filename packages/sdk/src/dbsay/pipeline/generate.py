@@ -96,6 +96,7 @@ class Refusal:
     """The model says the database can't answer the question. `reason` is written for the user."""
 
     reason: str
+    trace_id: str | None = None
 
 
 class Submission(BaseModel):

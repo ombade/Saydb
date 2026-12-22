@@ -6,11 +6,14 @@ Result rows go to the caller and to the result checks. They never go into a prom
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Literal
+from datetime import UTC, datetime
+from typing import Literal, Protocol
 
 from dbsay.adapters.base import DatabaseAdapter, ReadLimits, ReadResult
+from dbsay.errors import ConfigError, QueryFailed
 from dbsay.guard import GuardContext
 from dbsay.guard.fanout import KeyFacts
+from dbsay.ids import new_id
 from dbsay.llm import LLMClient, QuestionBudget
 from dbsay.models import (
     ColumnProfile,
@@ -21,11 +24,14 @@ from dbsay.models import (
     TableRef,
     Turn,
 )
+from dbsay.observability.trace import Trace, TraceRecorder
+from dbsay.pipeline.conversation import Conversation
 from dbsay.pipeline.generate import Draft, Knowledge, Question, Refusal, generate
 from dbsay.pipeline.result_checks import check_result
 from dbsay.pipeline.understand import Calendar, Verdict, check_completeness, rewrite
 from dbsay.retrieval.hybrid import RetrievedTables, Retriever
 from dbsay.retrieval.knowledge import FoundKnowledge, KnowledgeBase
+from dbsay.store.base import StateStore
 from dbsay.tools import TableDetails, build_toolbox
 from dbsay.types import ResultWarning
 
@@ -38,6 +44,7 @@ class Answer:
     result: ReadResult
     assumptions: tuple[str, ...]
     warnings: tuple[ResultWarning, ...]
+    trace_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +56,7 @@ class Clarification:
     options: tuple[str, ...]
     reason: Literal["incomplete", "ambiguous_term", "logical_warning"]
     sql: str | None = None
+    trace_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +131,26 @@ def _profiles(record: TableRecord) -> dict[str, ColumnProfile]:
 
 
 @dataclass(frozen=True)
+class Refreshed:
+    """The schema after a refresh. The retriever reads the new version."""
+
+    catalog: Catalog
+    retriever: Retriever
+
+
+class SchemaRefresher(Protocol):
+    def refresh(self, tables: frozenset[TableRef]) -> Refreshed:
+        """Re-read these tables from the database, store them, and return the new schema.
+
+        A table that no longer exists is left out of the new catalog.
+        """
+        ...
+
+
+Outcome = Answer | Clarification | Refusal
+
+
+@dataclass(frozen=True)
 class PipelineConfig:
     model: str | None = None  # None means the client's default
     small_model: str | None = None  # for the rewrite and the completeness check
@@ -132,6 +160,7 @@ class PipelineConfig:
     default_schema: str = "public"  # on MySQL the database
     limits: ReadLimits = field(default_factory=ReadLimits)
     max_context_tokens: int = 8_000
+    connection_id: str = "default"
 
 
 class Pipeline:
@@ -145,13 +174,23 @@ class Pipeline:
         knowledge: KnowledgeBase,
         database: DatabaseAdapter,
         config: PipelineConfig | None = None,
+        *,
+        store: StateStore | None = None,
+        refresher: SchemaRefresher | None = None,
     ) -> None:
+        """Without `store` there are no traces and no stored conversations. Without `refresher`
+        a query on a table or column that is gone raises QueryFailed."""
         self._client = client
-        self._catalog = catalog
         self._retriever = retriever
         self._knowledge = knowledge
         self._database = database
         self._config = config or PipelineConfig()
+        self._store = store
+        self._refresher = refresher
+        self._use(catalog)
+
+    def _use(self, catalog: Catalog) -> None:
+        self._catalog = catalog
         self._context = catalog.guard_context(
             self._config.default_schema, self._config.limits.row_cap, self._config.dialect
         )
@@ -163,15 +202,83 @@ class Pipeline:
         calendar: Calendar,
         *,
         history: Sequence[Turn] = (),
+        conversation_id: str | None = None,
+        caller: str = "library",
         allowed_tables: frozenset[TableRef] | None = None,
         budget: QuestionBudget | None = None,
-    ) -> Answer | Clarification | Refusal:
-        """Raises BudgetExceeded, GenerationFailed, LLMUnavailable, QueryFailed, QueryTimeout."""
-        config = self._config
+    ) -> Outcome:
+        """Answer one question. With a store, the trace is saved, also when this raises.
+
+        With `conversation_id` the history comes from the store, and an answer is added to it.
+        Raises BudgetExceeded, GenerationFailed, LLMUnavailable, QueryFailed, QueryTimeout.
+        """
+        conversation = self._conversation(conversation_id, history)
+        if conversation is not None:
+            history = conversation.history()
         budget = budget or QuestionBudget()
-        context = replace(self._context, allowed_tables=allowed_tables)
+        recorder = TraceRecorder(budget)
+        trace = Trace(
+            id=new_id(),
+            connection_id=self._config.connection_id,
+            created_at=datetime.now(UTC),
+            caller=caller,
+            question=question,
+        )
+        try:
+            outcome = self._answer(question, calendar, history, allowed_tables, budget, recorder)
+        except Exception as error:
+            self._save_trace(trace, recorder, getattr(error, "code", "internal_error"))
+            raise
+        if conversation is not None and isinstance(outcome, Answer):
+            conversation.append(outcome.standalone_question, outcome.draft.sql)
+        if not self._save_trace(trace, recorder, _kind(outcome)):
+            return outcome
+        return replace(outcome, trace_id=trace.id)
+
+    def _conversation(
+        self, conversation_id: str | None, history: Sequence[Turn]
+    ) -> Conversation | None:
+        if conversation_id is None:
+            return None
+        if self._store is None:
+            raise ConfigError("conversation_id needs a state store; pass store= to the pipeline")
+        if history:
+            raise ConfigError("pass history or conversation_id, not both")
+        return Conversation(self._store, self._config.connection_id, conversation_id)
+
+    def _save_trace(self, trace: Trace, recorder: TraceRecorder, outcome: str) -> bool:
+        if self._store is None:
+            return False
+        standalone = recorder.output("rewrite", "standalone_question")
+        if not isinstance(standalone, str):
+            standalone = None
+        self._store.save_trace(
+            trace.model_copy(
+                update={
+                    "standalone_question": standalone,
+                    "outcome": outcome,
+                    "spans": recorder.spans,
+                }
+            )
+        )
+        return True
+
+    def _answer(
+        self,
+        question: str,
+        calendar: Calendar,
+        history: Sequence[Turn],
+        allowed_tables: frozenset[TableRef] | None,
+        budget: QuestionBudget,
+        recorder: TraceRecorder,
+    ) -> Outcome:
         prepared = self.prepare(
-            question, calendar, history=history, allowed_tables=allowed_tables, budget=budget
+            question,
+            calendar,
+            history=history,
+            allowed_tables=allowed_tables,
+            budget=budget,
+            recorder=recorder,
         )
         standalone, verdict = prepared.standalone_question, prepared.verdict
         if verdict is not None and verdict.asks:
@@ -179,12 +286,16 @@ class Pipeline:
                 standalone, verdict.clarifying_question, tuple(verdict.options), verdict.reason
             )
         assumptions = tuple(verdict.assumptions) if verdict else ()
-
-        draft = self._generate(prepared, calendar, assumptions, context, budget)
-        if isinstance(draft, Refusal):
-            return draft
-        result = self._database.run_read(draft.guarded, config.limits)
-        warnings = self._check(draft, result, context)
+        run = self._generate_and_run(
+            prepared, calendar, assumptions, allowed_tables, budget, recorder
+        )
+        if isinstance(run, Refusal):
+            return run
+        draft, result = run
+        context = replace(self._context, allowed_tables=allowed_tables)
+        with recorder.span("result_checks") as outputs:
+            warnings = self._check(draft, result, context)
+            outputs["warnings"] = [warning.check for warning in warnings]
         blocking = next((warning for warning in warnings if warning.blocking), None)
         if blocking is not None:
             return Clarification(
@@ -199,6 +310,51 @@ class Pipeline:
             warnings=tuple(warnings),
         )
 
+    def _generate_and_run(
+        self,
+        prepared: Prepared,
+        calendar: Calendar,
+        assumptions: tuple[str, ...],
+        allowed_tables: frozenset[TableRef] | None,
+        budget: QuestionBudget,
+        recorder: TraceRecorder,
+    ) -> tuple[Draft, ReadResult] | Refusal:
+        """Generate and run the query. A table or column that is gone means the stored schema
+        is out of date: refresh the tables the query used and generate once more (LLD 9.7)."""
+        for attempt in (1, 2):
+            context = replace(self._context, allowed_tables=allowed_tables)
+            with recorder.span("generate", attempt=attempt) as outputs:
+                draft = self._generate(prepared, calendar, assumptions, context, budget)
+                outputs["outcome"] = _kind(draft)
+                if isinstance(draft, Draft):
+                    outputs["sql"] = draft.sql
+                    outputs["tables_used"] = [str(table) for table in draft.tables_used]
+            if isinstance(draft, Refusal):
+                return draft
+            try:
+                return draft, self._execute(draft, recorder)
+            except QueryFailed as error:
+                refresher = self._refresher
+                if attempt == 2 or not error.missing_object or refresher is None:
+                    raise
+                self._refresh(refresher, draft.guarded.tables, recorder)
+        raise AssertionError("unreachable: the second attempt returns or raises")
+
+    def _execute(self, draft: Draft, recorder: TraceRecorder) -> ReadResult:
+        with recorder.span("execute") as outputs:
+            result = self._database.run_read(draft.guarded, self._config.limits)
+            outputs["rows"] = len(result.rows)
+            outputs["truncated"] = result.truncated
+        return result
+
+    def _refresh(
+        self, refresher: SchemaRefresher, tables: frozenset[TableRef], recorder: TraceRecorder
+    ) -> None:
+        with recorder.span("refresh", tables=sorted(map(str, tables))):
+            refreshed = refresher.refresh(tables)
+        self._retriever = refreshed.retriever
+        self._use(refreshed.catalog)
+
     def prepare(
         self,
         question: str,
@@ -207,25 +363,38 @@ class Pipeline:
         history: Sequence[Turn] = (),
         allowed_tables: frozenset[TableRef] | None = None,
         budget: QuestionBudget | None = None,
+        recorder: TraceRecorder | None = None,
     ) -> Prepared:
         """Everything that comes before writing SQL."""
         config = self._config
         budget = budget or QuestionBudget()
+        recorder = recorder or TraceRecorder(budget)
         context = replace(self._context, allowed_tables=allowed_tables)
-        standalone = rewrite(self._client, question, history, budget, config.small_model)
-        found = self._knowledge.find(standalone, context)
-        tables = self._retriever.retrieve(standalone, allowed_tables, found.needed_tables)
+        with recorder.span("rewrite", history_turns=len(history)) as outputs:
+            standalone = rewrite(self._client, question, history, budget, config.small_model)
+            outputs["standalone_question"] = standalone
+        with recorder.span("retrieve") as outputs:
+            found = self._knowledge.find(standalone, context)
+            tables = self._retriever.retrieve(standalone, allowed_tables, found.needed_tables)
+            outputs["seeds"] = [str(table.ref) for table in tables.seeds]
+            outputs["bridges"] = [str(table.ref) for table in tables.bridges]
+            outputs["glossary"] = [term.term for term in found.glossary]
+            outputs["examples"] = len(found.examples)
+            outputs["patterns"] = [pattern.name for pattern in found.patterns]
         verdict = None
         if config.completeness:
-            verdict = check_completeness(
-                self._client,
-                standalone,
-                tables.tables,
-                found.glossary,
-                calendar,
-                budget,
-                config.small_model,
-            )
+            with recorder.span("completeness") as outputs:
+                verdict = check_completeness(
+                    self._client,
+                    standalone,
+                    tables.tables,
+                    found.glossary,
+                    calendar,
+                    budget,
+                    config.small_model,
+                )
+                outputs["asks"] = verdict.asks
+                outputs["assumptions"] = list(verdict.assumptions)
         return Prepared(standalone, tables, found, verdict)
 
     def _generate(
@@ -269,3 +438,9 @@ class Pipeline:
             distinct=self._distinct,
             dialect=context.dialect,
         )
+
+
+def _kind(outcome: Outcome | Draft) -> str:
+    return {Answer: "answer", Clarification: "clarification", Refusal: "refusal"}.get(
+        type(outcome), "draft"
+    )

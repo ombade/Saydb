@@ -7,14 +7,22 @@ from typing import Any
 
 import pytest
 from dbsay.adapters.base import ReadResult
+from dbsay.config import BudgetConfig
 from dbsay.embeddings.fake import FakeEmbedder
-from dbsay.errors import GenerationFailed
+from dbsay.errors import BudgetExceeded, ConfigError, GenerationFailed, QueryFailed
 from dbsay.guard import GuardContext
 from dbsay.ingestion.pipeline import ingest
-from dbsay.llm import FakeLLMClient
-from dbsay.models import GlossaryTerm, RawColumn, RawTable, TableRef, Turn
+from dbsay.llm import FakeLLMClient, QuestionBudget
+from dbsay.models import GlossaryTerm, RawColumn, RawTable, TableRecord, TableRef, Turn
 from dbsay.pipeline.generate import Example, Refusal
-from dbsay.pipeline.orchestrator import Answer, Catalog, Clarification, Pipeline, PipelineConfig
+from dbsay.pipeline.orchestrator import (
+    Answer,
+    Catalog,
+    Clarification,
+    Pipeline,
+    PipelineConfig,
+    Refreshed,
+)
 from dbsay.pipeline.understand import Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase, KnowledgeConfig
@@ -60,23 +68,32 @@ class Source:
 
 
 def build(
-    monkeypatch: pytest.MonkeyPatch, *replies: str, rows: int = 1, **config: Any
+    monkeypatch: pytest.MonkeyPatch,
+    *replies: str,
+    rows: int = 1,
+    database: Any = None,
+    refresher: Any = None,
+    store: SqliteStateStore | None = None,
+    **config: Any,
 ) -> tuple[Pipeline, FakeLLMClient]:
     monkeypatch.setattr(
         "dbsay.ingestion.pipeline.profile_columns", lambda raw, *_, **__: _no_profiles(raw)
     )
     embedder = FakeEmbedder()
-    store = SqliteStateStore(None)
+    store = store or SqliteStateStore(None)
     version = ingest(Source(), store, embedder, "shop").version_id
     client = FakeLLMClient(replies)
     catalog = Catalog(store.tables(version), store.relationships(version))
     knowledge = KnowledgeBase(embedder, GLOSSARY, config=KnowledgeConfig(min_term_score=2))
-    database: Any = SimpleNamespace(
+    database = database or SimpleNamespace(
         run_read=lambda *_: ReadResult(("status",), [(ROW_VALUE,)] * rows, False, 1.0)
     )
     settings = PipelineConfig(tools=False, **config)
     retriever = Retriever(store, version, embedder)
-    return Pipeline(client, catalog, retriever, knowledge, database, settings), client
+    pipeline = Pipeline(
+        client, catalog, retriever, knowledge, database, settings, store=store, refresher=refresher
+    )
+    return pipeline, client
 
 
 def _no_profiles(raw: RawTable) -> dict[str, Any]:
@@ -162,7 +179,216 @@ def test_hidden_table_never_reaches_a_prompt(monkeypatch: pytest.MonkeyPatch):
 def test_refusal_is_passed_on(monkeypatch: pytest.MonkeyPatch):
     reply = json.dumps({"cannot_answer": "no weather data"})
     pipeline, _ = build(monkeypatch, COMPLETE, reply)
-    assert pipeline.ask("weather?", TODAY) == Refusal(reason="no weather data")
+    refusal = pipeline.ask("weather?", TODAY)
+    assert isinstance(refusal, Refusal)
+    assert refusal.reason == "no weather data"
+
+
+def test_a_rejected_query_is_written_again(monkeypatch: pytest.MonkeyPatch):
+    pipeline, client = build(
+        monkeypatch, COMPLETE, sql("select wrong from rental"), sql("select status from rental")
+    )
+    answer = pipeline.ask("status of each rental", TODAY)
+    assert isinstance(answer, Answer)
+    assert answer.draft.sql == "select status from rental"
+    assert "wrong" in client.requests[-1][-1].content
+
+
+def test_running_out_of_budget_is_raised_and_traced(monkeypatch: pytest.MonkeyPatch):
+    store = SqliteStateStore(None)
+    pipeline, _ = build(monkeypatch, COMPLETE, sql("select status from rental"), store=store)
+    budget = QuestionBudget(BudgetConfig(max_llm_calls_per_question=1))
+    with pytest.raises(BudgetExceeded):
+        pipeline.ask("status of each rental", TODAY, budget=budget)
+    (trace,) = store.latest_traces("default", 5)
+    assert trace.outcome == "budget_exceeded"
+    assert [span.name for span in trace.spans] == [
+        "rewrite",
+        "retrieve",
+        "completeness",
+        "generate",
+    ]
+    assert trace.spans[-1].error == "budget_exceeded"
+
+
+def test_an_empty_result_is_an_answer(monkeypatch: pytest.MonkeyPatch):
+    pipeline, _ = build(monkeypatch, COMPLETE, sql("select status from rental"), rows=0)
+    answer = pipeline.ask("status of each rental", TODAY)
+    assert isinstance(answer, Answer)
+    assert answer.result.rows == []
+    assert not any(warning.blocking for warning in answer.warnings)
+
+
+class Database:
+    """Fails with the given errors first, then returns one row."""
+
+    def __init__(self, *errors: QueryFailed) -> None:
+        self.errors = list(errors)
+        self.queries: list[str] = []
+
+    def run_read(self, guarded: Any, limits: Any) -> ReadResult:
+        self.queries.append(guarded.sql)
+        if self.errors:
+            raise self.errors.pop(0)
+        return ReadResult(("status",), [(ROW_VALUE,)], False, 1.0)
+
+
+GONE = QueryFailed('column "status" does not exist', sqlstate="42703")
+
+
+class Refresher:
+    """Renames rental.status to rental.state, as if someone altered the table."""
+
+    def __init__(self, store: SqliteStateStore) -> None:
+        self.store = store
+        self.asked: list[frozenset[TableRef]] = []
+
+    def refresh(self, tables: frozenset[TableRef]) -> Refreshed:
+        self.asked.append(tables)
+        version = self.store.active_version("shop")
+        assert version is not None
+        records = [_renamed(record) for record in self.store.tables(version)]
+        catalog = Catalog(records, self.store.relationships(version))
+        return Refreshed(catalog, Retriever(self.store, version, FakeEmbedder()))
+
+
+def _renamed(record: TableRecord) -> TableRecord:
+    columns = tuple(
+        column.model_copy(update={"name": "state"}) if column.name == "status" else column
+        for column in record.columns
+    )
+    return record.model_copy(update={"columns": columns})
+
+
+def test_a_missing_column_refreshes_the_schema_and_tries_once_more(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    store, database = SqliteStateStore(None), Database(GONE)
+    refresher = Refresher(store)
+    pipeline, client = build(
+        monkeypatch,
+        COMPLETE,
+        sql("select status from rental"),
+        sql("select state from rental"),
+        database=database,
+        refresher=refresher,
+        store=store,
+    )
+    answer = pipeline.ask("status of each rental", TODAY)
+    assert isinstance(answer, Answer)
+    assert refresher.asked == [frozenset({ref("rental")})]
+    assert database.queries[-1].startswith("SELECT state FROM")
+    assert "state text" in client.requests[-1][0].content
+    trace = store.trace(answer.trace_id or "")
+    assert trace is not None
+    assert [span.name for span in trace.spans][-6:] == [
+        "generate",
+        "execute",
+        "refresh",
+        "generate",
+        "execute",
+        "result_checks",
+    ]
+    assert trace.spans[-5].error == "query_failed"
+
+
+def test_the_refresh_happens_once(monkeypatch: pytest.MonkeyPatch):
+    store = SqliteStateStore(None)
+    replies = [COMPLETE, sql("select status from rental"), sql("select state from rental")]
+    pipeline, _ = build(
+        monkeypatch,
+        *replies,
+        database=Database(GONE, GONE),
+        refresher=Refresher(store),
+        store=store,
+    )
+    with pytest.raises(QueryFailed):
+        pipeline.ask("status of each rental", TODAY)
+
+
+def test_without_a_refresher_a_missing_column_is_raised(monkeypatch: pytest.MonkeyPatch):
+    pipeline, _ = build(
+        monkeypatch, COMPLETE, sql("select status from rental"), database=Database(GONE)
+    )
+    with pytest.raises(QueryFailed):
+        pipeline.ask("status of each rental", TODAY)
+
+
+def test_other_database_errors_do_not_refresh(monkeypatch: pytest.MonkeyPatch):
+    store = SqliteStateStore(None)
+    refresher = Refresher(store)
+    failure = QueryFailed("division by zero", sqlstate="22012")
+    pipeline, _ = build(
+        monkeypatch,
+        COMPLETE,
+        sql("select status from rental"),
+        database=Database(failure),
+        refresher=refresher,
+        store=store,
+    )
+    with pytest.raises(QueryFailed):
+        pipeline.ask("status of each rental", TODAY)
+    assert refresher.asked == []
+
+
+def test_a_conversation_is_kept_in_the_store(monkeypatch: pytest.MonkeyPatch):
+    rewritten = json.dumps({"standalone_question": "Status of rentals in May", "changed": True})
+    store = SqliteStateStore(None)
+    pipeline, client = build(
+        monkeypatch,
+        COMPLETE,
+        sql("select status from rental"),
+        rewritten,
+        COMPLETE,
+        sql("select status from rental"),
+        store=store,
+    )
+    pipeline.ask("status of each rental", TODAY, conversation_id="c1")
+    answer = pipeline.ask("and in May?", TODAY, conversation_id="c1")
+    assert isinstance(answer, Answer)
+    assert answer.standalone_question == "Status of rentals in May"
+    assert "status of each rental" in client.requests[2][-1].content
+    assert [turn.question for turn in store.turns("default", "c1", 10)] == [
+        "status of each rental",
+        "Status of rentals in May",
+    ]
+    assert store.turns("default", "other", 10) == []
+
+
+def test_a_clarification_is_not_added_to_the_conversation(monkeypatch: pytest.MonkeyPatch):
+    verdict = json.dumps({"status": "needs_clarification", "clarifying_question": "Which?"})
+    store = SqliteStateStore(None)
+    pipeline, _ = build(monkeypatch, verdict, store=store)
+    assert isinstance(pipeline.ask("the best", TODAY, conversation_id="c1"), Clarification)
+    assert store.turns("default", "c1", 10) == []
+
+
+def test_history_and_a_conversation_id_are_not_mixed(monkeypatch: pytest.MonkeyPatch):
+    pipeline, _ = build(monkeypatch)
+    with pytest.raises(ConfigError):
+        pipeline.ask("x", TODAY, history=[Turn(question="q", sql="select 1")], conversation_id="c")
+
+
+def test_the_trace_names_every_stage_and_holds_no_rows(monkeypatch: pytest.MonkeyPatch):
+    store = SqliteStateStore(None)
+    pipeline, _ = build(monkeypatch, COMPLETE, sql("select status from rental"), store=store)
+    answer = pipeline.ask("status of each rental", TODAY, caller="ana")
+    assert isinstance(answer, Answer)
+    trace = store.trace(answer.trace_id or "")
+    assert trace is not None
+    assert (trace.outcome, trace.caller) == ("answer", "ana")
+    assert trace.standalone_question == "status of each rental"
+    assert [span.name for span in trace.spans] == [
+        "rewrite",
+        "retrieve",
+        "completeness",
+        "generate",
+        "execute",
+        "result_checks",
+    ]
+    assert trace.spans[2].llm_calls == trace.spans[3].llm_calls == 1
+    assert trace.spans[4].outputs == {"rows": 1, "truncated": False}
+    assert ROW_VALUE not in trace.model_dump_json()
 
 
 def context(*allowed: str) -> GuardContext:

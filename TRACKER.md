@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 12 | in progress |
+| 2. SDK | 27 | 13 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -659,11 +659,16 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026, commit `12093f2`. The five tools, the dialect sheets and 25 patterns had moved in P2-09 with their tests. The patterns are one set written to run on both dialects; the integration test runs every pattern and dialect example on Postgres and MySQL (97 passed). Schema lookup tests cover hidden tables (same message as a missing one, not suggested for typos, links to them left out) and personal columns (values never shown). Found and fixed: the glossary permission check compared plain table names, so a term on a hidden `hr.staff` passed for a caller who may see `public.staff`. Hints are now compared with their schema; a hint whose tables can't be told is still left out.
 
 ### P2-13 · Pipeline and orchestrator
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** P2-12
 - **Steps:** stages and `ask()` per LLD 9.1, conversation store, traces, result checks.
 - **Done when:** pipeline tests with fakes cover: answer, clarification, guard retry then success, budget exceeded, empty result, logical warning, missing column triggering a refresh.
+- **Notes:** 22 Dec 2026. Most stages were in from P2-09; added the conversation store, traces and the refresh. 1524 unit and 637 integration tests pass. Decisions the LLD didn't cover, now in LLD 9.1:
+  - A turn stores the standalone question, not the typed one, and only answers become turns.
+  - Spans hold names, counts, flags and SQL only, and an error by its code. The trace is saved when `ask()` raises too.
+  - The refresh is a `SchemaRefresher` passed in, used once per question and only for a missing table or column. The ingestion-backed one is a P2-17 step: ingestion re-reads every table's structure but samples and describes only the changed ones, so it is close to "targeted" without new code.
+  - The schema refresh test renames a column between attempts and checks that the second prompt has the new name.
 
 ### P2-14 · Writes
 - **Status:** todo
@@ -683,14 +688,14 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Status:** todo
 - **Size:** S
 - **Depends on:** P2-13
-- **Steps:** trace spans in every stage, logging helpers, `print_trace()`.
+- **Steps:** trace spans in every stage, logging helpers, `print_trace()`. Spans per stage exist since P2-13; still missing in them are model and prompt versions.
 - **Done when:** the secret-leak test passes (LLD 17).
 
 ### P2-17 · Public client
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P2-14, P2-15, P2-16
-- **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples.
+- **Steps:** `DbSay` with `connect()`, `ingest()`, `ask()`, `approve()`, `execute_write()`, `refresh()`, `close()`, context manager; full docstrings with examples. Pass the pipeline a `SchemaRefresher` that re-runs ingestion (added from P2-13), and pass `retrieval.max_context_tokens` through to `PipelineConfig` (from P2-11a).
 - **Done when:** the README quickstart code runs as a test against Pagila.
 
 ### P2-18 · CLI

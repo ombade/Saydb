@@ -613,6 +613,12 @@ def ask(question: str, conversation_id: str | None, user: CallerContext) -> Answ
 
 Every stage records a span in the trace: inputs (scrubbed), outputs, model, prompt version, tokens, latency.
 
+Details the sketch leaves out:
+
+- Spans are `rewrite`, `retrieve`, `completeness`, `generate`, `execute`, `refresh` and `result_checks`, in the order they ran. Span values are names, counts, flags and SQL only (`TraceValue`), cut to 4,000 characters. A failed span keeps the error's code, never its message. The trace is saved also when `ask()` raises, with the error code as the outcome.
+- With a `conversation_id`, history comes from the store (the last 10 turns; the rewrite reads 6). Only an `Answer` adds a turn, and the turn holds the standalone question, so a later rewrite doesn't have to resolve it again. Passing both `history` and `conversation_id` raises `ConfigError`.
+- The refresh in 9.7 goes through a `SchemaRefresher` passed to the pipeline: `refresh(tables) -> Refreshed(catalog, retriever)`. It runs only for a missing table or column (`QueryFailed.missing_object`), at most once per question. Without a refresher the error is raised. The pipeline keeps the new catalog for later questions.
+
 ### 9.2 Rewrite
 
 Template `rewrite.v1.md`. Input: last N turns (default 6, each with question and final SQL), the new question. Output: `{"standalone_question": str, "changed": bool}`. If there is no history, return the question unchanged without an LLM call.
