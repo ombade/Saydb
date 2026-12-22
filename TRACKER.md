@@ -813,7 +813,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. Started before GATE-2 because the owner asked on 22 Dec for phase 3 to go on while they review phases 2 and 3 together; work is on `phase-3`, branched from `phase-2`. `apps/api` is the workspace package `dbsay_api`, type-checked with `--strict`. 20 tests: health, readiness, every error path, request ids, body limit (declared and chunked), CORS, settings. Found while testing: Starlette's catch-all exception handler answers and then re-raises, so the server logs the traceback, and its text could quote a DSN. A plain ASGI middleware (`CatchUnexpected`) catches it instead and logs only the type and path; the test runs with server exceptions raised to prove nothing escapes. Status codes and the API-only error codes are now in LLD 15. Settings come from `DBSAY_API_*` without pydantic-settings, to avoid a dependency for three fields.
 
 ### P3-02 · Platform database and RLS
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P3-01
 - **Steps:** tables from LLD 14.2 via Alembic; an owner role for migrations and an app role without `BYPASSRLS`; RLS on every tenant table; append-only grants on `audit_log`.
