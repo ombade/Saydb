@@ -879,7 +879,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. Decided outside the LLD, for the owner to review: the PRD wants the estimate confirmed before anything costs money, but the SDK only knows it after reading. So `POST /ingest` without `confirm` returns an estimate made from the table list and stored hashes (new SDK function `estimate_before_reading`, equal to `ingest()`'s own estimate when no values are sampled), and `confirm: true` starts the job. The job keeps to 1.5 × the confirmed model calls, because values read later make prompts longer; above that it keeps the tables without new descriptions. A start while a job is running returns that job. The ingestion handler now takes a `DatabaseOpener`, so it also runs in a single process. 8 API tests on Pagila: the estimate first with no job, a confirmed ingestion through Celery that reads, indexes and ends at 22 tables done (about 12 s), the running job returned again, cancel, analyst limits, other workspaces, an unknown job, and the cap with a model that must not be called. Two surprises. Progress is per stage, which the first version of the test assumed otherwise. "Unchanged" counts only described tables, so without a model a second estimate still lists every table to describe. The API has no model settings yet (`Services.llm`), so it doesn't describe tables until P3-10 adds them.
 
 ### P3-09 · Schema endpoints
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P3-08
 - **Steps:** view (permission-filtered), edit description and PII flags, confirm or remove inferred relationships.
