@@ -687,7 +687,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `Curator` in `retrieval/knowledge.py` holds the methods; P2-17 puts them on the client. Feedback is a field on the stored trace, so no new table. A verified query, typed in or promoted, must pass the guard as a read, and its tables come from the guard. Added `NotFound` (LLD 18) for a missing term, query or trace and for promoting an answer nobody marked correct. 10 unit tests; 1538 unit tests pass.
 
 ### P2-16 · Observability
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P2-13
 - **Steps:** trace spans in every stage, logging helpers, `print_trace()`. Spans per stage exist since P2-13; still missing in them are model and prompt versions.
