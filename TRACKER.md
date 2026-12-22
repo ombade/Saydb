@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 25 | 0 | not started |
+| 3. Full stack | 25 | 0 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -805,7 +805,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 Goal: the hosted product running locally: FastAPI backend with tenancy, workers on isolated networks, and the Next.js dashboard.
 
 ### P3-01 · API scaffold
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** GATE-2
 - **Steps:** `apps/api` with app factory, settings, `/healthz`, `/readyz`, error handler shape (LLD 15), request id middleware, OpenAPI at `/openapi.json`.
