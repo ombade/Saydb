@@ -13,6 +13,8 @@ from collections.abc import Callable
 from functools import partial
 from typing import get_args
 
+import psycopg
+
 from dbsay.adapters.base import DatabaseAdapter
 from dbsay.adapters.sql.mysql import MySQLAdapter
 from dbsay.adapters.sql.postgres import PostgresAdapter
@@ -59,17 +61,37 @@ def ingest_database(
         adapter = MySQLAdapter(partial(connect_mysql, settings))
     else:
         adapter = PostgresAdapter(partial(connect_postgres, settings, database))
+    return _ingest(database, adapter, SCHEMAS[database], cache, confirm)
+
+
+def ingest_copy(
+    name: str, connect: Callable[[], psycopg.Connection], *, cache: bool = True
+) -> IngestionReport:
+    """Ingest a throwaway Postgres copy of Pagila, filed under `name`.
+
+    Raises like ingest_database.
+    """
+    return _ingest(name, PostgresAdapter(connect), SCHEMAS["pagila"], cache, lambda _: True)
+
+
+def _ingest(
+    name: str,
+    adapter: DatabaseAdapter,
+    schemas: list[str] | None,
+    cache: bool,
+    confirm: Callable[[Estimate], bool],
+) -> IngestionReport:
     llm_config = load_llm_config()
     client: LLMClient = OpenAICompatClient(llm_config)
     if cache:
         client = CachedLLMClient(client, LLM_CACHE)
-    store = SqliteStateStore(STATE / f"{database}.sqlite")
-    with adapter.source(SCHEMAS[database]) as source:
+    store = SqliteStateStore(STATE / f"{name}.sqlite")
+    with adapter.source(schemas) as source:
         return ingest(
             source,
             store,
             FastEmbedder(),
-            database,
+            name,
             llm=client,
             model=llm_config.small_model,
             options=IngestionOptions(concurrency=1),
