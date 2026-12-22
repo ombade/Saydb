@@ -82,10 +82,7 @@ dbsay/
 │   └── reports/               # generated, gitignored except summaries
 ├── examples/                  # SDK examples: notebook, script, FastAPI; run by an integration test
 ├── scripts/                   # dev scripts: git hooks, gold-SQL checks, LLM smoke test
-├── notebooks/                 # phase 1, numbered, one idea each
-├── proto/                     # phase 1 helper code imported by notebooks, with tests
-│   ├── src/proto/
-│   └── tests/
+├── notebooks/                 # one idea each; archive/ holds phase 1's, which used proto/
 ├── packages/sdk/              # phase 2, the open-source library
 │   ├── src/dbsay/
 │   └── tests/
@@ -94,7 +91,7 @@ dbsay/
     └── web/                   # Next.js dashboard
 ```
 
-Rule: phase 1 code lives in `proto/` and `notebooks/`. Phase 2 moves the proven pieces of `proto/` into `packages/sdk/` behind the interfaces in section 6, with tests moved along. `proto/` is deleted at the end of phase 2 (task P2-24), so nothing depends on it later.
+Phase 1 code lived in `proto/` and `notebooks/`. Phase 2 moved the proven pieces into `packages/sdk/` behind the interfaces in section 6, with their tests, and deleted `proto/` (P2-24). The phase 1 notebooks are kept in `notebooks/archive/` as a record.
 
 ---
 

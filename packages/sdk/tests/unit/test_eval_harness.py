@@ -161,7 +161,7 @@ def test_system_never_sees_the_gold_answer():
 def test_system_from_a_module():
     options = SystemOptions(load_dataset("pagila"))
     assert load_system("dbsay.evals.systems:gold_system", options).info.name == "gold"
-    for name in ("baseline", "dbsay.evals.systems:nothing", "proto.nothing:system"):
+    for name in ("baseline", "dbsay.evals.systems:nothing", "nowhere.nothing:system"):
         with pytest.raises(ValueError, match=name):
             load_system(name, options)
 

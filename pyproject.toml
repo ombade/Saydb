@@ -3,7 +3,7 @@ name = "dbsay-workspace"
 version = "0.0.0"
 description = "Workspace root for dbsay. Not published."
 requires-python = ">=3.12"
-dependencies = ["proto", "dbsay[cli,evals,mysql]"]
+dependencies = ["dbsay[cli,evals,mysql]"]
 
 [dependency-groups]
 dev = [
@@ -29,10 +29,9 @@ package = false
 
 # apps/api joins in P3-01.
 [tool.uv.workspace]
-members = ["proto", "packages/sdk"]
+members = ["packages/sdk"]
 
 [tool.uv.sources]
-proto = { workspace = true }
 dbsay = { workspace = true }
 
 [tool.ruff]
@@ -54,7 +53,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "ANN"]
 # Strict mode can't be set per module here, so `make typecheck` runs `mypy --strict` on the SDK.
 [tool.mypy]
 python_version = "3.12"
-mypy_path = "proto/src:packages/sdk/src:packages/sdk/tests"
+mypy_path = "packages/sdk/src:packages/sdk/tests"
 warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true

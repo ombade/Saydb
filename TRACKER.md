@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 29 | 22 | in progress |
+| 2. SDK | 29 | 23 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -770,11 +770,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. Blocked on the owner action. Done so far: `.github/workflows/release.yml`. A tag with only numbers (`v0.1.0`) publishes to TestPyPI and then to PyPI behind the `pypi` environment; any other tag (`v0.1.0rc1`) stops after TestPyPI. The build job fails if the tag doesn't match the version in `packages/sdk/pyproject.toml` (`scripts/package_version.py`), and a unit test keeps `dbsay.__version__` equal to it. Added project URLs for the PyPI page. Left to do once trusted publishing is set up: set the version to `0.1.0rc1`, tag, push the tag, install in a fresh venv and time the quickstart.
 
 ### P2-24 · Remove proto
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-19a
 - **Steps:** delete `proto/`; move phase 1 notebooks to `notebooks/archive/` with a note that they used the prototype; keep new notebooks on the SDK.
 - **Done when:** nothing imports `proto`; CI green.
+- **Notes:** 22 Dec 2026. `proto/` deleted and dropped from the uv workspace, mypy path and Makefile. The six phase 1 notebooks moved unchanged to `notebooks/archive/`; `notebooks/README.md` says they imported `proto` and no longer run as written, and maps each import to its place in `dbsay.evals`. They weren't rewritten, so their Result cells stay a record of what was measured with that code. No Python file imports `proto`. 2202 unit and integration tests pass; coverage unchanged (guard 98.7%, security 98.5%, writes 98.3%, rest 95.3%).
 
 ### P2-25 · Phase 2 report
 - **Status:** todo
