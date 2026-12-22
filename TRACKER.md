@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 25 | 4 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 25 | 5 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -839,11 +839,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. Built to ADR 0005. The owner action (a GitHub OAuth app, callback `http://localhost:5173/api/v1/auth/github/callback`) is still open; it is needed only to sign in by hand, which P3-17 checks. Tests use a fake GitHub behind the `GitHubOAuth` protocol, so they reach no network. 10 token unit tests (expired, other secret, `alg: none`, other audience, unknown role, garbage) and 17 integration tests on a fresh platform database: first sign-in creates a workspace with the person as admin, a second sign-in reuses it, cookie is HttpOnly, SameSite=Lax and Secure in production, wrong or missing OAuth state refused, no session, expired and forged sessions refused, analyst refused on an admin route, a removed member loses access on the next request (the role is read from the database each time, not from the token), a change without `X-Requested-With: dbsay` refused, switching to a foreign tenant refused, logout, test login off by default and impossible in production. The CSRF check is a dependency of the whole app rather than of each router, so a route added later can't miss it. Settings refuse a JWT secret under 32 characters. New dependencies of apps/api: PyJWT (signing and checking tokens, with the algorithm pinned) and httpx (the GitHub calls).
 
 ### P3-05 · Credential storage
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P3-02
 - **Steps:** tenant data keys, DSN encryption with associated data, a rotation script for the master key.
 - **Done when:** a DSN encrypted for one connection fails to decrypt when moved to another row.
+- **Notes:** 22 Dec 2026. `dbsay_api/credentials.py` and `dbsay_api/rotate_master_key.py` on top of the SDK's `security/crypto.py`. 7 integration tests: opens where sealed, stored bytes hold neither the password nor the host, a DSN moved to another connection row fails, the read DSN doesn't open as the write DSN, a DSN doesn't open in another tenant, rotation moves every tenant to the new key and the old key stops working, and rotation changes nothing when one tenant's key doesn't unwrap. Rotation runs as the database admin, since `FORCE ROW LEVEL SECURITY` hides other tenants even from the table owner; that is an operator task, not something the API can do.
 
 ### P3-06 · Job runners and executor isolation
 - **Status:** todo

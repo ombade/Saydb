@@ -9,4 +9,5 @@ class PlatformUrls:
 
     owner: str = field(repr=False)
     app: str = field(repr=False)
+    admin: str = field(repr=False)
     name: str

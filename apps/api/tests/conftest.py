@@ -55,6 +55,7 @@ def platform_database() -> Iterator[PlatformUrls]:
         yield PlatformUrls(
             owner=_url("dbsay_owner", str(values["DBSAY_PLATFORM_OWNER_PASSWORD"]), port, name),
             app=_url("dbsay_app", str(values["DBSAY_PLATFORM_APP_PASSWORD"]), port, name),
+            admin=_url("postgres", admin_password, port, name),
             name=name,
         )
     finally:
