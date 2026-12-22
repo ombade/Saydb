@@ -727,7 +727,7 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** Blocked: the evals are on hold since 18 Dec 2026, and phase 1 has no full numbers to compare with yet (P1-08 baseline only). Split from P2-19 on 22 Dec 2026.
 
 ### P2-20 · CI for the package
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P2-19a
 - **Steps:** matrix Python 3.12 and 3.13, coverage gates (LLD 20), build and `twine check`, pip-audit.
