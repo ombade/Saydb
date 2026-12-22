@@ -112,7 +112,7 @@ def test_schema_without_tables_is_empty(sakila: pymysql.Connection, pagila: psyc
 
 
 def test_slow_column_gives_nothing(pagila: psycopg.Connection, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr("dbsay.ingestion.sampling.SAMPLE_TIMEOUT_MS", 1)
+    monkeypatch.setattr("dbsay.adapters.sql.postgres.SAMPLE_TIMEOUT_MS", 1)
     reader = PostgresValueReader(pagila)
     view = TableRef(schema="public", name="actor_info")
     assert reader.first_values(view, "film_info", 200) == []
