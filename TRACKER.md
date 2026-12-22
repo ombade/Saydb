@@ -822,7 +822,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. New compose service `platform` (pgvector image, port 55434) with roles `dbsay_owner` and `dbsay_app`; their passwords come from `scripts/init_env.py`. Migration 0001 creates the 18 tables, policies and grants; deviations from the LLD sketch are listed in LLD 14.2 (store tables keep the SDK record as jsonb, chunks keyed by the SDK chunk id, `app_tenant()` with `nullif` because a finished `SET LOCAL` leaves an empty string that a cast would reject). 13 integration tests, each module on a fresh database: forged tenant id on insert and on update, another tenant's rows invisible and unchangeable, no tenant means no rows, the setting doesn't outlive its transaction, audit log append-only, app role not owner and without BYPASSRLS, can't disable RLS, every table with `tenant_id` has a forced policy, migrations down and up. New dependencies of apps/api: SQLAlchemy 2 (Core) and Alembic, both named in LLD 2. Two test folders now have a `conftest.py`, so mypy checks `apps/api/tests` in its own call.
 
 ### P3-03 · Postgres state store
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-02
 - **Steps:** `PostgresStateStore` implementing the SDK protocol with tenancy.
