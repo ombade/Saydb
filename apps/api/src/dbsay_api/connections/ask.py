@@ -21,7 +21,7 @@ from uuid import UUID, uuid4
 
 from dbsay import DbSay, DbSayConfig
 from dbsay.adapters.base import ConnectionInfo
-from dbsay.errors import ConfigError, DbSayError, NotFound
+from dbsay.errors import ConfigError, DbSayError, NotFound, StateStoreFailed
 from dbsay.ids import new_id
 from dbsay.ingestion.pipeline import ready_version
 from dbsay.models import TableRef
@@ -29,11 +29,13 @@ from dbsay.observability.trace import Span
 from dbsay.types import Answer, Clarification, Refusal, WriteProposal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import Connection, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from dbsay_api.auth.dependencies import Principal, engine_of
 from dbsay_api.connections.records import get_connection
 from dbsay_api.connections.schema import visible_tables
 from dbsay_api.credentials import load_sealed_connection
+from dbsay_api.limits import record_usage, reserve_question, utc_day
 from dbsay_api.platform_db import tenant_transaction
 from dbsay_api.services import Services
 from dbsay_api.store import PostgresStateStore
@@ -99,20 +101,37 @@ def prepare_question(
         connection_name=connection_row.id,
     )
     trace_id = new_id()
+    reserve_question(engine, principal.tenant_id, found.settings, utc_day(found.clock()))
 
     def run(on_step: Callable[[Span], None]) -> Result:
-        return client.ask(
-            request.question,
-            conversation_id=conversation,
-            timezone=request.timezone,
-            caller=principal.user_id,
-            allowed_tables=_refs(visible),
-            on_step=on_step,
-            trace_id=trace_id,
-        )
+        try:
+            return client.ask(
+                request.question,
+                conversation_id=conversation,
+                timezone=request.timezone,
+                caller=principal.user_id,
+                allowed_tables=_refs(visible),
+                on_step=on_step,
+                trace_id=trace_id,
+            )
+        finally:
+            _count_usage(found, principal, store, trace_id)
 
     started = {"trace_id": trace_id, "conversation_id": conversation}
     return stream_events(run, started, on_close=adapter.close)
+
+
+def _count_usage(
+    found: Services, principal: Principal, store: PostgresStateStore, trace_id: str
+) -> None:
+    """Add the question's tokens to today's budget. A failure here must not turn an answer into
+    an error, so it is logged instead."""
+    try:
+        trace = store.trace(trace_id)
+        if trace is not None:
+            record_usage(engine_of(found), principal.tenant_id, trace, utc_day(found.clock()))
+    except (SQLAlchemyError, StateStoreFailed) as error:
+        logger.warning("usage not recorded", extra={"trace_id": trace_id, "error": type(error)})
 
 
 def stream_events(

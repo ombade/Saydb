@@ -927,7 +927,7 @@ Prompts: `rewrite`, `completeness`, `describe_tables`, `generate_system`, `gener
 
 `QuestionBudget` counts LLM calls, tool calls, tokens and time. `charge()` raises `BudgetExceeded` with which limit was hit. The orchestrator turns that into a clean error to the caller with what was done so far in the trace.
 
-`TenantBudget` (phase 3): daily counters in the platform database, checked before each question.
+`TenantBudget` (phase 3): daily counters in the platform database, checked before each question. In the API this is `dbsay_api/limits.py`: one statement both checks the limits and counts the question in `usage_daily` (UTC day), so two questions at once can't both take the last one. Model calls and tokens are added from the trace when the question finishes, so the question that crosses the token limit still completes and the next one gets `budget_exceeded` (429). Limits come from `DBSAY_API_DAILY_QUESTIONS` (1000) and `DBSAY_API_DAILY_TOKENS` (5,000,000), the same for every workspace for now.
 
 ### 13.3 Rate limits and retries
 
@@ -1087,7 +1087,7 @@ The body is `{question, conversation_id?, timezone}`; without `conversation_id` 
 
 Auth (ADR 0005): the API runs GitHub sign-in itself (`GET /v1/auth/github/start`, `GET /v1/auth/github/callback`, `POST /v1/auth/logout`, `POST /v1/auth/tenant`) and sets a short-lived HS256 JWT with `sub`, `tenant_id`, `role` in an httpOnly, `SameSite=Lax` cookie (`Secure` outside local development). A bearer header with the same token is accepted for scripts and tests. Requests that change something need `X-Requested-With: dbsay`. A FastAPI dependency verifies the token, loads the membership, and opens the tenant-scoped transaction. The dashboard reaches the API on its own origin under `/api` (Vite proxy, compose `web`, Vercel rewrite), so it needs no CORS.
 
-Rate limits: per user and per IP with a token bucket in Redis (in memory in demo mode). Tenant daily budget checked before `/ask`.
+Rate limits: per user and per IP with a token bucket in Redis (in memory in demo mode). Tenant daily budget checked before `/ask`. Both buckets apply to `/ask` only, before any lookup. Capacity equals the per-minute rate (`DBSAY_API_QUESTIONS_PER_MINUTE_USER`, 20; `..._ADDRESS`, 60). The Redis bucket is a Lua script, so take-and-refill is atomic across API processes. A refusal is `rate_limited` (429) with a `Retry-After` header. The address is hashed before it becomes a key; behind a proxy, uvicorn needs `--proxy-headers` and `--forwarded-allow-ips` for the address to be the client's.
 
 ### 15.1 Phase 3 process layout
 

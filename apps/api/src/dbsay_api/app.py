@@ -1,6 +1,7 @@
 """The app factory."""
 
 import os
+import time
 from collections.abc import Sequence
 
 from dbsay.config import LLMConfig
@@ -22,6 +23,7 @@ from dbsay_api.errors import install_error_handlers
 from dbsay_api.feedback import feedback_router
 from dbsay_api.health import ReadinessCheck, health_router
 from dbsay_api.jobs import jobs_router
+from dbsay_api.limits import MemoryBuckets, RedisBuckets, TokenBuckets
 from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId
 from dbsay_api.platform_db import engine_for
 from dbsay_api.services import Services
@@ -59,7 +61,15 @@ def services_from(settings: ApiSettings) -> Services:
         embedder=embedder,
         llm=llm,
         llm_config=llm_config,
+        buckets=_buckets(settings),
     )
+
+
+def _buckets(settings: ApiSettings) -> TokenBuckets:
+    """Shared in Redis when there is one; wall-clock time, since every process must agree."""
+    if settings.redis_url is None:
+        return MemoryBuckets(time.monotonic)
+    return RedisBuckets(Redis.from_url(settings.redis_url.get_secret_value()), time.time)
 
 
 def _embedder(settings: ApiSettings) -> Embedder:

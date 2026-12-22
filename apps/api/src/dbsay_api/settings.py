@@ -6,7 +6,7 @@ from typing import Literal, Self
 
 from dbsay.config import EgressConfig, LLMConfig
 from dbsay.errors import ConfigError
-from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
 PREFIX = "DBSAY_API_"
 
@@ -21,6 +21,9 @@ class ApiSettings(BaseModel):
     `egress_*` limit where a single-process setup connects; the executor reads the same
     variables. `refuse_insecure_credentials` turns the warning about a read credential that can
     change data into a refusal (PRD section 4).
+
+    Limits on questions: a token bucket per member and per client address (`questions_per_minute_*`,
+    which is also the burst), and a daily budget per workspace (`daily_*`, reset at midnight UTC).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -44,6 +47,10 @@ class ApiSettings(BaseModel):
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
     llm_small_model: str | None = None
+    questions_per_minute_user: int = Field(default=20, ge=1)
+    questions_per_minute_address: int = Field(default=60, ge=1)
+    daily_questions: int = Field(default=1_000, ge=1)
+    daily_tokens: int = Field(default=5_000_000, ge=1)
 
     @model_validator(mode="after")
     def _safe_for_production(self) -> Self:

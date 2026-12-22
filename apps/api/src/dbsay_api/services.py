@@ -1,5 +1,6 @@
 """What the routes depend on, built once per app and kept on `app.state.services`."""
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -13,6 +14,7 @@ from sqlalchemy import Engine
 
 from dbsay_api.auth.github import GitHubOAuth
 from dbsay_api.databases import DatabaseOpener
+from dbsay_api.limits import MemoryBuckets, TokenBuckets
 from dbsay_api.settings import ApiSettings
 from dbsay_api.worker.jobs import JobRunners
 
@@ -35,6 +37,7 @@ class Services:
     llm: LLMClient | None = None  # without one, no questions and no table descriptions
     llm_config: LLMConfig | None = None  # the model names `llm` is called with
     clock: Callable[[], datetime] = field(default=utc_now)
+    buckets: TokenBuckets = field(default_factory=lambda: MemoryBuckets(time.monotonic))
 
 
 def services(request: Request) -> Services:

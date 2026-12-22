@@ -39,6 +39,7 @@ STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "sign_in_failed": HTTPStatus.BAD_REQUEST,
     "invalid_request": HTTPStatus.UNPROCESSABLE_ENTITY,
     "already_exists": HTTPStatus.CONFLICT,
+    "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
 }
 
 
@@ -80,8 +81,12 @@ def _sdk_error(_: Request, error: Exception) -> JSONResponse:
     status = STATUS_BY_CODE.get(error.code, HTTPStatus.INTERNAL_SERVER_ERROR)
     details = {"hint": error.hint} if error.hint else {}
     trace_id = getattr(error, "trace_id", None)
+    retry_after = getattr(error, "retry_after_s", None)
+    headers = {"retry-after": str(retry_after)} if retry_after is not None else None
     return JSONResponse(
-        error_body(error.code, error.message, details, trace_id), status_code=status
+        error_body(error.code, error.message, details, trace_id),
+        status_code=status,
+        headers=headers,
     )
 
 

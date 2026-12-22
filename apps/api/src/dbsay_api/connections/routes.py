@@ -4,7 +4,7 @@ from typing import Annotated
 
 from dbsay.embeddings.base import Embedder
 from dbsay.errors import ConfigError
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import Connection
 
@@ -58,6 +58,7 @@ from dbsay_api.connections.schema import (
 )
 from dbsay_api.databases import DatabaseOpener
 from dbsay_api.jobs import jobs_of
+from dbsay_api.limits import check_rate
 from dbsay_api.services import Services, services
 
 Found = Annotated[Services, Depends(services)]
@@ -157,9 +158,17 @@ def connections_router() -> APIRouter:
 
     @router.post("/{connection_id}/ask")
     def ask(
-        connection_id: str, request: AskRequest, principal: CurrentPrincipal, found: Found
+        connection_id: str,
+        request: AskRequest,
+        principal: CurrentPrincipal,
+        found: Found,
+        http: Request,
     ) -> StreamingResponse:
-        """Answer a question as server-sent events; see dbsay_api.connections.ask."""
+        """Answer a question as server-sent events; see dbsay_api.connections.ask.
+
+        Rate limits come first, before any lookup, then the workspace's daily budget."""
+        address = http.client.host if http.client else "unknown"
+        check_rate(found.buckets, found.settings, principal.user_id, address)
         events = prepare_question(found, principal, connection_id, request)
         return StreamingResponse(
             events,
