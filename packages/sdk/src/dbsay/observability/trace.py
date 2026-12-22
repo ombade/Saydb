@@ -1,14 +1,16 @@
 """What happened while a question was answered (LLD 17)."""
 
+import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, Protocol, TextIO
 
 from pydantic import Field
 
 from dbsay.models import Frozen
+from dbsay.observability.logging import log_fields
 
 
 class Span(Frozen):
@@ -20,6 +22,7 @@ class Span(Frozen):
     inputs: dict[str, Any] = Field(default_factory=dict)
     outputs: dict[str, Any] = Field(default_factory=dict)
     prompts: tuple[str, ...] = ()
+    models: tuple[str, ...] = ()
     llm_calls: int = 0
     tool_calls: int = 0
     input_tokens: int = 0
@@ -70,6 +73,15 @@ class TraceRecorder:
         self._clock = clock
         self._timer = timer
         self._spans: list[Span] = []
+        self._open: list[tuple[dict[str, None], dict[str, None]]] = []  # prompts, models
+
+    def record_call(self, model: str, prompts: tuple[str, ...]) -> None:
+        """Note a model call in the span that is open, if any."""
+        if self._open:
+            open_prompts, open_models = self._open[-1]
+            open_prompts.update(dict.fromkeys(prompts))
+            if model:
+                open_models[model] = None
 
     @property
     def spans(self) -> tuple[Span, ...]:
@@ -90,13 +102,17 @@ class TraceRecorder:
         started_at, start = self._clock(), self._timer()
         outputs: dict[str, TraceValue] = {}
         error: str | None = None
+        calls: tuple[dict[str, None], dict[str, None]] = ({}, {})
+        self._open.append(calls)
         try:
-            yield outputs
+            with log_fields(stage=name):
+                yield outputs
         except Exception as raised:
             # Only the code: the message of a database error may hold values.
             error = getattr(raised, "code", type(raised).__name__)
             raise
         finally:
+            self._open.pop()
             self._spans.append(
                 Span(
                     name=name,
@@ -104,6 +120,8 @@ class TraceRecorder:
                     duration_ms=(self._timer() - start) * 1000,
                     inputs=_cut(inputs),
                     outputs=_cut(outputs),
+                    prompts=tuple(calls[0]),
+                    models=tuple(calls[1]),
                     llm_calls=usage.llm_calls - before[0],
                     tool_calls=usage.tool_calls - before[1],
                     input_tokens=usage.input_tokens - before[2],
@@ -124,3 +142,28 @@ def _cut_text[Value](value: Value) -> Value | str:
     if isinstance(value, str) and len(value) > MAX_FIELD_CHARACTERS:
         return value[:MAX_FIELD_CHARACTERS] + "..."
     return value
+
+
+def format_trace(trace: Trace) -> str:
+    """The trace as an indented tree, one line per span, for a terminal or a notebook."""
+    head = f"trace {trace.id}  {trace.outcome}  caller={trace.caller}"
+    lines = [head, f"  question: {trace.question}"]
+    if trace.standalone_question and trace.standalone_question != trace.question:
+        lines.append(f"  standalone: {trace.standalone_question}")
+    if trace.feedback is not None:
+        lines.append(f"  feedback: {'correct' if trace.feedback else 'wrong'}")
+    for span in trace.spans:
+        cost = f"{span.llm_calls} calls, {span.input_tokens}+{span.output_tokens} tokens"
+        error = f"  error={span.error}" if span.error else ""
+        lines.append(f"  - {span.name}  {span.duration_ms:.0f} ms  {cost}{error}")
+        if span.models or span.prompts:
+            lines.append(
+                f"      model: {', '.join(span.models)}  prompts: {', '.join(span.prompts)}"
+            )
+        lines += [f"      {key}: {value}" for key, value in {**span.inputs, **span.outputs}.items()]
+    return "\n".join(lines)
+
+
+def print_trace(trace: Trace, stream: TextIO | None = None) -> None:
+    """Write format_trace() to `stream`, standard output by default."""
+    (stream or sys.stdout).write(format_trace(trace) + "\n")

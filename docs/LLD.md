@@ -1101,7 +1101,9 @@ Demo extras (phase 4): a banner explaining it's a demo, a "try these" list of sa
 
 `Trace`: id, created_at, caller, question, standalone question, outcome, spans, feedback (the asker's verdict, `None` until given). `Span`: name, start, end, inputs (scrubbed, truncated to 4 KB), outputs (same), model, prompt version, tokens in/out, error. Saved for every question in the state store. Notebooks and the CLI can print a trace as a tree (`dbsay trace <id>`).
 
-Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3), `stage`. Never log DSNs, keys, rows, or unscrubbed errors. A unit test greps captured logs from a full fake run for known secret values.
+Spans list the prompt labels and models of the calls made inside them; the pipeline wraps the LLM client per question to note them. `format_trace()` and `print_trace()` print a trace as a tree.
+
+Log fields on every log line: `trace_id`, `connection_id`, `tenant_id` (phase 3), `stage`. `observability/logging.py` keeps them in a context variable, set by `ask()` and by each span; the `TraceFields` filter copies them onto records of any handler it is added to. dbsay never configures handlers itself. Never log DSNs, keys, rows, or unscrubbed errors. A unit test greps captured logs from a full fake run for known secret values.
 
 ---
 

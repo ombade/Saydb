@@ -1,13 +1,14 @@
 """The whole pipeline with a scripted model and a fake database."""
 
 import json
+import logging
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from dbsay.adapters.base import ReadResult
-from dbsay.config import BudgetConfig
+from dbsay.config import BudgetConfig, DbSayConfig, LLMConfig
 from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.errors import (
     BudgetExceeded,
@@ -21,6 +22,7 @@ from dbsay.guard import GuardContext
 from dbsay.ingestion.pipeline import ingest
 from dbsay.llm import FakeLLMClient, QuestionBudget
 from dbsay.models import GlossaryTerm, RawColumn, RawTable, TableRecord, TableRef, Turn
+from dbsay.observability.logging import TraceFields
 from dbsay.pipeline.generate import Example, Refusal
 from dbsay.pipeline.orchestrator import (
     Answer,
@@ -39,6 +41,7 @@ from dbsay.writes.flow import WriteFlow
 from dbsay.writes.models import WritePreview, WriteState
 from proto.evals.dataset import load_dataset, load_verified_queries
 from proto.evals.leakage import find_leaks
+from pydantic import SecretStr
 
 pytestmark = pytest.mark.unit
 
@@ -416,6 +419,7 @@ class WritableDatabase(Database):
     """Previews one affected row and records each write it is asked to run."""
 
     writes_enabled = True
+    sample: dict[str, Any] = {"rental_id": "7"}  # noqa: RUF012
 
     def __init__(self) -> None:
         super().__init__()
@@ -425,7 +429,7 @@ class WritableDatabase(Database):
     def preview_write(self, guarded: Any, context: Any, limits: Any) -> tuple[WritePreview, str]:
         self.previewed.append(guarded.sql)
         preview = WritePreview(
-            affected_rows=1, sample_rows=({"rental_id": "7"},), cascades=(), triggers=()
+            affected_rows=1, sample_rows=(self.sample,), cascades=(), triggers=()
         )
         return preview, "ids-hash"
 
@@ -496,6 +500,89 @@ def test_without_writes_a_change_is_never_offered_or_accepted(monkeypatch: pytes
     assert database.previewed == database.written == []
     with pytest.raises(WritesDisabled):
         pipeline.approve_write("any", "ana", "hash")
+
+
+def test_spans_name_the_model_and_prompts(monkeypatch: pytest.MonkeyPatch):
+    store = SqliteStateStore(None)
+    pipeline, _ = build(monkeypatch, COMPLETE, sql("select status from rental"), store=store)
+    answer = pipeline.ask("status of each rental", TODAY)
+    trace = store.trace(answer.trace_id or "")
+    assert trace is not None
+    spans = {span.name: span for span in trace.spans}
+    assert spans["completeness"].prompts == ("completeness.v1",)
+    assert spans["generate"].prompts == ("generate_system.v1", "generate_user.v1")
+    assert spans["generate"].models
+    assert spans["execute"].prompts == spans["execute"].models == ()
+
+
+def test_log_lines_carry_the_trace_and_the_stage(monkeypatch: pytest.MonkeyPatch):
+    records: list[logging.LogRecord] = []
+
+    class Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            records.append(record)
+
+    handler = Keep()
+    handler.addFilter(TraceFields())
+    logging.getLogger("dbsay").addHandler(handler)
+    logging.getLogger("dbsay").setLevel(logging.DEBUG)
+    try:
+        store = SqliteStateStore(None)
+        pipeline, _ = build(
+            monkeypatch,
+            COMPLETE,
+            sql("select wrong from rental"),
+            sql("select status from rental"),
+            store=store,
+        )
+        answer = pipeline.ask("status of each rental", TODAY)
+    finally:
+        logging.getLogger("dbsay").removeHandler(handler)
+    retry = next(record for record in records if record.getMessage() == "unusable answer")
+    assert retry.trace_id == answer.trace_id  # type: ignore[attr-defined]
+    assert retry.connection_id == "default"  # type: ignore[attr-defined]
+    assert retry.stage == "generate"  # type: ignore[attr-defined]
+
+
+PLANTED_PASSWORD = "planted-password-4711"  # noqa: S105  a value to search for
+PLANTED_KEY = "planted-api-key-4711"  # gitleaks:allow
+PERSONAL = "mary.smith@example.com"
+
+
+class LeakyDatabase(WritableDatabase):
+    sample = {"rental_id": "7", "email": PERSONAL}  # noqa: RUF012
+
+
+def test_no_secret_or_row_reaches_logs_traces_or_repr(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """LLD 17: a full fake run, then a search of everything it logged and stored for secrets."""
+    caplog.set_level(logging.DEBUG, logger="dbsay")
+    config = DbSayConfig(
+        read_dsn=SecretStr(f"postgresql://dbsay_read:{PLANTED_PASSWORD}@db.example/pagila"),
+        write_dsn=SecretStr(f"postgresql://dbsay_write:{PLANTED_PASSWORD}@db.example/pagila"),
+        llm=LLMConfig(base_url="https://llm.example/v1", api_key=SecretStr(PLANTED_KEY), model="m"),
+    )
+    store, database = SqliteStateStore(None), LeakyDatabase()
+    database.errors = [QueryFailed(f"connection to {config.read_dsn.get_secret_value()} lost")]
+    replies = [
+        *(COMPLETE, sql("select wrong from rental"), sql("select status from rental")),
+        *(COMPLETE, sql("select status from rental")),
+        *(COMPLETE, sql(CHANGE)),
+    ]
+    pipeline, _ = build(monkeypatch, *replies, database=database, store=store, writes=True)
+    with pytest.raises(QueryFailed):
+        pipeline.ask("status of each rental", TODAY)
+    pipeline.ask("status of each rental", TODAY)
+    pipeline.ask("close rental 7", TODAY)
+
+    traces = store.latest_traces("default", 10)
+    assert [trace.outcome for trace in traces] == ["write_proposal", "answer", "query_failed"]
+    logged = caplog.text + "".join(str(vars(record)) for record in caplog.records)
+    seen = logged + "".join(trace.model_dump_json() for trace in traces)
+    seen += repr(config) + str(config) + repr(config.llm)
+    for secret in (PLANTED_PASSWORD, PLANTED_KEY, PERSONAL, ROW_VALUE):
+        assert secret not in seen
 
 
 def context(*allowed: str) -> GuardContext:

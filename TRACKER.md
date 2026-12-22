@@ -18,7 +18,7 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 10 | open |
 | 1. Notebook | 21 | 11 | passed, evals on hold |
-| 2. SDK | 27 | 15 | in progress |
+| 2. SDK | 27 | 16 | in progress |
 | 3. Full stack | 25 | 0 | not started |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
@@ -687,11 +687,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Notes:** 22 Dec 2026. `Curator` in `retrieval/knowledge.py` holds the methods; P2-17 puts them on the client. Feedback is a field on the stored trace, so no new table. A verified query, typed in or promoted, must pass the guard as a read, and its tables come from the guard. Added `NotFound` (LLD 18) for a missing term, query or trace and for promoting an answer nobody marked correct. 10 unit tests; 1538 unit tests pass.
 
 ### P2-16 · Observability
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P2-13
 - **Steps:** trace spans in every stage, logging helpers, `print_trace()`. Spans per stage exist since P2-13; still missing in them are model and prompt versions.
 - **Done when:** the secret-leak test passes (LLD 17).
+- **Notes:** 22 Dec 2026. Spans now carry the prompt labels and models of their calls. Log fields live in a context variable (the one piece of module state in the SDK; it holds nothing between questions), and `TraceFields` copies them onto records for any handler. `format_trace()`/`print_trace()` write to a stream, not `print`. The leak test runs a failing query whose error holds the DSN, a guard retry, an answer and a write whose preview holds an email address, then searches captured logs, record attributes, every trace and the config repr for the planted password, API key, email and result value. 1543 unit tests pass.
 
 ### P2-17 · Public client
 - **Status:** todo

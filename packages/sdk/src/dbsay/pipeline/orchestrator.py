@@ -7,14 +7,17 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
+
+from pydantic import BaseModel
 
 from dbsay.adapters.base import DatabaseAdapter, ReadLimits, ReadResult
 from dbsay.errors import ConfigError, QueryFailed, WritesDisabled
 from dbsay.guard import GuardContext
 from dbsay.guard.fanout import KeyFacts
 from dbsay.ids import new_id
-from dbsay.llm import LLMClient, QuestionBudget
+from dbsay.llm import LLMClient, LLMResponse, Message, QuestionBudget, ToolSpec
+from dbsay.llm.base import prompts_used
 from dbsay.models import (
     ColumnProfile,
     Dialect,
@@ -24,6 +27,7 @@ from dbsay.models import (
     TableRef,
     Turn,
 )
+from dbsay.observability.logging import log_fields
 from dbsay.observability.trace import Trace, TraceRecorder
 from dbsay.pipeline.conversation import Conversation
 from dbsay.pipeline.generate import Draft, Knowledge, Question, Refusal, generate
@@ -168,6 +172,33 @@ class SchemaRefresher(Protocol):
 Outcome = Answer | Clarification | Refusal | WriteProposal
 
 
+class _RecordingClient:
+    """Passes calls through and notes each reply's model and prompts in the open span."""
+
+    def __init__(self, client: LLMClient, recorder: TraceRecorder) -> None:
+        self._client = client
+        self._recorder = recorder
+
+    @property
+    def identity(self) -> dict[str, Any]:
+        return self._client.identity
+
+    def complete(
+        self,
+        messages: list[Message],
+        *,
+        budget: QuestionBudget,
+        tools: list[ToolSpec] | None = None,
+        response_schema: type[BaseModel] | None = None,
+        model: str | None = None,
+    ) -> LLMResponse:
+        response = self._client.complete(
+            messages, budget=budget, tools=tools, response_schema=response_schema, model=model
+        )
+        self._recorder.record_call(response.model, response.prompts or prompts_used(messages))
+        return response
+
+
 @dataclass(frozen=True)
 class PipelineConfig:
     model: str | None = None  # None means the client's default
@@ -249,9 +280,10 @@ class Pipeline:
             question=question,
         )
         try:
-            outcome = self._answer(
-                question, calendar, history, allowed_tables, budget, recorder, caller
-            )
+            with log_fields(trace_id=trace.id, connection_id=self._config.connection_id):
+                outcome = self._answer(
+                    question, calendar, history, allowed_tables, budget, recorder, caller
+                )
         except Exception as error:
             self._save_trace(trace, recorder, getattr(error, "code", "internal_error"))
             raise
@@ -356,7 +388,7 @@ class Pipeline:
         for attempt in (1, 2):
             context = replace(self._context, allowed_tables=allowed_tables)
             with recorder.span("generate", attempt=attempt) as outputs:
-                draft = self._generate(prepared, calendar, assumptions, context, budget)
+                draft = self._generate(prepared, calendar, assumptions, context, budget, recorder)
                 outputs["outcome"] = _kind(draft)
                 if isinstance(draft, Draft):
                     outputs["sql"] = draft.sql
@@ -444,9 +476,10 @@ class Pipeline:
         config = self._config
         budget = budget or QuestionBudget()
         recorder = recorder or TraceRecorder(budget)
+        client = _RecordingClient(self._client, recorder)
         context = replace(self._context, allowed_tables=allowed_tables)
         with recorder.span("rewrite", history_turns=len(history)) as outputs:
-            standalone = rewrite(self._client, question, history, budget, config.small_model)
+            standalone = rewrite(client, question, history, budget, config.small_model)
             outputs["standalone_question"] = standalone
         with recorder.span("retrieve") as outputs:
             found = self._knowledge.find(standalone, context)
@@ -460,7 +493,7 @@ class Pipeline:
         if config.completeness:
             with recorder.span("completeness") as outputs:
                 verdict = check_completeness(
-                    self._client,
+                    client,
                     standalone,
                     tables.tables,
                     found.glossary,
@@ -479,6 +512,7 @@ class Pipeline:
         assumptions: tuple[str, ...],
         context: GuardContext,
         budget: QuestionBudget,
+        recorder: TraceRecorder,
     ) -> Draft | Refusal:
         details = (self._catalog.table_details(table.ref) for table in prepared.tables.tables)
         found = prepared.knowledge
@@ -486,7 +520,7 @@ class Pipeline:
         if self._config.tools:
             toolbox = build_toolbox(context, self._catalog, self._knowledge.terms_for(context))
         return generate(
-            self._client,
+            _RecordingClient(self._client, recorder),
             Question(
                 text=prepared.standalone_question, assumptions=assumptions, **calendar.model_dump()
             ),
