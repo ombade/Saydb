@@ -187,6 +187,21 @@ def test_tables_of_a_named_term_are_always_there(monkeypatch: pytest.MonkeyPatch
     assert hidden.knowledge.needed_tables == ()
 
 
+def test_a_term_on_a_hidden_table_with_a_visible_namesake_is_left_out():
+    visible, hidden = ref("staff"), TableRef(schema="hr", name="staff")
+    guard_context = GuardContext(
+        {visible: {"salary": "text"}, hidden: {"salary": "text"}},
+        allowed_tables=frozenset({visible}),
+    )
+    terms = [
+        GlossaryTerm(term="pay", definition="d", sql_hint="sum(hr.staff.salary)"),
+        GlossaryTerm(term="cost", definition="d", sql_hint="exists (select 1 from hr.staff)"),
+        GlossaryTerm(term="wage bill", definition="d", sql_hint="sum(staff.salary)"),
+    ]
+    base = KnowledgeBase(FakeEmbedder(), terms)
+    assert base.terms_for(guard_context) == [terms[2]]
+
+
 def test_examples_on_hidden_tables_are_left_out():
     examples = [
         Example(question="salary list", sql="select salary from staff"),

@@ -119,23 +119,30 @@ def _names(question: str, term: GlossaryTerm) -> bool:
 def _permitted(term: GlossaryTerm, context: GuardContext) -> bool:
     if context.allowed_tables is None or not term.sql_hint:
         return True
-    permitted = {table.name for table in context.tables if context.permits(table)}
     mentioned = _tables(term, context)
-    return bool(mentioned) and set(mentioned) <= permitted
+    # A hint whose tables can't be told is left out: it might name a hidden one.
+    return bool(mentioned) and all(map(context.permits, mentioned))
 
 
 def _needed(terms: Sequence[GlossaryTerm], context: GuardContext) -> tuple[TableRef, ...]:
-    names = dict.fromkeys(name for term in terms for name in _tables(term, context))
-    tables = (TableRef(schema=context.default_schema, name=name) for name in names)
+    tables = dict.fromkeys(table for term in terms for table in _tables(term, context))
     return tuple(filter(context.permits, tables))
 
 
-def _tables(term: GlossaryTerm, context: GuardContext) -> list[str]:
-    """Return the names of the tables in the term's SQL, or nothing if it can't be read."""
+def _tables(term: GlossaryTerm, context: GuardContext) -> list[TableRef]:
+    """Return the tables in the term's SQL, or nothing if it can't be read.
+
+    Names are compared with their schema, so a hidden hr.staff doesn't pass for a visible
+    public.staff. A column qualifier counts as a table; an alias then matches nothing.
+    """
     try:
         hint = sqlglot.parse_one(term.sql_hint or "", read=context.dialect)
     except sqlglot.errors.SqlglotError:
         return []
-    names = [table.name for table in hint.find_all(exp.Table)]
-    names += [column.table for column in hint.find_all(exp.Column)]
-    return list(dict.fromkeys(filter(None, names)))
+    names = [(table.db, table.name) for table in hint.find_all(exp.Table)]
+    names += [(column.db, column.table) for column in hint.find_all(exp.Column) if column.table]
+    return list(
+        dict.fromkeys(
+            TableRef(schema=schema or context.default_schema, name=name) for schema, name in names
+        )
+    )
