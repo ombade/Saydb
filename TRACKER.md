@@ -1045,7 +1045,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. Pages: `/approvals` (waiting, approved, all; SQL, affected rows, sample rows, cascades, triggers, countdown; Approve, Reject and Run shown by the API's rules, one `Idempotency-Key` per card), `/settings/members` (role picker, remove with a second click, invite links, open invites, table grants per analyst), `/join`, `/usage`, and `/audit` (not in the LLD's page list before; added there), with write events shown as their SQL and row count. Done-when checked in Chromium (`e2e/approvals.spec.ts`, 32 s): Ana connects Pagila with read and write credentials under `second_person`, invites Ben as an analyst, Ben joins from the link, Ana grants him `sandbox.customer`, Ana asks "Mark customer 1 in the sandbox as active", sees no Approve on her own request, Ben approves, Ana runs it (1 row), and the audit log shows `approved` by Ben and `executed`. The statement sets a value it already has, so the sandbox is unchanged between runs. Found on the way: `GET /v1/connections` always returned `active_version: null`; fixed with a test. `scripts/e2e_env.py` now prints the write DSN too. 13 new web unit tests (37 in total); 1670 Python unit and 223 API integration tests pass; all 4 browser specs pass (38 s).
 
 ### P3-22 · End-to-end tests
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-21
 - **Steps:** Playwright for sign-in (test provider), connect, ingest, ask, approve and execute a write; axe accessibility check on main pages.
