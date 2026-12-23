@@ -8,7 +8,8 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://localhost:58080",
-    trace: "retain-on-failure",
+    // A trace records what was typed, DSNs included, so CI keeps none.
+    trace: process.env.CI ? "off" : "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });
