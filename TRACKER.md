@@ -1045,17 +1045,19 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. Pages: `/approvals` (waiting, approved, all; SQL, affected rows, sample rows, cascades, triggers, countdown; Approve, Reject and Run shown by the API's rules, one `Idempotency-Key` per card), `/settings/members` (role picker, remove with a second click, invite links, open invites, table grants per analyst), `/join`, `/usage`, and `/audit` (not in the LLD's page list before; added there), with write events shown as their SQL and row count. Done-when checked in Chromium (`e2e/approvals.spec.ts`, 32 s): Ana connects Pagila with read and write credentials under `second_person`, invites Ben as an analyst, Ben joins from the link, Ana grants him `sandbox.customer`, Ana asks "Mark customer 1 in the sandbox as active", sees no Approve on her own request, Ben approves, Ana runs it (1 row), and the audit log shows `approved` by Ben and `executed`. The statement sets a value it already has, so the sandbox is unchanged between runs. Found on the way: `GET /v1/connections` always returned `active_version: null`; fixed with a test. `scripts/e2e_env.py` now prints the write DSN too. 13 new web unit tests (37 in total); 1670 Python unit and 223 API integration tests pass; all 4 browser specs pass (38 s).
 
 ### P3-22 · End-to-end tests
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-21
 - **Steps:** Playwright for sign-in (test provider), connect, ingest, ask, approve and execute a write; axe accessibility check on main pages.
 - **Done when:** e2e suite green locally and in CI.
+- **Notes:** 23 Dec 2026, commit 56e79be. The flows came in with P3-18 to P3-21; this task added `e2e/a11y.spec.ts` (axe, WCAG 2.0/2.1 A and AA, on /login and nine signed-in pages: no violations) with a test that plants an image without alt text and expects axe to report it, so the check can't pass silently. New dev dependency `@axe-core/playwright` 4.13.0, the newest release that runs on Node 20. CI job `e2e` runs `make e2e-up` and `make e2e`: 7 specs passed in 42 s, job 3 min 19 s (run 51314237624). Traces are off in CI and no artifacts are uploaded, because a trace records typed values, DSNs included. The LLD planned e2e nightly; at 3.5 minutes it runs on every push instead.
 
 ### P3-23 · CI for the full stack
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P3-22
 - **Done when:** CI runs API tests with service containers and web lint, typecheck, build.
+- **Notes:** 23 Dec 2026. Already in place, checked on run 51314237624 (all five jobs green): the `integration` job runs `apps/api/tests` with the SDK tests against the compose databases (compose rather than service containers, which start before the checkout and can't see the seed scripts; written in `ci.yml` since P0); `checks` runs web lint, typecheck and unit tests through `make lint typecheck test`, plus `make web-api-check web-build`; `e2e` (P3-22) runs the full stack. LLD section 20 updated to say compose. GitHub warns that `actions/checkout@v4` and `astral-sh/setup-uv@v6` target Node 20, which runners now force onto Node 24; they still pass. Bumping them is a small follow-up for the owner to approve.
 
 ### P3-24 · Security review
 - **Status:** todo

@@ -49,7 +49,7 @@ Pin exact versions in the lock files. These are the intended choices.
 | API types in the frontend | openapi-typescript | Generated from FastAPI's OpenAPI schema. |
 | E2E tests | Playwright | Phase 3. |
 | Docs site | MkDocs Material | Phase 2. |
-| CI | GitHub Actions | Lint, types, unit, integration (service containers), evals on demand. |
+| CI | GitHub Actions | Lint, types, unit, integration (compose databases), browser tests on the compose stack, evals on demand. |
 
 ---
 
@@ -1256,11 +1256,11 @@ Datasets:
 | --- | --- | --- |
 | Unit | guard rules, fan-out, egress, scrubber, hashing, PII rules, relationship inference, RRF, join paths, state machine, budget, config | every commit, no network, no Docker |
 | Property | guard never returns ok for generated statements containing write nodes (hypothesis builds random ASTs from sqlglot pieces) | every commit |
-| Integration | adapters against real Postgres and MySQL in Docker; ingestion end to end; read execution limits; write preview and execute including the "rows changed" case | CI with service containers |
+| Integration | adapters against real Postgres and MySQL in Docker; ingestion end to end; read execution limits; write preview and execute including the "rows changed" case | CI, on the compose databases: service containers start before the checkout, so they can't run the seed scripts |
 | Pipeline | full `ask()` with `FakeLLMClient` scripted responses and the fake embedder | every commit |
 | Eval | real LLM, real embedder | on demand and at phase gates; costs money unless cached |
 | API | FastAPI TestClient with a test platform DB; RLS tests that prove tenant A cannot read tenant B even with a forged id | CI |
-| E2E | Playwright: sign in (test provider), connect sample DB, ask, approve a write | CI nightly and before release |
+| E2E | Playwright on the compose stack (`make e2e-up`, replay model): sign in (test provider), connect Pagila, read the schema, ask five questions, edit schema and glossary, invite a second member who approves a write, run it, read the audit log; axe WCAG A/AA checks on the main pages | CI on every push (about 3.5 minutes, so no need to wait for nightly); no traces or artifacts kept |
 
 Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of the SDK. The floors are measured on unit and integration tests together, since adapters and the write executor only run against real databases; `scripts/coverage_gate.py` checks them in CI.
 
