@@ -1068,7 +1068,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. Checklist with evidence in `docs/security-review.md`: 12 items, all pass, four findings fixed. F1: nine request fields (DSNs, conversation and user ids, the tenant to switch to, items of `schemas`, `tables` and `synonyms`) had no limit of their own beyond the 64 KB body; now ids 64, DSNs 2,000, names 200, and `test_every_request_field_has_a_size_limit` walks every request body in the OpenAPI schema so a new field can't arrive without one. F2: API answers now carry `no-store`, `nosniff`, `no-referrer` and `DENY` (`SecurityHeaders` middleware); the dashboard gets a Content-Security-Policy with no inline script, checked in Chromium by `e2e/headers.spec.ts` over six pages; nginx hides its version. F3: CI now runs `pnpm audit`, dev dependencies included. F4: Swagger and ReDoc are off in production. New `test_security.py` (73 tests, no database): every route but six listed public ones answers 401 without a session, every change needs the CSRF header. Audits: pip-audit runtime and dev, no known vulnerabilities (the pillow CVE stays ignored); pnpm audit clean. Open for the owner: HSTS and managed secrets in phase 4, GitHub sign-in by hand, Actions version bumps. Found on the way: two web unit tests failed under load on the 1 s testing-library wait; raised to 5 s (812aa25). 1744 Python unit, 37 web unit, 866 integration tests and 8 browser specs pass.
 
 ### P3-25 · Phase 3 report and local demo
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P3-24
 - **Done when:** `docs/reports/phase-3.md` written; a 3-minute local screen recording plan written for the owner.
