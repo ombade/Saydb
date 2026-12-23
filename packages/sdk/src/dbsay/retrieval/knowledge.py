@@ -74,7 +74,7 @@ class KnowledgeBase:
 
     def terms_for(self, context: GuardContext) -> list[GlossaryTerm]:
         """Return the terms this caller may see: those whose SQL uses permitted tables only."""
-        return [term for term in self._glossary if _permitted(term, context)]
+        return [term for term in self._glossary if term_permitted(term, context)]
 
     def find(self, question: str, context: GuardContext) -> FoundKnowledge:
         config = self._config
@@ -128,7 +128,8 @@ def _names(question: str, term: GlossaryTerm) -> bool:
     )
 
 
-def _permitted(term: GlossaryTerm, context: GuardContext) -> bool:
+def term_permitted(term: GlossaryTerm, context: GuardContext) -> bool:
+    """Whether the caller may see a term: every table its SQL hint names must be visible."""
     if context.allowed_tables is None or not term.sql_hint:
         return True
     mentioned = _tables(term, context)
@@ -234,7 +235,7 @@ class Curator:
         GuardRejected if its SQL no longer passes the guard.
         """
         trace = self._trace(trace_id)
-        sql = _answer_sql(trace)
+        sql = answer_sql(trace)
         if trace.feedback is not True or sql is None:
             raise NotFound(
                 f"trace {trace_id} is not an answer marked correct",
@@ -262,7 +263,7 @@ class Curator:
         )
 
 
-def _answer_sql(trace: Trace) -> str | None:
+def answer_sql(trace: Trace) -> str | None:
     """The SQL that produced the answer: the last generate span's, if the question was answered."""
     if trace.outcome != "answer":
         return None

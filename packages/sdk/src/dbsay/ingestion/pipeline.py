@@ -7,7 +7,7 @@ as it is done, and the next run starts from it.
 
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from math import ceil
@@ -123,6 +123,7 @@ def ingest(
         problems += [problem] if problem else []
     failed = len(problems)
     links = [*declared_relationships(raw), *infer_relationships(raw, source.overlaps)]
+    links = keep_decisions(links, _earlier_links(store, connection_id), {t.ref for t in raw})
     store.save_relationships(version, links)
 
     pending = [table for table in tables if table.description_source == "none"]
@@ -154,6 +155,57 @@ def ingest(
     )
 
 
+def keep_decisions(
+    links: Sequence[Relationship], earlier: Sequence[Relationship], tables: set[TableRef]
+) -> list[Relationship]:
+    """Carry the user's decisions on inferred relationships into a new version.
+
+    A removed one stays removed if it is inferred again. A confirmed one stays even if inference
+    no longer finds it, as long as both tables still exist: the user knows something the values
+    didn't show.
+    """
+    decided = {_link_key(link): link for link in earlier if link.confirmed is not None}
+    kept = [
+        link.model_copy(update={"confirmed": decided[_link_key(link)].confirmed})
+        if link.kind == "inferred" and _link_key(link) in decided
+        else link
+        for link in links
+    ]
+    present = {_link_key(link) for link in kept}
+    kept += [
+        link
+        for key, link in decided.items()
+        if link.confirmed and key not in present and {link.source, link.target} <= tables
+    ]
+    return kept
+
+
+def _link_key(link: Relationship) -> tuple[TableRef, tuple[str, ...], TableRef, tuple[str, ...]]:
+    return (link.source, link.source_columns, link.target, link.target_columns)
+
+
+def _earlier_links(store: StateStore, connection_id: str) -> list[Relationship]:
+    active = store.active_version(connection_id)
+    return store.relationships(active) if active else []
+
+
+def estimate_before_reading(
+    raw: Sequence[RawTable],
+    known: Mapping[tuple[str, str], TableRecord],
+    options: IngestionOptions | None = None,
+) -> Estimate:
+    """The estimate `ingest()` gives, made from table structures alone, before any value is read.
+
+    `known` is `store.known_tables(connection_id)`. It comes out a little low when values are
+    sampled or relationships inferred, because both make the prompts longer.
+    """
+    options = options or IngestionOptions()
+    tables = [_record(table, known, _NO_VALUES, options)[0] for table in raw]
+    pending = [table for table in tables if table.description_source == "none"]
+    links = link_names(declared_relationships(raw))
+    return _estimate(tables, pending, list(batches(pending, links, options.batch_tables)))
+
+
 def _check(should_stop: Callable[[], bool]) -> None:
     if should_stop():
         raise Cancelled("ingestion was stopped; what it finished is kept for the next run")
@@ -176,7 +228,7 @@ _NO_VALUES = _NoValues()
 
 def _record(
     raw: RawTable,
-    known: dict[tuple[str, str], TableRecord],
+    known: Mapping[tuple[str, str], TableRecord],
     reader: ValueReader,
     options: IngestionOptions,
 ) -> tuple[TableRecord, str | None]:

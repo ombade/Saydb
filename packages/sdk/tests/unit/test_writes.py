@@ -229,6 +229,14 @@ def test_approval_is_for_one_statement(store: SqliteStateStore, flow: WriteFlow)
     assert store.write("w1") == make_request()
 
 
+def test_second_approval_must_name_the_same_statement(store: SqliteStateStore, flow: WriteFlow):
+    store.create_write(make_request())
+    approved = flow.approve("w1", "ana", "hash")
+    with pytest.raises(WriteConflict, match="different statement"):
+        flow.approve("w1", "ben", "another hash")
+    assert store.write("w1") == approved
+
+
 def test_rejected_request_stays_rejected(store: SqliteStateStore, flow: WriteFlow):
     store.create_write(make_request())
     assert flow.reject("w1", "ben").state == WriteState.REJECTED

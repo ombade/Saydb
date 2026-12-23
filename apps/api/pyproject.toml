@@ -1,0 +1,22 @@
+[project]
+name = "dbsay-api"
+version = "0.0.0"
+description = "The hosted dbsay API (phase 3). Not published."
+requires-python = ">=3.12"
+dependencies = [
+  "alembic>=1.16",
+  "celery[redis]>=5.5",
+  "dbsay[mysql]", # the executor opens MySQL connections too
+  "fastapi>=0.120",
+  "httpx>=0.28",
+  "pyjwt>=2.10",
+  "sqlalchemy>=2.0",
+  "uvicorn>=0.38",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dbsay_api"]

@@ -1,10 +1,13 @@
-"""Run an eval: python -m dbsay.evals --dataset pagila --system gold [--k 3] [--limit N]"""
+"""Run an eval.
+
+python -m dbsay.evals --dataset pagila --system gold [--subset smoke] [--k 3] [--limit N]
+"""
 
 import argparse
 import sys
 
 from dbsay.errors import LLMUnavailable
-from dbsay.evals.dataset import load_dataset
+from dbsay.evals.dataset import load_dataset, load_subset
 from dbsay.evals.report import to_markdown, write_report
 from dbsay.evals.runner import run
 from dbsay.evals.systems import SYSTEMS, SystemOptions, load_system
@@ -22,12 +25,19 @@ def main() -> int:
     parser.add_argument("--model", help="passed to the system")
     parser.add_argument("--cache", action="store_true", help="let the system reuse LLM replies")
     parser.add_argument("--k", type=int, default=3, help="number of variants (default 3)")
+    parser.add_argument(
+        "--subset", help="only the questions in evals/datasets/<dataset>/subsets/<name>.txt"
+    )
     parser.add_argument("--limit", type=int, metavar="N", help="only the first N questions")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="seed for the variants")
     parser.add_argument("--prefix", default=DEFAULT_PREFIX, help="schema prefix for the variants")
     arguments = parser.parse_args()
     try:
-        dataset = load_dataset(arguments.dataset)
+        dataset = (
+            load_subset(arguments.dataset, arguments.subset)
+            if arguments.subset
+            else load_dataset(arguments.dataset)
+        )
         options = SystemOptions(dataset, model=arguments.model, cache=arguments.cache)
         system = load_system(arguments.system, options)
         report = run(
@@ -38,6 +48,7 @@ def main() -> int:
             info=system.info,
             seed=arguments.seed,
             prefix=arguments.prefix,
+            subset=arguments.subset,
         )
     except (ValueError, RuntimeError) as error:
         parser.error(str(error))

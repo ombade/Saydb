@@ -1,5 +1,23 @@
-# Local sample databases for phases 0 to 2. Ports are bound to localhost only.
+# Local sample databases, and the platform database for phase 3. Ports are bound to localhost only.
+#
+# `make up` starts the databases and Redis, which the integration tests use from the host.
+# `make up-full` adds the profile `full`: the api, the pipeline worker and the executor, on the
+# networks of LLD 15.1. `platform` and `queue` are internal. The executor is not on `platform`, so
+# it can't reach the platform database; the api and pipeline worker are not on `customers`, so
+# they can't reach a customer database. `scripts/check_isolation.sh` proves both.
+# `host` exists only so the platform database and Redis can publish ports for the tests: Docker
+# publishes no port of a container that is only on internal networks.
 name: dbsay
+
+x-api-image: &api-image
+  image: dbsay-api:local
+  build:
+    context: ..
+    dockerfile: infra/deploy/api.Dockerfile
+
+x-redis-url: &redis-url
+  # Database 1: the integration tests run their own workers on database 0 of the same Redis.
+  DBSAY_API_REDIS_URL: redis://:${DBSAY_REDIS_PASSWORD:?run make setup}@redis:6379/1
 
 x-role-passwords: &role-passwords
   DBSAY_READ_PASSWORD: ${DBSAY_READ_PASSWORD:?run make setup}
@@ -13,6 +31,7 @@ services:
       POSTGRES_DB: pagila
       POSTGRES_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
     ports: ["127.0.0.1:${DBSAY_PAGILA_PORT:-55432}:5432"]
+    networks: [customers]
     volumes:
       - pagila-data:/var/lib/postgresql/data
       - ./sample-data/downloads/pagila-schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
@@ -34,6 +53,7 @@ services:
       POSTGRES_DB: scale
       POSTGRES_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
     ports: ["127.0.0.1:${DBSAY_SCALE_PORT:-55433}:5432"]
+    networks: [customers]
     volumes:
       - scale-data:/var/lib/postgresql/data
       - ./sample-data/scale/generated:/scale:ro
@@ -48,12 +68,45 @@ services:
       retries: 10
       start_period: 180s
 
+  # dbsay's own database in phase 3 (LLD 14.2): tenants, connections, schema, write requests.
+  platform:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_DB: platform
+      POSTGRES_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
+      DBSAY_PLATFORM_OWNER_PASSWORD: ${DBSAY_PLATFORM_OWNER_PASSWORD:?run make setup}
+      DBSAY_PLATFORM_APP_PASSWORD: ${DBSAY_PLATFORM_APP_PASSWORD:?run make setup}
+    ports: ["127.0.0.1:${DBSAY_PLATFORM_PORT:-55434}:5432"]
+    networks: [platform, host]
+    volumes:
+      - platform-data:/var/lib/postgresql/data
+      - ./platform/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "platform"]
+      interval: 2s
+      retries: 10
+      start_period: 60s
+
+  # Celery's broker and result backend in phase 3 (LLD 15.1).
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--requirepass", "${DBSAY_REDIS_PASSWORD:?run make setup}", "--save", ""]
+    ports: ["127.0.0.1:${DBSAY_REDIS_PORT:-56379}:6379"]
+    networks: [queue, host]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep PONG"]
+      interval: 2s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${DBSAY_REDIS_PASSWORD:?run make setup}
+
   sakila:
     image: mysql:8.4
     environment:
       <<: *role-passwords
       MYSQL_ROOT_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
     ports: ["127.0.0.1:${DBSAY_SAKILA_PORT:-53306}:3306"]
+    networks: [customers]
     volumes:
       - sakila-data:/var/lib/mysql
       - ./sample-data/downloads/sakila-schema.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
@@ -66,14 +119,116 @@ services:
       retries: 10
       start_period: 600s
 
+  # Profile `full` from here on.
+  migrate:
+    <<: *api-image
+    profiles: [full]
+    command: ["python", "-m", "dbsay_api.migrate"]
+    environment:
+      DBSAY_API_MIGRATION_URL: postgresql+psycopg://dbsay_owner:${DBSAY_PLATFORM_OWNER_PASSWORD:?run make setup}@platform:5432/platform
+    networks: [platform]
+    depends_on:
+      platform: {condition: service_healthy}
+
+  api:
+    <<: *api-image
+    profiles: [full]
+    environment:
+      <<: *redis-url
+      DBSAY_API_ENVIRONMENT: development
+      DBSAY_API_DATABASE_URL: postgresql+psycopg://dbsay_app:${DBSAY_PLATFORM_APP_PASSWORD:?run make setup}@platform:5432/platform
+      DBSAY_API_JWT_SECRET: ${DBSAY_JWT_SECRET:?run make setup}
+      DBSAY_MASTER_KEY: ${DBSAY_MASTER_KEY:?run make setup}
+      DBSAY_API_TEST_LOGIN: ${DBSAY_API_TEST_LOGIN:-false}
+      DBSAY_API_GITHUB_CLIENT_ID: ${DBSAY_GITHUB_CLIENT_ID:-}
+      DBSAY_API_GITHUB_CLIENT_SECRET: ${DBSAY_GITHUB_CLIENT_SECRET:-}
+      DBSAY_API_LLM_BASE_URL: ${DBSAY_LLM_BASE_URL:-}
+      DBSAY_API_LLM_API_KEY: ${DBSAY_LLM_API_KEY:-}
+      DBSAY_API_LLM_MODEL: ${DBSAY_LLM_MODEL:-}
+      DBSAY_API_LLM_SMALL_MODEL: ${DBSAY_LLM_SMALL_MODEL:-}
+      DBSAY_API_GITHUB_REDIRECT_URI: http://localhost:${DBSAY_WEB_PORT:-58080}/api/v1/auth/github/callback
+      # X-Forwarded-For is believed only from the web service's network, where nginx sets it.
+      FORWARDED_ALLOW_IPS: 172.30.241.0/24
+      # End-to-end tests only (`make e2e-up`): answer from apps/web/e2e/replay.json, no model.
+      DBSAY_API_LLM_REPLAY_FILE: ${DBSAY_API_LLM_REPLAY_FILE:-}
+    volumes:
+      - ../apps/web/e2e/replay.json:/replay/replay.json:ro
+      - model-cache:/home/dbsay/.cache
+    ports: ["127.0.0.1:${DBSAY_API_PORT:-58000}:8000"]
+    networks: [platform, queue, internet]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 3s
+      retries: 20
+
+  pipeline-worker:
+    <<: *api-image
+    profiles: [full]
+    command: ["python", "-m", "dbsay_api.worker", "pipeline"]
+    environment:
+      <<: *redis-url
+      DBSAY_API_DATABASE_URL: postgresql+psycopg://dbsay_app:${DBSAY_PLATFORM_APP_PASSWORD:?run make setup}@platform:5432/platform
+      DBSAY_API_LLM_BASE_URL: ${DBSAY_LLM_BASE_URL:-}
+      DBSAY_API_LLM_API_KEY: ${DBSAY_LLM_API_KEY:-}
+      DBSAY_API_LLM_MODEL: ${DBSAY_LLM_MODEL:-}
+    # The embedding model is about 100 MB; keep it across rebuilds instead of downloading it again.
+    volumes:
+      - model-cache:/home/dbsay/.cache
+    networks: [platform, queue, internet]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  web:
+    image: dbsay-web:local
+    build:
+      context: ..
+      dockerfile: infra/deploy/web.Dockerfile
+      args:
+        VITE_TEST_LOGIN: ${DBSAY_API_TEST_LOGIN:-false}
+    profiles: [full]
+    ports: ["127.0.0.1:${DBSAY_WEB_PORT:-58080}:80"]
+    networks: [internet]
+    depends_on:
+      api: {condition: service_healthy}
+
+  executor:
+    <<: *api-image
+    profiles: [full]
+    command: ["python", "-m", "dbsay_api.worker", "executor"]
+    environment:
+      <<: *redis-url
+      DBSAY_MASTER_KEY: ${DBSAY_MASTER_KEY:?run make setup}
+      # The sample databases have no certificate; this is the one place TLS is not required.
+      DBSAY_API_EGRESS_ALLOW_CIDRS: 172.30.240.0/24
+      DBSAY_API_EGRESS_REQUIRE_TLS: "false"
+    networks: [queue, customers]
+    depends_on:
+      redis: {condition: service_healthy}
+
 networks:
-  default:
+  customers:
     ipam:
       config:
         # Fixed so egress.allow_cidrs can name it.
         - subnet: 172.30.240.0/24
+  platform:
+    internal: true
+  queue:
+    internal: true
+  internet:
+    ipam:
+      config:
+        # Fixed so the api can trust X-Forwarded-For from this network only.
+        - subnet: 172.30.241.0/24
+  host: {}
 
 volumes:
   pagila-data:
   scale-data:
   sakila-data:
+  platform-data:
+  model-cache:

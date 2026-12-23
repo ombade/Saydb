@@ -1,12 +1,15 @@
 COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
+# pnpm through corepack, pinned in apps/web/package.json, so nothing is installed globally.
+WEB := corepack pnpm@10.34.10 --dir apps/web
 DATASET ?= pagila
 ARGS ?=
 
-.PHONY: setup hooks up down reset-db lint fmt typecheck test test-int eval clean
+.PHONY: setup hooks up up-full check-isolation web-dev e2e-up e2e web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
 
 setup: ## install Python dependencies and git hooks
 	uv sync --locked
 	uv run python scripts/init_env.py
+	$(WEB) install --frozen-lockfile
 	$(MAKE) hooks
 
 hooks: ## install the pre-commit and commit-msg hooks
@@ -17,27 +20,58 @@ up: ## start the local databases, seeding them on first run
 	uv run python infra/sample-data/scale/generate.py
 	$(COMPOSE) up -d --wait
 
-down: ## stop the local databases
-	$(COMPOSE) down
+up-full: up ## the databases plus the api, the pipeline worker and the executor (LLD 15.1)
+	$(COMPOSE) --profile full up -d --build --wait
+
+check-isolation: ## prove the executor and the api can only reach their own networks
+	scripts/check_isolation.sh
+
+down: ## stop everything compose started
+	$(COMPOSE) --profile full down
 
 reset-db: ## delete the local database volumes and rebuild from scratch
-	$(COMPOSE) down --volumes
+	$(COMPOSE) --profile full down --volumes
 	$(MAKE) up
 
 lint:
 	uv run ruff check .
 	uv run ruff format --check .
+	$(WEB) lint
 
 fmt:
 	uv run ruff check --fix .
 	uv run ruff format .
 
 typecheck:
-	uv run mypy --strict packages/sdk/src
+	uv run mypy --strict packages/sdk/src apps/api/src
 	uv run mypy packages/sdk/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
+	# Separately: both test folders have a top-level conftest, which mypy counts as one module.
+	uv run mypy apps/api/tests
+	$(WEB) typecheck
 
 test: ## unit tests only
 	uv run pytest -m "not integration and not eval and not slow"
+	$(WEB) test
+
+web-dev: ## the dashboard on :5173, proxying /api to the compose api (make up-full)
+	VITE_TEST_LOGIN=true $(WEB) dev
+
+web-build: ## the dashboard's static files, in apps/web/dist
+	$(WEB) build
+
+web-api: ## regenerate the dashboard's API types from the FastAPI routes
+	uv run python scripts/export_openapi.py
+	$(WEB) api:types
+
+web-api-check: web-api ## fail if the committed API types are behind the routes
+	git diff --exit-code apps/web/src/api/schema.ts
+
+e2e-up: ## the full stack for browser tests: test sign-in on, questions answered from a replay file
+	DBSAY_API_TEST_LOGIN=true DBSAY_API_LLM_REPLAY_FILE=/replay/replay.json $(MAKE) up-full
+
+e2e: ## browser tests against the stack `make e2e-up` started
+	E2E_PAGILA_READ_DSN="$$(uv run python scripts/e2e_env.py read)" \
+	E2E_PAGILA_WRITE_DSN="$$(uv run python scripts/e2e_env.py write)" $(WEB) exec playwright test
 
 test-int: ## integration tests (needs make up)
 	uv run pytest -m integration

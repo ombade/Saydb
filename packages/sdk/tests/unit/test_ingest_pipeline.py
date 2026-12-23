@@ -19,10 +19,27 @@ from dbsay.errors import (
 )
 from dbsay.ingestion.chunker import chunk_table
 from dbsay.ingestion.describer import Descriptions, batches
-from dbsay.ingestion.pipeline import Estimate, IngestionOptions, Progress, ingest, ready_version
+from dbsay.ingestion.pipeline import (
+    Estimate,
+    IngestionOptions,
+    Progress,
+    estimate_before_reading,
+    ingest,
+    keep_decisions,
+    ready_version,
+)
 from dbsay.jobs.base import Cancelled, JobStatus
 from dbsay.llm import FakeLLMClient, LLMResponse, Message
-from dbsay.models import Chunk, ColumnRecord, ForeignKey, RawColumn, RawTable, TableRecord, TableRef
+from dbsay.models import (
+    Chunk,
+    ColumnRecord,
+    ForeignKey,
+    RawColumn,
+    RawTable,
+    Relationship,
+    TableRecord,
+    TableRef,
+)
 from dbsay.store.sqlite import SqliteStateStore
 
 pytestmark = pytest.mark.unit
@@ -398,3 +415,86 @@ def test_a_question_before_ingestion_says_how_far_it_is(store: SqliteStateStore)
         ready_version(store, "shop")
     version = ingest(FakeSource(CUSTOMER), store, FakeEmbedder(), "shop").version_id
     assert ready_version(store, "shop") == version
+
+
+def test_the_estimate_before_reading_matches_the_one_ingest_shows(store: SqliteStateStore):
+    options = IngestionOptions(sample_values=False, batch_tables=1)
+    shown: list[Estimate] = []
+    before = estimate_before_reading([CUSTOMER, RENTAL], {}, options)
+
+    def confirm(estimate: Estimate) -> bool:
+        shown.append(estimate)
+        return True
+
+    ingest(
+        FakeSource(CUSTOMER, RENTAL),
+        store,
+        FakeEmbedder(),
+        "shop",
+        llm=FakeLLMClient([reply("shop.customer"), reply("shop.rental")]),
+        options=options,
+        confirm=confirm,
+    )
+
+    assert shown == [before]
+    assert (before.tables, before.to_describe, before.llm_calls) == (2, 2, 2)
+
+
+def test_the_estimate_before_reading_counts_known_tables_as_unchanged(store: SqliteStateStore):
+    ingest(
+        FakeSource(CUSTOMER),
+        store,
+        FakeEmbedder(),
+        "shop",
+        llm=FakeLLMClient([reply("shop.customer")]),
+    )
+
+    estimate = estimate_before_reading([CUSTOMER, STORE], store.known_tables("shop"))
+
+    assert (estimate.unchanged, estimate.to_describe, estimate.llm_calls) == (1, 1, 1)
+
+
+def inferred(source: RawTable, target: RawTable, confirmed: bool | None = None) -> Relationship:
+    return Relationship(
+        source=source.ref,
+        source_columns=("customer_id",),
+        target=target.ref,
+        target_columns=("customer_id",),
+        kind="inferred",
+        confidence=0.9,
+        confirmed=confirmed,
+    )
+
+
+def test_decisions_on_inferred_relationships_carry_into_the_next_version():
+    removed, confirmed = inferred(RENTAL, CUSTOMER, False), inferred(STORE, CUSTOMER, True)
+    found_again = [inferred(RENTAL, CUSTOMER)]
+    tables = {CUSTOMER.ref, RENTAL.ref, STORE.ref}
+
+    kept = keep_decisions(found_again, [removed, confirmed], tables)
+
+    assert kept == [removed, confirmed]
+
+
+def test_a_confirmed_relationship_goes_when_its_table_does():
+    confirmed = inferred(STORE, CUSTOMER, True)
+
+    assert keep_decisions([], [confirmed], {CUSTOMER.ref}) == []
+
+
+def test_a_refresh_keeps_a_removed_relationship_removed(store: SqliteStateStore):
+    class Overlapping(FakeSource):
+        def count_overlap(
+            self, source: TableRef, column: str, target: TableRef, target_column: str
+        ) -> tuple[int, int]:
+            return 10, 10
+
+    orders = raw("orders", "order_id", "customer_id", primary_key=("order_id",))
+    first = ingest(Overlapping(CUSTOMER, orders), store, FakeEmbedder(), "shop")
+    links = store.relationships(first.version_id)
+    assert [link.kind for link in links] == ["inferred"]
+    store.save_relationships(first.version_id, [links[0].model_copy(update={"confirmed": False})])
+
+    second = ingest(Overlapping(CUSTOMER, orders), store, FakeEmbedder(), "shop")
+
+    assert [link.confirmed for link in store.relationships(second.version_id)] == [False]

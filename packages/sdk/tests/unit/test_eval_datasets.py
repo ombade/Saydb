@@ -10,6 +10,7 @@ import pytest
 from dbsay.evals.dataset import (
     load_dataset,
     load_glossary,
+    load_subset,
     load_verified_queries,
     load_write_cases,
 )
@@ -159,3 +160,47 @@ def test_bad_glossary_entry_says_where(tmp_path: Path, changes: dict[str, str], 
 def test_glossary_and_verified_queries_are_optional():
     assert load_glossary("scale") == ()
     assert load_verified_queries("scale") == ()
+
+
+def test_smoke_subset_fits_a_free_day_and_keeps_the_mix():
+    dataset = load_subset("pagila", "smoke")
+    expects = Counter(question.expect for question in dataset.questions)
+    tags = {tag for question in dataset.questions for tag in question.tags}
+    assert len(dataset.questions) == 15
+    assert expects["clarification"] >= 2
+    assert {"join", "window", "glossary", "single_table"} <= tags
+    assert dataset.header == load_dataset("pagila").header
+
+
+def _subset_folder(tmp_path: Path, subset: str) -> Path:
+    folder = tmp_path / "pagila"
+    (folder / "subsets").mkdir(parents=True)
+    folder.joinpath("questions.jsonl").write_text(QUESTIONS.read_text(encoding="utf-8"))
+    folder.joinpath("subsets", "trial.txt").write_text(subset, encoding="utf-8")
+    return tmp_path
+
+
+def test_subset_keeps_the_file_order_and_skips_comments(tmp_path: Path):
+    root = _subset_folder(tmp_path, "# why these\npg-017\n\npg-002  # inline note\n")
+    dataset = load_subset("pagila", "trial", root)
+    assert [question.id for question in dataset.questions] == ["pg-017", "pg-002"]
+
+
+@pytest.mark.parametrize(
+    ("subset", "message"),
+    [
+        ("pg-001\npg-999\n", "pg-999"),
+        ("pg-001\npg-001\n", "twice"),
+        ("# nothing\n", "no question ids"),
+    ],
+)
+def test_bad_subset_says_what_is_wrong(tmp_path: Path, subset: str, message: str):
+    root = _subset_folder(tmp_path, subset)
+    with pytest.raises(ValueError, match=message):
+        load_subset("pagila", "trial", root)
+
+
+def test_missing_subset(tmp_path: Path):
+    root = _subset_folder(tmp_path, "pg-001\n")
+    with pytest.raises(ValueError, match="no subset 'other'"):
+        load_subset("pagila", "other", root)

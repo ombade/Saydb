@@ -30,6 +30,30 @@ def load_dataset(name: str, root: Path = DATASETS) -> Dataset:
     return Dataset(header=header, questions=tuple(questions))
 
 
+def load_subset(name: str, subset: str, root: Path = DATASETS) -> Dataset:
+    """Return the dataset with only the questions listed in `subsets/<subset>.txt`, in that order.
+
+    The file has one question id per line; `#` starts a comment. Raises ValueError for a missing
+    file, an unknown or repeated id, or a file without ids.
+    """
+    dataset = load_dataset(name, root)
+    path = root / name / "subsets" / f"{subset}.txt"
+    if not path.is_file():
+        raise ValueError(f"no subset {subset!r} for {name}: {path} does not exist")
+    ids = [line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8").splitlines()]
+    ids = [question_id for question_id in ids if question_id]
+    if not ids:
+        raise ValueError(f"{path} has no question ids")
+    repeated = sorted({question_id for question_id in ids if ids.count(question_id) > 1})
+    if repeated:
+        raise ValueError(f"{path} lists {', '.join(repeated)} twice")
+    by_id = {question.id: question for question in dataset.questions}
+    unknown = [question_id for question_id in ids if question_id not in by_id]
+    if unknown:
+        raise ValueError(f"{path} lists ids that are not in {name}: {', '.join(unknown)}")
+    return dataset.model_copy(update={"questions": tuple(by_id[i] for i in ids)})
+
+
 def load_write_cases(name: str = "writes", root: Path = DATASETS) -> WriteDataset:
     """Return the header and write requests. Raises ValueError naming the line that is wrong."""
     path = root / name / "cases.jsonl"

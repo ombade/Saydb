@@ -36,6 +36,18 @@ class JobStatus(Frozen):
         return self.state in {"queued", "running"}
 
 
+class JobControl(Protocol):
+    """Given to a running job by whichever runner runs it."""
+
+    def report(self, done: int, total: int, message: str = "", failed: int = 0) -> None:
+        """Save progress where `status()` can read it."""
+        ...
+
+    def should_stop(self) -> bool:
+        """True once someone asked the job to stop."""
+        ...
+
+
 class JobRunner(Protocol):
     def submit(self, kind: str, payload: Mapping[str, Any]) -> str:
         """Start the job and return its id. `payload` needs a `connection_id`."""

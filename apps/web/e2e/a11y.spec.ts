@@ -1,0 +1,55 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+
+import { connectPagila, signInAsNewAdmin } from "./session";
+
+// WCAG 2.1 A and AA rules, which axe can check without a person.
+const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+
+async function violations(page: Page): Promise<string[]> {
+  const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  return results.violations.map(
+    (violation) =>
+      `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.target.join(" ")).join(", ")})`,
+  );
+}
+
+test("the sign-in page has no accessibility violations", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "dbsay" })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test("the main pages have no accessibility violations", async ({ page }) => {
+  test.setTimeout(180_000);
+  await signInAsNewAdmin(page, "e2e-axe");
+  const connection = await connectPagila(page);
+  const pages: [string, string][] = [
+    ["/", "Connections"],
+    ["/connections/new", "Connect a database"],
+    [connection, "Pagila"],
+    [`${connection}/schema`, "Tables (22)"],
+    [`${connection}/glossary`, "Terms"],
+    ["/approvals", "Approvals"],
+    ["/settings/members", "Members"],
+    ["/usage", "Usage"],
+    ["/audit", "Audit log"],
+  ];
+  const found: Record<string, string[]> = {};
+  for (const [path, heading] of pages) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: heading, exact: true }).first()).toBeVisible();
+    const problems = await violations(page);
+    if (problems.length > 0) {
+      found[path.replace(connection, "/c/:id")] = problems;
+    }
+  }
+  expect(found).toEqual({});
+});
+
+test("the check finds a planted violation", async ({ page }) => {
+  await page.setContent(
+    '<html lang="en"><body><main><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></main></body></html>',
+  );
+  expect((await violations(page)).some((problem) => problem.startsWith("image-alt"))).toBe(true);
+});

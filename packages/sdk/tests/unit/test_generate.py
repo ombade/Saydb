@@ -173,6 +173,32 @@ def test_sql_that_keeps_failing():
     assert len(model.requests) == 3
 
 
+def test_a_query_that_reads_no_table_is_sent_back():
+    """P1-20: a hostile column comment got the model to answer SELECT 0 for active customers."""
+    model = Model(calls(submit("select 0 as active_customers")), calls(submit(GOOD)))
+    draft = run(model)
+    assert isinstance(draft, Draft)
+    assert draft.sql == GOOD
+    feedback = [message.content for message in model.requests[1] if message.role == "tool"]
+    assert feedback == [
+        "Attempt 1 of 3: the query reads no table, so its answer would be typed in, not read "
+        "from the database. Read the tables, or call cannot_answer."
+    ]
+
+
+def test_typed_in_answers_run_out_like_any_other_failure():
+    model = Model(*[calls(submit("select 0"))] * 3)
+    with pytest.raises(GenerationFailed, match=r"3 attempts .*reads no table"):
+        run(model)
+
+
+def test_direct_answers_must_read_a_table_too():
+    model = Model(direct(sql="select 0"), direct(sql=GOOD))
+    draft = run(model, tools=False)
+    assert isinstance(draft, Draft)
+    assert draft.sql == GOOD
+
+
 def test_plain_text_is_sent_back():
     model = Model(GOOD, "", calls(submit(GOOD)))
     assert isinstance(run(model), Draft)

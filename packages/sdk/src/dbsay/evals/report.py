@@ -13,10 +13,11 @@ REPORTS = REPO_ROOT / "evals" / "reports"
 
 
 def write_report(report: RunReport, directory: Path = REPORTS) -> tuple[Path, Path]:
-    """Write <timestamp>_<dataset>_<model>.json and .md. Return both paths."""
+    """Write <timestamp>_<dataset>[-<subset>]_<model>.json and .md. Return both paths."""
     header = report.header
     model = re.sub(r"[^A-Za-z0-9.-]+", "-", header.system.model or header.system.name).strip("-.")
-    name = f"{header.started_at:%Y%m%dT%H%M%SZ}_{header.dataset}_{model}"
+    dataset = f"{header.dataset}-{header.subset}" if header.subset else header.dataset
+    name = f"{header.started_at:%Y%m%dT%H%M%SZ}_{dataset}_{model}"
     directory.mkdir(parents=True, exist_ok=True)
     json_path, markdown_path = directory / f"{name}.json", directory / f"{name}.md"
     json_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
@@ -59,6 +60,7 @@ def _header_table(header: RunHeader) -> str:
             ("K", header.k),
             ("Variant seed", header.seed),
             ("Questions dated as of", header.as_of),
+            ("Subset", header.subset or "all questions"),
             ("Limit", header.limit or "none"),
         ],
     )

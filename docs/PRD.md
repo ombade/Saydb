@@ -244,7 +244,7 @@ Free-tier terms change often. The facts below were checked in December 2026; re-
 
 | Layer | Recommended | Why |
 | --- | --- | --- |
-| Dashboard | Vercel, Hobby plan | Free and built for React and Next.js. Limited to personal, non-commercial use, which fits a portfolio demo. |
+| Dashboard | Vercel, Hobby plan | Free and serves a static React build with a rewrite to the API. Limited to personal, non-commercial use, which fits a portfolio demo. |
 | Backend (FastAPI plus the SDK) | Google Cloud Run | Scales to zero, starts in seconds, and its monthly free allowance covers a low-traffic demo. A container on Cloud Run is also a production-grade setup worth showing. Needs a linked billing account, so set a budget alert and cap instances at one. |
 | LLM | Groq free tier, serving open models | No credit card, OpenAI-compatible API, and very fast. Open models make the section 6.4 story concrete: smaller models plus knowledge tools. Rate limits are per minute and per day, so the demo caches answers and limits questions per visitor. |
 | Platform and sample databases | Neon free plan (two projects) | Permanent free plan with pgvector, up to 100 projects at 1 GB of storage each, and compute that scales to zero after 5 minutes of inactivity. One project holds the platform data, the other the sample customer database. |
@@ -309,7 +309,7 @@ The work moves in gated phases. A phase starts only when the owner approves the 
 | 0. Foundations | Repo, tooling, CI, local Postgres and MySQL sample databases with select-only and write roles, a synthetic schema with 800+ tables, the LLM choice, and the eval and safety sets. | `make up && make test` is green on a clean clone; eval set reviewed by the owner. |
 | 1. Notebook | Every risky idea proven on real databases with numbers: guard and select-only role, eval harness with test-suite accuracy, ingestion, retrieval at scale, join paths, rewriting, clarification, glossary, agent tools, fan-out check, writes, MySQL. | Metrics recorded against section 9 (gaps written down, not hidden), zero guard bypasses, cost and latency per question measured, phase report written. |
 | 2. Open-source SDK | The proven code as a typed, tested Python package with a CLI, docs site and examples, released to PyPI. | A new user installs it, connects the sample database and gets a correct answer in under five minutes from the README. |
-| 3. Full stack | FastAPI backend with multi-tenancy and row-level security, encrypted credentials, Celery workers with the executor on an isolated network, table permissions, approvals, budgets, and the Next.js dashboard. Runs locally with Docker Compose. | End-to-end tests green, security review done, owner has used the app. |
+| 3. Full stack | FastAPI backend with multi-tenancy and row-level security, encrypted credentials, Celery workers with the executor on an isolated network, table permissions, approvals, budgets, and the React dashboard. Runs locally with Docker Compose. | End-to-end tests green, security review done, owner has used the app. |
 | 4. Deploy and pitch | The free-tier demo from section 7.1 (demo mode: one service, sample databases only, spend caps), deploy pipeline, monitoring, and pitch materials. | Demo survives cold starts and load tests within the caps; owner is ready to share it. |
 | 5. MongoDB (later) | The adapter designed in section 11.1. | Starts when the owner decides. |
 

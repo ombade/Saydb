@@ -21,11 +21,11 @@ from dbsay.config import DbSayConfig
 from dbsay.embeddings.base import Embedder
 from dbsay.errors import InsecureCredentials
 from dbsay.ingestion.pipeline import Estimate, IngestionOptions, Progress, ingest, ready_version
-from dbsay.jobs.base import JobStatus
-from dbsay.jobs.inprocess import InProcessJobRunner, JobControl
+from dbsay.jobs.base import JobControl, JobStatus
+from dbsay.jobs.inprocess import InProcessJobRunner
 from dbsay.llm import CachedLLMClient, LLMClient, OpenAICompatClient, QuestionBudget
 from dbsay.models import GlossaryTerm, TableRef, VerifiedQuery
-from dbsay.observability.trace import Trace
+from dbsay.observability.trace import Span, Trace
 from dbsay.pipeline import orchestrator as internal
 from dbsay.pipeline.generate import Refusal as InternalRefusal
 from dbsay.pipeline.understand import Calendar
@@ -49,6 +49,8 @@ class DbSay:
     `execute_write()`, and only if the configuration has a write connection string.
 
     The constructor takes every part, so tests and notebooks can swap any of them.
+    `connection_name` is the id the state store keeps this database under; by default it is
+    derived from the read connection string.
     """
 
     def __init__(
@@ -60,11 +62,13 @@ class DbSay:
         llm: LLMClient | None = None,
         embedder: Embedder | None = None,
         store: StateStore | None = None,
+        connection_name: str | None = None,
     ) -> None:
         self._config = config
         self._adapter = adapter
         self._info = info
-        self._connection_id = connection_id(config.read_dsn)
+        # A server names connections itself; a library names them by where they point.
+        self._connection_id = connection_name or connection_id(config.read_dsn)
         self._llm = llm or _llm_client(config)
         self._embedder = embedder or _embedder(config)
         self._store = store or SqliteStateStore(_state_file(config.state_path))
@@ -146,8 +150,14 @@ class DbSay:
         week_starts: str = "monday",
         caller: str = "library",
         allowed_tables: frozenset[TableRef] | None = None,
+        on_step: Callable[[Span], None] | None = None,
+        trace_id: str | None = None,
     ) -> Result:
         """Answer a question, ask one back, refuse, or propose a change.
+
+        `on_step` sees each stage (rewrite, retrieve, generate, execute ...) as it finishes, for
+        showing progress; it runs on this thread and must not raise. `trace_id` names the trace
+        in advance.
 
         `as_of` is the date that counts as today, by default today in `timezone`. With
         `conversation_id`, earlier questions of that conversation give the context for
@@ -163,6 +173,8 @@ class DbSay:
             caller=caller,
             allowed_tables=allowed_tables,
             budget=QuestionBudget(self._config.budget),
+            on_step=on_step,
+            trace_id=trace_id,
         )
         return _public(question, outcome)
 
@@ -376,6 +388,7 @@ def _public(question: str, outcome: internal.Outcome) -> Result:
             sql=draft.sql,
             explanation=draft.explanation,
             assumptions=outcome.assumptions,
+            glossary_terms_used=outcome.glossary_terms,
             columns=result.columns,
             rows=tuple(result.rows),
             truncated=result.truncated,
