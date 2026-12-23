@@ -1060,7 +1060,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. Already in place, checked on run 51314237624 (all five jobs green): the `integration` job runs `apps/api/tests` with the SDK tests against the compose databases (compose rather than service containers, which start before the checkout and can't see the seed scripts; written in `ci.yml` since P0); `checks` runs web lint, typecheck and unit tests through `make lint typecheck test`, plus `make web-api-check web-build`; `e2e` (P3-22) runs the full stack. LLD section 20 updated to say compose. GitHub warns that `actions/checkout@v4` and `astral-sh/setup-uv@v6` target Node 20, which runners now force onto Node 24; they still pass. Bumping them is a small follow-up for the owner to approve.
 
 ### P3-24 · Security review
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-23
 - **Steps:** checklist in `docs/security-review.md`: auth on every route, RLS on every table, input size limits, CORS, security headers, SSE timeouts, secrets handling, dependency audit (pip-audit, pnpm audit), logging of sensitive data.
