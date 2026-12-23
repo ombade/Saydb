@@ -18,8 +18,8 @@ Progress
 | --- | --- | --- | --- |
 | 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 22 | 13 | passed, evals paused |
-| 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 29 | 24 | waiting for GATE-3, reviewed with GATE-2 |
+| 2. SDK | 29 | 24 | passed, P2-26 and evals open |
+| 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -821,11 +821,12 @@ Goal: an open-source Python package that does everything phase 1 proved, with a 
 - **Done when:** `pip install <name>` works from PyPI.
 
 ### GATE-2 · SDK review
-- **Status:** blocked
+- **Status:** done
 - **Owner action:** yes. The owner installs from TestPyPI and runs the quickstart themselves.
 - **Done when:** the owner says go. Then do P2-26, merge `phase-2`, tag `phase-2-done`.
 - **Notes:** 22 Dec 2026. Report written. The owner chose to review phases 2 and 3 together and asked for phase 3 to go on meanwhile. So phase 3 runs on `phase-3`, branched from `phase-2`; `phase-2` is not merged into `main`, and P2-26 waits for this gate. Also waiting: P2-23 (trusted publishing), P2-21b, P2-11b and P2-19b.
   - 22 Dec 2026, later: `phase-2` was merged into `main` for GATE-0 (CI on `main` had to run the current tests), with the owner's approval; this gate still decides P2-26. Trusted publishing works: `dbsay 0.1.0rc1` is on TestPyPI and the owner is the required reviewer on the `pypi` environment. What the owner does for this gate is in `docs/reports/gate-2-checklist.md` (TestPyPI install, timed quickstart, README read, which also closes P2-23 and P2-21b). P1-20 is done. Still waiting on the paused evals: P2-11b and P2-19b, and the rest of phase 1 before P2-26. `phase-2` was merged into `phase-3` the same day.
+  - 23 Dec 2026: the owner said go for phases 2 and 3 together and asked for both to be merged into `main`. `phase-3` already contained every `phase-2` commit, so one pull request from `phase-3` merged both; tagged `phase-2-done` and `phase-3-done`. P2-26 (PyPI 0.1.0) is still open: publishing waits for its own go from the owner. P2-11b and P2-19b wait on the evals hold.
 
 ---
 
@@ -1075,9 +1076,10 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. `docs/reports/phase-3.md`: the PRD's dashboard and non-functional items with evidence, what runs where, tests and coverage (SDK floors met: guard 98.7%, security 98.5%, writes 98.3%, rest 94.2%; API 95.1% with no floor set), the security review, 10 decisions made outside the LLD for the owner to review, bugs found, known limits, and what waits on the owner. The 3-minute recording plan is the report's last section: test sign-in, two browser profiles (admin and analyst), and only questions from `apps/web/e2e/replay.json`, so it also runs without a model. Found while writing it: the PRD's per-tenant limit on open customer connections (section 5) was never built and isn't in the tracker; written up under Known limits, with a suggestion to add it in phase 4. CI run 51325618475 green on all jobs, `pnpm audit` included.
 
 ### GATE-3 · Full stack review
-- **Status:** todo
+- **Status:** done
 - **Owner action:** yes. The owner runs `make up-full` and uses the app.
 - **Done when:** the owner says go. Merge `phase-3`, tag `phase-3-done`.
+- **Notes:** 23 Dec 2026. The owner said go and asked for `phase-2` and `phase-3` to be merged into `main`; merged through a pull request after CI passed, tagged `phase-3-done`. Open items carried into phase 4 are in `docs/reports/phase-3.md` (Known limits and Waiting on the owner).
 
 ---
 
