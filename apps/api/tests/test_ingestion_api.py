@@ -147,6 +147,8 @@ def test_a_confirmed_ingestion_runs_to_the_end_with_progress(engine: Engine, cel
     assert seen[-1]["done"] == seen[-1]["total"] > 0
     shown = client.get(f"/v1/connections/{connection}").json()
     assert shown["active_version"] is not None
+    listed = next(item for item in client.get("/v1/connections").json() if item["id"] == connection)
+    assert listed["active_version"] == shown["active_version"]
     assert shown["latest_job"]["id"] == started.json()["job"]["id"]
     assert shown["latest_job"]["state"] == "done"
     again = client.post(f"/v1/connections/{connection}/ingest", json={"schemas": ["public"]})

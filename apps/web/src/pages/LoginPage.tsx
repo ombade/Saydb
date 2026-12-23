@@ -1,8 +1,9 @@
 import { type SyntheticEvent, useState } from "react";
 import { Navigate } from "react-router";
 
-import { Button } from "@/components/ui/button";
+import { keptInvite } from "@/auth/invite";
 import { useMe, useTestSignIn } from "@/auth/session";
+import { Button } from "@/components/ui/button";
 
 // The test sign-in form is built in only when VITE_TEST_LOGIN is "true" (local runs and the
 // end-to-end tests); the API refuses it anyway unless DBSAY_API_TEST_LOGIN is on.
@@ -11,7 +12,7 @@ const TEST_LOGIN = import.meta.env.VITE_TEST_LOGIN === "true";
 export function LoginPage() {
   const me = useMe();
   if (me.data) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={keptInvite() ? "/join" : "/"} replace />;
   }
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">

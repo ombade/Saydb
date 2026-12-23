@@ -9,6 +9,7 @@ const SECTIONS = [
   { to: "/approvals", label: "Approvals", end: false },
   { to: "/settings/members", label: "Members", end: false },
   { to: "/usage", label: "Usage", end: false },
+  { to: "/audit", label: "Audit", end: false },
 ] as const;
 
 export function AppShell() {

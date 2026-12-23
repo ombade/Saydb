@@ -2,18 +2,24 @@ import type { RouteObject } from "react-router";
 
 import { AppShell } from "@/components/AppShell";
 import { RequireSignIn } from "@/components/RequireSignIn";
+import { ApprovalsPage } from "@/pages/ApprovalsPage";
 import { AskPage } from "@/pages/AskPage";
+import { AuditPage } from "@/pages/AuditPage";
 import { ConnectionLayout } from "@/pages/ConnectionLayout";
 import { ConnectionsPage } from "@/pages/ConnectionsPage";
 import { GlossaryPage } from "@/pages/GlossaryPage";
+import { JoinPage } from "@/pages/JoinPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { MembersPage } from "@/pages/MembersPage";
 import { NewConnectionPage } from "@/pages/NewConnectionPage";
 import { PendingPage } from "@/pages/PendingPage";
 import { SchemaPage } from "@/pages/SchemaPage";
 import { TracePage } from "@/pages/TracePage";
+import { UsagePage } from "@/pages/UsagePage";
 
 export const routes: RouteObject[] = [
   { path: "/login", element: <LoginPage /> },
+  { path: "/join", element: <JoinPage /> },
   {
     element: (
       <RequireSignIn>
@@ -33,9 +39,10 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: "traces/:traceId", element: <TracePage /> },
-      { path: "approvals", element: <PendingPage title="Approvals" /> },
-      { path: "settings/members", element: <PendingPage title="Members" /> },
-      { path: "usage", element: <PendingPage title="Usage" /> },
+      { path: "approvals", element: <ApprovalsPage /> },
+      { path: "settings/members", element: <MembersPage /> },
+      { path: "usage", element: <UsagePage /> },
+      { path: "audit", element: <AuditPage /> },
       { path: "*", element: <PendingPage title="Not found" /> },
     ],
   },

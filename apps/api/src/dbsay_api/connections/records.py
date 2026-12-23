@@ -138,9 +138,13 @@ def create_connection(
 
 def list_connections(connection: Connection) -> list[ConnectionOut]:
     rows = connection.execute(
-        text(f"select {COLUMNS} from connections order by created_at, id")  # noqa: S608 - fixed text
+        text(
+            f"select {COLUMNS}, (select v.id from schema_versions v"  # noqa: S608 - fixed text
+            " where v.connection_id = connections.id::text and v.status = 'active')"
+            " as active_version from connections order by created_at, id"
+        )
     ).mappings()
-    return [_out(row) for row in rows]
+    return [_out(row, active_version=row["active_version"]) for row in rows]
 
 
 def get_connection(connection: Connection, connection_id: str) -> ConnectionOut:

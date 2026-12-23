@@ -18,6 +18,14 @@ export function pagilaReadDsn(): string {
   return dsn;
 }
 
+export function pagilaWriteDsn(): string {
+  const dsn = process.env.E2E_PAGILA_WRITE_DSN;
+  if (!dsn) {
+    throw new Error("set E2E_PAGILA_WRITE_DSN; `make e2e` does");
+  }
+  return dsn;
+}
+
 /** Connect the compose Pagila and read its schemas (`public` unless given) without model calls.
  * Leaves the page on the connection's Schema tab and returns the connection's path, like
  * `/c/<id>`. */

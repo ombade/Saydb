@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 
+import { keptInvite } from "@/auth/invite";
 import { useMe } from "@/auth/session";
 
 /** Shows its children to a signed-in person and sends everyone else to /login. */
@@ -19,6 +20,10 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
   }
   if (me.data === null) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+  if (keptInvite()) {
+    // Back from GitHub sign-in, which lands on /, with an invite still to accept.
+    return <Navigate to="/join" replace />;
   }
   return children;
 }

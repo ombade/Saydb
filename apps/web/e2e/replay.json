@@ -22,5 +22,9 @@
   {
     "question": "How many family friendly films are there?",
     "sql": "select count(*) from film where rating in ('G', 'PG')"
+  },
+  {
+    "question": "Mark customer 1 in the sandbox as active",
+    "sql": "update sandbox.customer set activebool = true where customer_id = 1"
   }
 ]

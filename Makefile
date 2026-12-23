@@ -70,7 +70,8 @@ e2e-up: ## the full stack for browser tests: test sign-in on, questions answered
 	DBSAY_API_TEST_LOGIN=true DBSAY_API_LLM_REPLAY_FILE=/replay/replay.json $(MAKE) up-full
 
 e2e: ## browser tests against the stack `make e2e-up` started
-	E2E_PAGILA_READ_DSN="$$(uv run python scripts/e2e_env.py)" $(WEB) exec playwright test
+	E2E_PAGILA_READ_DSN="$$(uv run python scripts/e2e_env.py read)" \
+	E2E_PAGILA_WRITE_DSN="$$(uv run python scripts/e2e_env.py write)" $(WEB) exec playwright test
 
 test-int: ## integration tests (needs make up)
 	uv run pytest -m integration
