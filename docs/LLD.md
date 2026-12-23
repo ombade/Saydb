@@ -960,6 +960,10 @@ create table users (id uuid primary key, github_id text unique not null, email t
 create table memberships (tenant_id uuid references tenants, user_id uuid references users,
                           role text not null check (role in ('admin','analyst')),
                           primary key (tenant_id, user_id));
+create table invites (id uuid primary key, tenant_id uuid not null references tenants,
+                      secret_hash bytea not null, role text not null, created_by uuid not null,
+                      created_at timestamptz, expires_at timestamptz not null,
+                      accepted_by uuid, accepted_at timestamptz);  -- ADR 0007
 create table connections (id uuid primary key, tenant_id uuid not null references tenants,
                           name text not null, dialect text not null,
                           read_dsn_enc bytea not null, write_dsn_enc bytea,
@@ -1060,6 +1064,9 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | POST | `/v1/auth/tenant` | switch the session to another tenant the user belongs to | any |
 | POST | `/v1/auth/test-login` | sign in without GitHub; only with `DBSAY_API_TEST_LOGIN=true`, never in production | public |
 | GET | `/v1/me` | current user and memberships | any |
+| GET/PATCH/DELETE | `/v1/members`, `/v1/members/{user_id}` | list members (name, role, joined); `{role}` changes a role; DELETE removes a member and their table grants. The last admin can't be demoted or removed (422). Audited as `member.role_changed` and `member.removed` (ADR 0007) | admin |
+| GET/POST/DELETE | `/v1/invites`, `/v1/invites/{id}` | open invites; POST `{role}` returns the token `<tenant_id>.<secret>` once; DELETE withdraws one. Audited as `member.invited`, `member.invite_withdrawn` | admin |
+| POST | `/v1/invites/accept` | `{token}`: join with the invite's role and switch the session there. Wrong, used or expired tokens all get 404; a member gets 409 and the invite stays open. Audited as `member.joined` | any |
 | POST | `/v1/connections` | create: the executor runs the egress, connection and privilege checks before anything is stored; DSNs stored encrypted. A read credential that can change data is stored as `insecure` with a warning and fix script, or refused with `insecure_credentials` when `DBSAY_API_REFUSE_INSECURE_CREDENTIALS=true` | admin |
 | GET | `/v1/connections` | list | any |
 | POST | `/v1/connections/check` | the same checks as create, nothing stored: dialect, server version, database, privilege report with fix script, and `refused` when the workspace would refuse the credential. The form's test button | admin |
@@ -1083,7 +1090,7 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | GET | `/v1/traces/{id}`, `/v1/traces?connection_id=` | one trace, or the latest summaries on a connection (newest first, up to 100). Someone else's trace is 404 | admin, or the asker for their own |
 | GET/PUT | `/v1/connections/{id}/permissions` | GET: every member with their tables (None for admins, who see all). PUT `{user_id, tables}` replaces one member's list; each table must be in the current schema. An analyst sees no table until granted. Questions pass the list to the SDK as `allowed_tables`, which retrieval, tools, glossary hints and the guard all honour. Audited as `permissions.changed` | admin |
 | GET | `/v1/usage?days=30` | today's questions, model calls and tokens, the daily limits and what is left, and one row per day with any use | admin |
-| GET | `/v1/audit?action=&subject=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, and for writes the state the request moved to, with the request id as subject | admin |
+| GET | `/v1/audit?action=&subject=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, `member.invited`, `member.invite_withdrawn`, `member.joined`, `member.role_changed`, `member.removed`, and for writes the state the request moved to, with the request id as subject | admin |
 
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
 `started {trace_id, conversation_id}`, `rewritten {standalone}`, `retrieved {tables}`, `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `refusal {reason}` (ends), `write_proposal {...}` (ends), `done {assumptions, glossary_terms}`, `error {code, message, hint}` (ends).

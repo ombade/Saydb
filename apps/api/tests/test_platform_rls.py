@@ -19,7 +19,7 @@ PLATFORM_TABLES = {
     "alembic_version", "users", "tenants", "memberships", "connections", "schema_versions",
     "db_tables", "relationships", "chunks", "ingestion_jobs", "glossary_terms",
     "verified_queries", "table_permissions", "conversations", "messages", "write_requests",
-    "audit_log", "traces", "usage_daily",
+    "audit_log", "traces", "usage_daily", "invites",
 }  # fmt: skip
 
 

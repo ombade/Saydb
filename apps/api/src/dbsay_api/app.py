@@ -26,6 +26,7 @@ from dbsay_api.feedback import feedback_router
 from dbsay_api.health import ReadinessCheck, health_router
 from dbsay_api.jobs import jobs_router
 from dbsay_api.limits import MemoryBuckets, RedisBuckets, TokenBuckets
+from dbsay_api.members import invites_router, members_router
 from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId
 from dbsay_api.platform_db import engine_for
 from dbsay_api.replay import REPLAY_MODEL, ReplayLLMClient
@@ -155,6 +156,8 @@ def create_app(
     app.include_router(traces_router())
     app.include_router(usage_router())
     app.include_router(audit_router())
+    app.include_router(members_router())
+    app.include_router(invites_router())
     # Added last runs first: the request id exists before any other middleware can fail, and
     # CatchUnexpected sits closest to the routes so its answer still gets the id and CORS.
     app.add_middleware(CatchUnexpected)

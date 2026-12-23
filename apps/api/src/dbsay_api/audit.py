@@ -3,7 +3,8 @@
 The app role may only insert and select (migration 0001), so a row can't be changed later.
 Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`,
 `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`,
-`glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, and the write states.
+`glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, the `member.*` actions
+(`members.py`), and the write states.
 """
 
 import json

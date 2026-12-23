@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 21 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 28 | 22 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -1025,9 +1025,22 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. Schema tab: tables with descriptions (admins edit; empty clears it), columns with type, key and personal-data flag, relationships with inferred ones first and Confirm/Remove; analysts see the same without the buttons. Glossary tab: terms for everyone, add and remove for admins; verified queries (admins only) with add and remove. On the Ask tab an admin who marked an answer right can save it as a verified query. "See the term used" needed something to see: `Answer.glossary_terms_used` was declared in the SDK but never filled. It now holds the terms the model was given (not a check that the SQL follows them), and the `done` event carries them as `glossary_terms`; the turn shows "Glossary terms used: ...". New tests: 1 SDK unit, 1 API stream unit, 5 web unit (24 in total). Done-when checked in Chromium (`e2e/knowledge.spec.ts`, 21 s): edits `public.film`'s description, confirms an inferred relationship, adds "family friendly" (hint `film.rating in ('G', 'PG')`), and the next question lists the term and returns 372. Compose Pagila's `public` has only declared keys, so the spec reads `public, sandbox`, where sandbox.rental points at public tables without a declared key. The model is the replay model, as in P3-19. 1670 Python unit, 211 API integration tests pass.
 
 ### P3-21 · Approvals, members and usage pages
-- **Status:** doing
+- **Status:** split into P3-21a and P3-21b (23 Dec 2026): nothing let a second person into a workspace, and the done-when needs one.
 - **Size:** M
 - **Depends on:** P3-19, P3-12, P3-14
+- **Done when:** propose a write, approve it as a second user, execute it, see the audit entry.
+
+### P3-21a · Members and invites in the API
+- **Status:** done
+- **Size:** S
+- **Depends on:** P3-04
+- **Done when:** an admin invites a second person, who joins with the invite's role; roles change and members leave; the last admin stays; all audited.
+- **Notes:** 23 Dec 2026. `members.py`, migration `0002_invites`, ADR 0007. Invite token `<tenant_id>.<secret>`, shown once, stored as SHA-256, single use, 7 days, withdrawable; accepting opens the transaction in the token's tenant, so RLS needs no exception. Found while writing it: the `memberships` policy shows a person their own rows in every workspace, so an unfiltered `delete from memberships where user_id = :user` run by an admin on themself would reach their other workspaces; every query here names the tenant, and a test covers it. The existing queries (`permissions.py`) already did. 12 integration tests. ADR numbered 0007 to leave 0006 for renumbering one of the two 0005s.
+
+### P3-21b · Approvals, members and usage pages
+- **Status:** doing
+- **Size:** M
+- **Depends on:** P3-21a, P3-19, P3-12, P3-14
 - **Done when:** propose a write, approve it as a second user, execute it, see the audit entry.
 
 ### P3-22 · End-to-end tests

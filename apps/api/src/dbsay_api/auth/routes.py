@@ -61,7 +61,8 @@ def _secure(found: Services) -> bool:
     return found.settings.environment != "development"
 
 
-def _start_session(response: Response, found: Services, user_id: str, member: Membership) -> None:
+def start_session(response: Response, found: Services, user_id: str, member: Membership) -> None:
+    """Set the session cookie for `user_id` in `member`'s tenant."""
     lifetime = timedelta(minutes=found.settings.session_minutes)
     token = issue(
         Claims(sub=user_id, tenant_id=member.tenant_id, role=member.role),
@@ -84,7 +85,7 @@ def _sign_in(found: Services, person: GitHubUser, response: Response) -> Members
     if found.keys is None:
         raise ConfigError("the API has no master key", hint="Set DBSAY_MASTER_KEY.")
     user_id, member = sign_in(engine_of(found), found.keys, person)
-    _start_session(response, found, user_id, member)
+    start_session(response, found, user_id, member)
     return member
 
 
@@ -131,7 +132,7 @@ def auth_router() -> APIRouter:
         choice: TenantChoice, principal: CurrentPrincipal, found: Found, response: Response
     ) -> MembershipOut:
         member = membership(engine_of(found), principal.user_id, choice.tenant_id)
-        _start_session(response, found, principal.user_id, member)
+        start_session(response, found, principal.user_id, member)
         return MembershipOut(
             tenant_id=member.tenant_id, tenant_name=member.tenant_name, role=member.role
         )
