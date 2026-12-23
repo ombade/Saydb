@@ -27,7 +27,7 @@ from dbsay_api.health import ReadinessCheck, health_router
 from dbsay_api.jobs import jobs_router
 from dbsay_api.limits import MemoryBuckets, RedisBuckets, TokenBuckets
 from dbsay_api.members import invites_router, members_router
-from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId
+from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId, SecurityHeaders
 from dbsay_api.platform_db import engine_for
 from dbsay_api.replay import REPLAY_MODEL, ReplayLLMClient
 from dbsay_api.services import Services
@@ -137,10 +137,15 @@ def create_app(
     if services is None:
         services = services_from(settings or ApiSettings.from_environment())
     # The CSRF check is on the app, not on routers, so no route added later can miss it.
+    # The schema stays public (the project is open source); the pages that try requests out
+    # don't ship in production.
+    interactive = services.settings.environment != "production"
     app = FastAPI(
         title="dbsay",
         version="0.1.0",
         openapi_url="/openapi.json",
+        docs_url="/docs" if interactive else None,
+        redoc_url="/redoc" if interactive else None,
         dependencies=[Depends(require_csrf_header)],
     )
     app.state.services = services
@@ -158,8 +163,9 @@ def create_app(
     app.include_router(audit_router())
     app.include_router(members_router())
     app.include_router(invites_router())
-    # Added last runs first: the request id exists before any other middleware can fail, and
-    # CatchUnexpected sits closest to the routes so its answer still gets the id and CORS.
+    # Added last runs first: the security headers go on every answer, even one a middleware
+    # gives; the request id exists before any other middleware can fail; and CatchUnexpected
+    # sits closest to the routes so its answer still gets the id and CORS.
     app.add_middleware(CatchUnexpected)
     app.add_middleware(BodyLimit, max_bytes=services.settings.max_body_bytes)
     app.add_middleware(
@@ -170,4 +176,5 @@ def create_app(
         expose_headers=["x-request-id"],
     )
     app.add_middleware(RequestId)
+    app.add_middleware(SecurityHeaders)
     return app

@@ -5,6 +5,8 @@ that. What they may not see stays out of retrieval, schema lookups, glossary hin
 context: questions pass these tables to the SDK as `allowed_tables`.
 """
 
+from typing import Annotated
+
 from dbsay.errors import NotFound
 from dbsay.ingestion.pipeline import ready_version
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,8 +40,8 @@ class Grant(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    user_id: str
-    tables: list[str] = Field(max_length=MAX_TABLES)
+    user_id: str = Field(min_length=1, max_length=64)
+    tables: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(max_length=MAX_TABLES)
 
 
 def list_permissions(connection: Connection, connection_id: str) -> PermissionsOut:

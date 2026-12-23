@@ -38,14 +38,18 @@ COLUMNS = (
 )
 
 
+# Long enough for any real DSN with TLS options; the body limit alone would allow 64 KB.
+MAX_DSN = 2_000
+
+
 class NewConnection(BaseModel):
     """What an admin sends. The DSNs are SecretStr, so they stay out of logs and errors."""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=100)
-    read_dsn: SecretStr
-    write_dsn: SecretStr | None = None
+    read_dsn: SecretStr = Field(min_length=1, max_length=MAX_DSN)
+    write_dsn: SecretStr | None = Field(default=None, min_length=1, max_length=MAX_DSN)
     write_policy: WritePolicy = "self_confirmation"
 
 

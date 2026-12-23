@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 29 | 22 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 29 | 23 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -1060,11 +1060,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. Already in place, checked on run 51314237624 (all five jobs green): the `integration` job runs `apps/api/tests` with the SDK tests against the compose databases (compose rather than service containers, which start before the checkout and can't see the seed scripts; written in `ci.yml` since P0); `checks` runs web lint, typecheck and unit tests through `make lint typecheck test`, plus `make web-api-check web-build`; `e2e` (P3-22) runs the full stack. LLD section 20 updated to say compose. GitHub warns that `actions/checkout@v4` and `astral-sh/setup-uv@v6` target Node 20, which runners now force onto Node 24; they still pass. Bumping them is a small follow-up for the owner to approve.
 
 ### P3-24 · Security review
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-23
 - **Steps:** checklist in `docs/security-review.md`: auth on every route, RLS on every table, input size limits, CORS, security headers, SSE timeouts, secrets handling, dependency audit (pip-audit, pnpm audit), logging of sensitive data.
 - **Done when:** each item checked with evidence (test name or file); findings fixed or written up.
+- **Notes:** 23 Dec 2026. Checklist with evidence in `docs/security-review.md`: 12 items, all pass, four findings fixed. F1: nine request fields (DSNs, conversation and user ids, the tenant to switch to, items of `schemas`, `tables` and `synonyms`) had no limit of their own beyond the 64 KB body; now ids 64, DSNs 2,000, names 200, and `test_every_request_field_has_a_size_limit` walks every request body in the OpenAPI schema so a new field can't arrive without one. F2: API answers now carry `no-store`, `nosniff`, `no-referrer` and `DENY` (`SecurityHeaders` middleware); the dashboard gets a Content-Security-Policy with no inline script, checked in Chromium by `e2e/headers.spec.ts` over six pages; nginx hides its version. F3: CI now runs `pnpm audit`, dev dependencies included. F4: Swagger and ReDoc are off in production. New `test_security.py` (73 tests, no database): every route but six listed public ones answers 401 without a session, every change needs the CSRF header. Audits: pip-audit runtime and dev, no known vulnerabilities (the pillow CVE stays ignored); pnpm audit clean. Open for the owner: HSTS and managed secrets in phase 4, GitHub sign-in by hand, Actions version bumps. Found on the way: two web unit tests failed under load on the 1 s testing-library wait; raised to 5 s (812aa25). 1744 Python unit, 37 web unit, 866 integration tests and 8 browser specs pass.
 
 ### P3-25 · Phase 3 report and local demo
 - **Status:** todo

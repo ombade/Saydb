@@ -14,7 +14,7 @@ Who does what:
 
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import sqlglot
 from dbsay.config import ExecutionConfig
@@ -41,13 +41,14 @@ from dbsay_api.store import PostgresStateStore
 Source = Literal["seed", "user_feedback"]
 Name = Field(min_length=1, max_length=200)
 Text = Field(min_length=1, max_length=2_000)
+Synonym = Annotated[str, Field(min_length=1, max_length=200)]
 
 
 class TermIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     term: str = Name
-    synonyms: list[str] = Field(default_factory=list, max_length=50)
+    synonyms: list[Synonym] = Field(default_factory=list, max_length=50)
     definition: str = Text
     sql_hint: str | None = Field(default=None, max_length=2_000)
 
@@ -58,7 +59,7 @@ class TermEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     term: str | None = Field(default=None, min_length=1, max_length=200)
-    synonyms: list[str] | None = Field(default=None, max_length=50)
+    synonyms: list[Synonym] | None = Field(default=None, max_length=50)
     definition: str | None = Field(default=None, min_length=1, max_length=2_000)
     sql_hint: str | None = Field(default=None, max_length=2_000)
 

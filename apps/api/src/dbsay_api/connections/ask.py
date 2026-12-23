@@ -60,7 +60,7 @@ class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: str = Field(min_length=1, max_length=2_000)
-    conversation_id: str | None = None
+    conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
     timezone: str = Field(default="UTC", max_length=64)
 
     @field_validator("timezone")

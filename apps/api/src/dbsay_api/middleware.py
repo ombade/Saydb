@@ -44,6 +44,38 @@ class RequestId:
         await self.app(scope, receive, send_with_id)
 
 
+# Answers hold a tenant's schema, SQL and rows: no cache keeps them, no page frames them, no
+# browser guesses their type, and no link from the dashboard sends their address anywhere.
+SECURITY_HEADERS = {
+    "x-content-type-options": "nosniff",
+    "cache-control": "no-store",
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "DENY",
+}
+
+
+class SecurityHeaders:
+    """Add `SECURITY_HEADERS` to every answer that doesn't set its own value."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in SECURITY_HEADERS.items():
+                    if name not in headers:
+                        headers[name] = value
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
 class BodyLimit:
     """Refuse a request body over `max_bytes` with 413, whether or not it declares its length."""
 

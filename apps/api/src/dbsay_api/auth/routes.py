@@ -7,7 +7,7 @@ from typing import Annotated
 from dbsay.errors import ConfigError, NotFound
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from dbsay_api.auth.accounts import Membership, membership, memberships_of, sign_in
 from dbsay_api.auth.dependencies import (
@@ -40,7 +40,7 @@ class Me(BaseModel):
 
 
 class TenantChoice(BaseModel):
-    tenant_id: str
+    tenant_id: str = Field(min_length=1, max_length=64)
 
 
 class TestLogin(BaseModel):

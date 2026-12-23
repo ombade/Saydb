@@ -1,6 +1,7 @@
 """Starting ingestion: the estimate first, then the job once the admin confirms it."""
 
 from datetime import datetime
+from typing import Annotated
 
 from dbsay.ingestion.pipeline import IngestionOptions, estimate_before_reading
 from dbsay.jobs.base import JobRunner, JobStatus
@@ -22,7 +23,9 @@ class IngestRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schemas: list[str] | None = Field(default=None, max_length=100)
+    schemas: list[Annotated[str, Field(min_length=1, max_length=200)]] | None = Field(
+        default=None, max_length=100
+    )
     describe: bool = True
     confirm: bool = False
 

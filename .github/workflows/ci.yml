@@ -50,6 +50,12 @@ jobs:
       # CVE-2026-137940 is in pillow's ImageMath divide, pulled in by fastembed's image models.
       # dbsay embeds text only and never calls ImageMath. Drop the ignore once pillow ships a fix.
       - run: uvx pip-audit --strict -r requirements-audit.txt --ignore-vuln CVE-2026-137940
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19"
+      # Dev dependencies too: they run in CI and on developers' machines.
+      - run: corepack pnpm@10.34.10 --dir apps/web install --frozen-lockfile
+      - run: corepack pnpm@10.34.10 --dir apps/web audit
 
   integration:
     runs-on: ubuntu-latest
