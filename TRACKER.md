@@ -1038,21 +1038,11 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. `members.py`, migration `0002_invites`, ADR 0007. Invite token `<tenant_id>.<secret>`, shown once, stored as SHA-256, single use, 7 days, withdrawable; accepting opens the transaction in the token's tenant, so RLS needs no exception. Found while writing it: the `memberships` policy shows a person their own rows in every workspace, so an unfiltered `delete from memberships where user_id = :user` run by an admin on themself would reach their other workspaces; every query here names the tenant, and a test covers it. The existing queries (`permissions.py`) already did. 12 integration tests. ADR numbered 0007 to leave 0006 for renumbering one of the two 0005s.
 
 ### P3-21b · Approvals, members and usage pages
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-21a, P3-19, P3-12, P3-14
 - **Done when:** propose a write, approve it as a second user, execute it, see the audit entry.
-- **Notes:** 23 Dec 2026, in progress. Pages built: approvals, members (roles, invites, table grants), join, usage, audit. 12 new web unit tests (36 in total). Found on the way: `GET /v1/connections` always returned `active_version: null` (only the detail filled it); fixed with a test. `e2e/approvals.spec.ts` covers the done-when; its run is still to pass.
-
-### P3-21c · Model settings that can be followed from the error
-- **Status:** todo
-- **Size:** S
-- **Depends on:** P3-21b
-- **Steps:** found 23 Dec 2026 when the owner ran `make up-full` and asked a question. The API answered "the API has no model for questions" with a hint naming `DBSAY_API_LLM_BASE_URL`, `DBSAY_API_LLM_API_KEY` and `DBSAY_API_LLM_MODEL`. Those are the names inside the container; compose fills them from `DBSAY_LLM_*` in `.env`, so following the hint in `.env` does nothing.
-  1. Add `DBSAY_LLM_BASE_URL`, `DBSAY_LLM_API_KEY`, `DBSAY_LLM_MODEL` and `DBSAY_LLM_SMALL_MODEL` to `.env.example`, with the Groq values from `scripts/llm_smoke.py` as the example and a note that `GROQ_KEY` is not read by the API.
-  2. Change the hint in `connections/ask.py` to give the `.env` names for the compose setup as well as the names the API reads.
-- **Done when:** a unit test checks that the hint has both sets of names; copying the example lines from `.env.example` into `.env` with a key and running `make up-full` gives an API that has a model.
-- **Notes:**
+- **Notes:** 23 Dec 2026. Pages: `/approvals` (waiting, approved, all; SQL, affected rows, sample rows, cascades, triggers, countdown; Approve, Reject and Run shown by the API's rules, one `Idempotency-Key` per card), `/settings/members` (role picker, remove with a second click, invite links, open invites, table grants per analyst), `/join`, `/usage`, and `/audit` (not in the LLD's page list before; added there), with write events shown as their SQL and row count. Done-when checked in Chromium (`e2e/approvals.spec.ts`, 32 s): Ana connects Pagila with read and write credentials under `second_person`, invites Ben as an analyst, Ben joins from the link, Ana grants him `sandbox.customer`, Ana asks "Mark customer 1 in the sandbox as active", sees no Approve on her own request, Ben approves, Ana runs it (1 row), and the audit log shows `approved` by Ben and `executed`. The statement sets a value it already has, so the sandbox is unchanged between runs. Found on the way: `GET /v1/connections` always returned `active_version: null`; fixed with a test. `scripts/e2e_env.py` now prints the write DSN too. 13 new web unit tests (37 in total); 1670 Python unit and 223 API integration tests pass; all 4 browser specs pass (38 s).
 
 ### P3-22 · End-to-end tests
 - **Status:** todo

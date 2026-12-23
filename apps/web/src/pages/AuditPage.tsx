@@ -92,8 +92,8 @@ export function AuditPage() {
               <td className="py-1">{names.get(event.actor) ?? event.actor.slice(0, 8)}</td>
               <td className="py-1">{event.action}</td>
               <td className="py-1 font-mono text-xs">{event.subject?.slice(0, 8) ?? ""}</td>
-              <td className="py-1 font-mono text-xs text-muted-foreground">
-                {Object.keys(event.details).length > 0 ? JSON.stringify(event.details) : ""}
+              <td className="max-w-xl py-1 font-mono text-xs break-words text-muted-foreground">
+                {detailText(event.details)}
               </td>
             </tr>
           ))}
@@ -118,4 +118,15 @@ export function AuditPage() {
       ) : null}
     </div>
   );
+}
+
+/** Write events carry the whole request; the statement and its row count are what a reader
+ * scans for. Other events are small enough to show as they are. */
+export function detailText(details: Record<string, unknown>): string {
+  if (typeof details.sql === "string") {
+    const outcome = details.outcome as { affected_rows?: unknown } | null | undefined;
+    const rows = typeof outcome?.affected_rows === "number" ? ` (${outcome.affected_rows.toString()} rows)` : "";
+    return `${details.sql}${rows}`;
+  }
+  return Object.keys(details).length > 0 ? JSON.stringify(details) : "";
 }
