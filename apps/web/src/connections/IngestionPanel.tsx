@@ -20,6 +20,7 @@ export function IngestionPanel({ connection }: { connection: ConnectionDetail })
   const queryClient = useQueryClient();
   const job = useJob(jobId, () => {
     void queryClient.invalidateQueries({ queryKey: ["connections", connection.id] });
+    void queryClient.invalidateQueries({ queryKey: ["schema", connection.id] });
   });
   const running = isActive(job.data);
   return (

@@ -28,6 +28,7 @@ ANSWER = Answer(
     columns=("name", "films"),
     rows=(("Action", 64), ("Animation", Decimal("66"))),
     truncated=False,
+    glossary_terms_used=("category",),
     trace_id="t1",
 )
 
@@ -80,6 +81,7 @@ def test_an_answer_streams_every_stage_in_order():
         "rows": [["Action", 64], ["Animation", "66"]],
         "truncated": False,
     }
+    assert events[6][1] == {"assumptions": [], "glossary_terms": ["category"]}
     assert closed == [True]
 
 

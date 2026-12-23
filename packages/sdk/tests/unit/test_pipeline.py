@@ -142,6 +142,13 @@ def test_answer(monkeypatch: pytest.MonkeyPatch):
     assert "Already assumed" in client.requests[1][1].content
 
 
+def test_an_answer_names_the_glossary_terms_it_was_given(monkeypatch: pytest.MonkeyPatch):
+    pipeline, _ = build(monkeypatch, COMPLETE, sql("select count(*) from rental"))
+    answer = pipeline.ask("how many open rentals", TODAY)
+    assert isinstance(answer, Answer)
+    assert answer.glossary_terms == ("open rental",)
+
+
 def test_unclear_question_stops_before_any_sql(monkeypatch: pytest.MonkeyPatch):
     verdict = {
         "status": "needs_clarification",

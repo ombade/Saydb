@@ -13,6 +13,7 @@ export interface Turn {
   result: { columns: string[]; rows: unknown[][]; truncated: boolean } | null;
   warnings: ResultWarning[];
   assumptions: string[];
+  glossaryTerms: string[];
   clarification: Clarification | null;
   refusal: string | null;
   proposal: WriteProposal | null;
@@ -32,6 +33,7 @@ export function newTurn(id: number, question: string): Turn {
     result: null,
     warnings: [],
     assumptions: [],
+    glossaryTerms: [],
     clarification: null,
     refusal: null,
     proposal: null,
@@ -55,7 +57,12 @@ export function applyEvent(turn: Turn, event: AskEvent): Turn {
     case "warnings":
       return { ...turn, warnings: event.data };
     case "done":
-      return { ...turn, status: "answered", assumptions: event.data.assumptions };
+      return {
+        ...turn,
+        status: "answered",
+        assumptions: event.data.assumptions,
+        glossaryTerms: event.data.glossary_terms,
+      };
     case "clarification":
       return { ...turn, status: "ended", clarification: event.data };
     case "refusal":

@@ -18,20 +18,22 @@ export function pagilaReadDsn(): string {
   return dsn;
 }
 
-/** Connect the compose Pagila and read its `public` schema without model calls. Leaves the page
- * on the connection's Schema tab and returns the connection's path, like `/c/<id>`. */
-export async function connectPagila(page: Page, dsn = pagilaReadDsn()): Promise<string> {
+/** Connect the compose Pagila and read its schemas (`public` unless given) without model calls.
+ * Leaves the page on the connection's Schema tab and returns the connection's path, like
+ * `/c/<id>`. */
+export async function connectPagila(page: Page, schemas = "public"): Promise<string> {
+  const dsn = pagilaReadDsn();
   await page.getByRole("link", { name: "Connect a database" }).click();
   await page.getByLabel("Name").fill("Pagila");
   await page.getByLabel("Read connection string").fill(dsn);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/c\/[0-9a-f-]+\/schema$/);
-  await readSchema(page);
+  await readSchema(page, schemas);
   return new URL(page.url()).pathname.replace(/\/schema$/, "");
 }
 
-export async function readSchema(page: Page): Promise<void> {
-  await page.getByLabel("Schemas").fill("public");
+export async function readSchema(page: Page, schemas = "public"): Promise<void> {
+  await page.getByLabel("Schemas").fill(schemas);
   await page.getByLabel("Describe tables with the model").uncheck();
   await page.getByRole("button", { name: /^(Read schema|Refresh)$/ }).click();
   await page.getByRole("button", { name: "Start" }).click();

@@ -5,6 +5,7 @@ import { RequireSignIn } from "@/components/RequireSignIn";
 import { AskPage } from "@/pages/AskPage";
 import { ConnectionLayout } from "@/pages/ConnectionLayout";
 import { ConnectionsPage } from "@/pages/ConnectionsPage";
+import { GlossaryPage } from "@/pages/GlossaryPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { NewConnectionPage } from "@/pages/NewConnectionPage";
 import { PendingPage } from "@/pages/PendingPage";
@@ -28,7 +29,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <AskPage /> },
           { path: "schema", element: <SchemaPage /> },
-          { path: "glossary", element: <PendingPage title="Glossary" /> },
+          { path: "glossary", element: <GlossaryPage /> },
         ],
       },
       { path: "traces/:traceId", element: <TracePage /> },

@@ -217,7 +217,13 @@ def outcome_events(result: Result) -> list[Event]:
                 {"columns": list(result.columns), "rows": rows, "truncated": result.truncated},
             ),
             ("warnings", warnings),
-            ("done", {"assumptions": list(result.assumptions)}),
+            (
+                "done",
+                {
+                    "assumptions": list(result.assumptions),
+                    "glossary_terms": list(result.glossary_terms_used),
+                },
+            ),
         ]
     if isinstance(result, Clarification):
         return [("clarification", result.model_dump(mode="json", exclude={"kind"}))]

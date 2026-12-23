@@ -33,7 +33,7 @@ const ANSWER = sse(
   ["sql", { sql: "select c.name, count(*) from category c", explanation: "Counts films per category." }],
   ["rows", { columns: ["name", "films"], rows: [["Action", 64], ["Sports", 74]], truncated: false }],
   ["warnings", []],
-  ["done", { assumptions: ["All films, whatever their rating."] }],
+  ["done", { assumptions: ["All films, whatever their rating."], glossary_terms: ["category"] }],
 );
 
 function base() {
@@ -62,6 +62,7 @@ test("an answer shows its steps, SQL, rows and assumptions, and takes feedback",
     ...base(),
     "POST /v1/connections/c1/ask": { status: 200, text: ANSWER },
     "POST /v1/feedback": { status: 200, body: { trace_id: "tr1", correct: true } },
+    "POST /v1/connections/c1/verified-queries": { status: 201, body: { id: "q1" } },
   });
   renderAt("/c/c1");
 
@@ -73,12 +74,19 @@ test("an answer shows its steps, SQL, rows and assumptions, and takes feedback",
   expect(within(turn).getByText("Tables: public.category, public.film_category")).toBeInTheDocument();
   expect(within(turn).getByText("Counts films per category.")).toBeInTheDocument();
   expect(within(turn).getByText("All films, whatever their rating.")).toBeInTheDocument();
+  expect(within(turn).getByText("Glossary terms used: category")).toBeInTheDocument();
+  expect(within(turn).queryByRole("button", { name: "Save as verified query" })).not.toBeInTheDocument();
   expect(within(turn).getByRole("link", { name: "Show trace" })).toHaveAttribute("href", "/traces/tr1");
 
   await userEvent.click(within(turn).getByRole("button", { name: "Yes" }));
   await waitFor(() => {
     expect(within(turn).getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
   });
+  await userEvent.click(within(turn).getByRole("button", { name: "Save as verified query" }));
+  expect(await within(turn).findByText("Saved as a verified query")).toBeInTheDocument();
+  const saved = requests.find((request) => request.url.endsWith("/verified-queries"));
+  expect(await saved?.json()).toEqual({ trace_id: "tr1" });
+
   const asked = requests.find((request) => request.url.endsWith("/ask"));
   expect(await asked?.json()).toMatchObject({ question: "films per category?" });
   expect(asked?.headers.get("x-requested-with")).toBe("dbsay");

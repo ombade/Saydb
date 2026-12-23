@@ -388,6 +388,7 @@ def _public(question: str, outcome: internal.Outcome) -> Result:
             sql=draft.sql,
             explanation=draft.explanation,
             assumptions=outcome.assumptions,
+            glossary_terms_used=outcome.glossary_terms,
             columns=result.columns,
             rows=tuple(result.rows),
             truncated=result.truncated,

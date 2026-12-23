@@ -8,7 +8,7 @@ export type AskEvent =
   | { name: "sql"; data: { sql: string; explanation: string } }
   | { name: "rows"; data: { columns: string[]; rows: unknown[][]; truncated: boolean } }
   | { name: "warnings"; data: ResultWarning[] }
-  | { name: "done"; data: { assumptions: string[] } }
+  | { name: "done"; data: { assumptions: string[]; glossary_terms: string[] } }
   | { name: "clarification"; data: Clarification }
   | { name: "refusal"; data: { question: string; reason: string; trace_id: string } }
   | { name: "write_proposal"; data: WriteProposal }

@@ -73,7 +73,7 @@ export function AskPage() {
   return (
     <div className="flex flex-col gap-8">
       {turns.map((turn) => (
-        <TurnView key={turn.id} turn={turn} onAnswer={ask} />
+        <TurnView key={turn.id} turn={turn} connectionId={connection.id} onAnswer={ask} />
       ))}
       <form onSubmit={submit} className="flex gap-2">
         <label htmlFor="question" className="sr-only">

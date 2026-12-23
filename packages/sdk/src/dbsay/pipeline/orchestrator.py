@@ -51,6 +51,7 @@ class Answer:
     assumptions: tuple[str, ...]
     warnings: tuple[ResultWarning, ...]
     trace_id: str | None = None
+    glossary_terms: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -379,6 +380,7 @@ class Pipeline:
             result=result,
             assumptions=tuple(dict.fromkeys((*assumptions, *draft.assumptions))),
             warnings=tuple(warnings),
+            glossary_terms=tuple(term.term for term in prepared.knowledge.glossary),
         )
 
     def _generate_and_run(

@@ -22,7 +22,11 @@ class ResultWarning(Frozen):
 
 
 class Answer(Frozen):
-    """`rows` are left out of repr, because logs and error reports print it."""
+    """`rows` are left out of repr, because logs and error reports print it.
+
+    `glossary_terms_used` are the terms the model was given for this question; whether the SQL
+    follows each one is not checked.
+    """
 
     kind: Literal["answer"] = "answer"
     question: str
