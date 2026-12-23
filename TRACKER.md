@@ -1025,7 +1025,7 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 23 Dec 2026. Schema tab: tables with descriptions (admins edit; empty clears it), columns with type, key and personal-data flag, relationships with inferred ones first and Confirm/Remove; analysts see the same without the buttons. Glossary tab: terms for everyone, add and remove for admins; verified queries (admins only) with add and remove. On the Ask tab an admin who marked an answer right can save it as a verified query. "See the term used" needed something to see: `Answer.glossary_terms_used` was declared in the SDK but never filled. It now holds the terms the model was given (not a check that the SQL follows them), and the `done` event carries them as `glossary_terms`; the turn shows "Glossary terms used: ...". New tests: 1 SDK unit, 1 API stream unit, 5 web unit (24 in total). Done-when checked in Chromium (`e2e/knowledge.spec.ts`, 21 s): edits `public.film`'s description, confirms an inferred relationship, adds "family friendly" (hint `film.rating in ('G', 'PG')`), and the next question lists the term and returns 372. Compose Pagila's `public` has only declared keys, so the spec reads `public, sandbox`, where sandbox.rental points at public tables without a declared key. The model is the replay model, as in P3-19. 1670 Python unit, 211 API integration tests pass.
 
 ### P3-21 · Approvals, members and usage pages
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-19, P3-12, P3-14
 - **Done when:** propose a write, approve it as a second user, execute it, see the audit entry.
