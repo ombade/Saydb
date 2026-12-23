@@ -209,3 +209,19 @@ def test_a_connection_not_read_yet_answers_with_a_json_error(services: Services,
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "ingestion_incomplete"
+
+
+def test_an_unknown_timezone_is_refused_before_the_question_runs(
+    services: Services, pagila: Signed
+):
+    client = with_model(services, pagila)
+
+    response = client.post(
+        f"/v1/connections/{pagila.connection}/ask",
+        json={"question": "How many films?", "timezone": "Mars/Olympus_Mons"},
+    )
+
+    assert response.status_code == 422
+    [problem] = response.json()["error"]["details"]["problems"]
+    assert problem["field"] == "body.timezone"
+    assert "Mars/Olympus_Mons" in problem["problem"]

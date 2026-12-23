@@ -1,0 +1,22 @@
+[
+  {
+    "question": "How many films do we have?",
+    "sql": "select count(*) from film"
+  },
+  {
+    "question": "Number of films per rating please",
+    "sql": "select rating, count(*) from film group by rating"
+  },
+  {
+    "question": "How many films are in each category?",
+    "sql": "select c.name, count(*) from category c join film_category fc on fc.category_id = c.category_id group by c.category_id, c.name"
+  },
+  {
+    "question": "Who are our top 5 customers by total amount paid? I need first name, last name and the total.",
+    "sql": "select c.first_name, c.last_name, sum(p.amount) as total from customer c join payment p on p.customer_id = c.customer_id group by c.customer_id, c.first_name, c.last_name order by total desc, c.customer_id limit 5"
+  },
+  {
+    "question": "Show total payments per month with the change from the month before.",
+    "sql": "with monthly as (select date_trunc('month', payment_date) as month, sum(amount) as total from payment group by 1) select month, total, total - lag(total) over (order by month) as change from monthly order by month"
+  }
+]

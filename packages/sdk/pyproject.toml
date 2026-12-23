@@ -24,6 +24,7 @@ dependencies = [
   "openai>=2",
   "pyyaml>=6.0",
   "tenacity>=9.2.1",
+  "tzdata>=2025.2", # zone names on systems without a zone database (slim images, Windows)
   "psycopg[binary]>=3.2",
   "pydantic>=2.11",
   "sqlglot==30.40.0", # the guard is tested against exactly this parser

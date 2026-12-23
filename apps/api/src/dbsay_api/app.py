@@ -10,6 +10,7 @@ from dbsay.llm import LLMClient, OpenAICompatClient
 from dbsay.security.crypto import MASTER_KEY_VARIABLE, KeyProvider, LocalKeyProvider
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import SecretStr
 from redis import Redis
 from sqlalchemy import Engine
 
@@ -27,6 +28,7 @@ from dbsay_api.jobs import jobs_router
 from dbsay_api.limits import MemoryBuckets, RedisBuckets, TokenBuckets
 from dbsay_api.middleware import BodyLimit, CatchUnexpected, RequestId
 from dbsay_api.platform_db import engine_for
+from dbsay_api.replay import REPLAY_MODEL, ReplayLLMClient
 from dbsay_api.services import Services
 from dbsay_api.settings import ApiSettings
 from dbsay_api.traces import traces_router
@@ -52,8 +54,7 @@ def services_from(settings: ApiSettings) -> Services:
     celery = _celery(settings)
     databases = _databases(settings, keys, celery)
     embedder = _embedder(settings) if engine is not None else None
-    llm_config = settings.llm()
-    llm = OpenAICompatClient(llm_config) if llm_config is not None else None
+    llm_config, llm = _model(settings)
     return Services(
         settings=settings,
         engine=engine,
@@ -66,6 +67,17 @@ def services_from(settings: ApiSettings) -> Services:
         llm_config=llm_config,
         buckets=_buckets(settings),
     )
+
+
+def _model(settings: ApiSettings) -> tuple[LLMConfig | None, LLMClient | None]:
+    """The real model when one is configured; the replay file instead, outside production."""
+    if settings.llm_replay_file:
+        replay = LLMConfig(
+            base_url="http://replay.invalid/v1", api_key=SecretStr("unused"), model=REPLAY_MODEL
+        )
+        return replay, ReplayLLMClient.from_file(settings.llm_replay_file)
+    config = settings.llm()
+    return config, OpenAICompatClient(config) if config is not None else None
 
 
 def _buckets(settings: ApiSettings) -> TokenBuckets:

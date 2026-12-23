@@ -15,6 +15,7 @@ import logging
 import queue
 import threading
 import time
+import zoneinfo
 from collections.abc import Callable, Generator, Iterator, Mapping
 from typing import Any
 from uuid import UUID, uuid4
@@ -27,7 +28,7 @@ from dbsay.ingestion.pipeline import ready_version
 from dbsay.models import TableRef
 from dbsay.observability.trace import Span
 from dbsay.types import Answer, Clarification, Refusal, WriteProposal
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -61,6 +62,18 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2_000)
     conversation_id: str | None = None
     timezone: str = Field(default="UTC", max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_zone(cls, value: str) -> str:
+        # Checked here so a bad zone is a 422 on the request, not a failed question later.
+        try:
+            zoneinfo.ZoneInfo(value)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError(
+                f"unknown timezone {value!r}; use an IANA name like 'Europe/Paris'"
+            ) from error
+        return value
 
 
 def prepare_question(

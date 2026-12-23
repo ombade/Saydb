@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { pagilaReadDsn, signInAsNewAdmin } from "./session";
+import { pagilaReadDsn, readSchema, signInAsNewAdmin } from "./session";
 
 test("an admin connects Pagila, sees the privilege report and reads the schema", async ({
   page,
 }) => {
+  // The first schema read on a fresh stack downloads the embedding model (about 100 MB).
+  test.setTimeout(180_000);
   await signInAsNewAdmin(page);
   await page.getByRole("link", { name: "Connect a database" }).click();
   await page.getByLabel("Name").fill("Pagila");
@@ -14,16 +16,7 @@ test("an admin connects Pagila, sees the privilege report and reads the schema",
 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(/\/c\/[0-9a-f-]+\/schema$/);
-  await page.getByLabel("Schemas").fill("public");
-  // No model is configured for these tests, and none should be called.
-  await page.getByLabel("Describe tables with the model").uncheck();
-  await page.getByRole("button", { name: "Read schema" }).click();
-  await expect(page.getByText(/No model calls/)).toBeVisible();
-  await page.getByRole("button", { name: "Start" }).click();
-
-  const progress = page.getByRole("progressbar", { name: "Reading the schema" });
-  await expect(progress).toBeVisible();
-  await expect(progress).toHaveAttribute("aria-valuenow", "100", { timeout: 120_000 });
+  await readSchema(page);
   await expect(page.getByText(/^Read\. Refresh after/)).toBeVisible();
   await page.screenshot({ path: "test-results/connect-pagila.png", fullPage: true });
 });

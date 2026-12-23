@@ -1,0 +1,164 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+
+import { ResultsTable } from "@/ask/ResultsTable";
+import { parseEvents } from "@/ask/stream";
+import { renderAt, stubApi } from "@/test/render";
+
+const ADMIN = { user_id: "u1", tenant_id: "t1", role: "admin", memberships: [] };
+const PAGILA = {
+  id: "c1",
+  name: "Pagila",
+  dialect: "postgres",
+  status: "ready",
+  writes_enabled: false,
+  write_policy: "second_person",
+  privileges: null,
+  server_version: "17.5",
+  created_at: "2026-12-22T10:00:00Z",
+  active_version: "v1",
+  warnings: [],
+  latest_job: null,
+};
+
+function sse(...events: [string, unknown][]): string {
+  return events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+}
+
+const ANSWER = sse(
+  ["started", { trace_id: "tr1", conversation_id: "cv1" }],
+  ["rewritten", { standalone: "How many films are in each category?" }],
+  ["retrieved", { tables: ["public.category", "public.film_category"] }],
+  ["sql", { sql: "select c.name, count(*) from category c", explanation: "Counts films per category." }],
+  ["rows", { columns: ["name", "films"], rows: [["Action", 64], ["Sports", 74]], truncated: false }],
+  ["warnings", []],
+  ["done", { assumptions: ["All films, whatever their rating."] }],
+);
+
+function base() {
+  return {
+    "GET /v1/me": { status: 200, body: ADMIN },
+    "GET /v1/connections/c1": { status: 200, body: PAGILA },
+  };
+}
+
+async function ask(text: string) {
+  await userEvent.type(await screen.findByLabelText("Question"), text);
+  await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+}
+
+test("events are split at blank lines; keep-alives are skipped; a partial event waits", () => {
+  const text = `: keep-alive\n\n${sse(["started", { trace_id: "t", conversation_id: "c" }])}event: sql\ndata: {"sql"`;
+
+  const { events, rest } = parseEvents(text);
+
+  expect(events).toEqual([{ name: "started", data: { trace_id: "t", conversation_id: "c" } }]);
+  expect(rest).toBe('event: sql\ndata: {"sql"');
+});
+
+test("an answer shows its steps, SQL, rows and assumptions, and takes feedback", async () => {
+  const requests = stubApi({
+    ...base(),
+    "POST /v1/connections/c1/ask": { status: 200, text: ANSWER },
+    "POST /v1/feedback": { status: 200, body: { trace_id: "tr1", correct: true } },
+  });
+  renderAt("/c/c1");
+
+  await ask("films per category?");
+
+  const turn = await screen.findByRole("article", { name: "films per category?" });
+  expect(await within(turn).findByText("Action")).toBeInTheDocument();
+  expect(within(turn).getByText("Understood as: How many films are in each category?")).toBeInTheDocument();
+  expect(within(turn).getByText("Tables: public.category, public.film_category")).toBeInTheDocument();
+  expect(within(turn).getByText("Counts films per category.")).toBeInTheDocument();
+  expect(within(turn).getByText("All films, whatever their rating.")).toBeInTheDocument();
+  expect(within(turn).getByRole("link", { name: "Show trace" })).toHaveAttribute("href", "/traces/tr1");
+
+  await userEvent.click(within(turn).getByRole("button", { name: "Yes" }));
+  await waitFor(() => {
+    expect(within(turn).getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
+  });
+  const asked = requests.find((request) => request.url.endsWith("/ask"));
+  expect(await asked?.json()).toMatchObject({ question: "films per category?" });
+  expect(asked?.headers.get("x-requested-with")).toBe("dbsay");
+});
+
+test("a clarification offers its options, and choosing one continues the conversation", async () => {
+  const requests = stubApi({
+    ...base(),
+    "POST /v1/connections/c1/ask": [
+      {
+        status: 200,
+        text: sse(
+          ["started", { trace_id: "tr1", conversation_id: "cv1" }],
+          [
+            "clarification",
+            {
+              question: "rentals by store",
+              clarifying_question: "Which year?",
+              options: ["2005", "2006"],
+              reason: "incomplete",
+              sql: null,
+              trace_id: "tr1",
+            },
+          ],
+        ),
+      },
+      { status: 200, text: ANSWER },
+    ],
+  });
+  renderAt("/c/c1");
+
+  await ask("rentals by store");
+  await userEvent.click(await screen.findByRole("button", { name: "2005" }));
+
+  expect(await screen.findByRole("article", { name: "2005" })).toBeInTheDocument();
+  const asks = requests.filter((request) => request.url.endsWith("/ask"));
+  const second = (await asks[1]?.json()) as { question: string; conversation_id?: string };
+  expect(second).toMatchObject({ question: "2005", conversation_id: "cv1" });
+});
+
+test("a refusal before the stream shows the API's message and hint", async () => {
+  stubApi({
+    ...base(),
+    "POST /v1/connections/c1/ask": {
+      status: 429,
+      body: {
+        error: {
+          code: "budget_exceeded",
+          message: "this workspace has used its questions for today",
+          details: { hint: "The budget resets at midnight UTC." },
+          trace_id: null,
+        },
+      },
+    },
+  });
+  renderAt("/c/c1");
+
+  await ask("films?");
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("this workspace has used its questions for today");
+  expect(alert).toHaveTextContent("The budget resets at midnight UTC.");
+});
+
+test("without a schema the page points to the Schema tab", async () => {
+  stubApi({
+    "GET /v1/me": { status: 200, body: ADMIN },
+    "GET /v1/connections/c1": { status: 200, body: { ...PAGILA, active_version: null } },
+  });
+  renderAt("/c/c1");
+
+  expect(await screen.findByRole("link", { name: /Read it on the Schema tab/ })).toBeInTheDocument();
+});
+
+test("a thousand rows put only the rows in view in the page", () => {
+  const rows = Array.from({ length: 1000 }, (_, index) => [index, null]);
+
+  render(<ResultsTable columns={["n", "note"]} rows={rows} truncated />);
+
+  expect(screen.getAllByRole("row").length).toBeLessThan(40);
+  expect(screen.getByText("1,000 rows, cut at the row limit")).toBeInTheDocument();
+  expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+});

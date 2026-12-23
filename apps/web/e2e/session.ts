@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
 /** Sign in through the test form as a new person, who gets a new workspace as its admin. */
-export async function signInAsNewAdmin(page: Page): Promise<string> {
-  const login = `e2e-admin-${Date.now().toString()}`;
+export async function signInAsNewAdmin(page: Page, prefix = "e2e-admin"): Promise<string> {
+  const login = `${prefix}-${Date.now().toString()}`;
   await page.goto("/login");
   await page.getByLabel("Test sign-in (local only)").fill(login);
   await page.getByRole("button", { name: /^Sign in as/ }).click();
@@ -16,4 +16,25 @@ export function pagilaReadDsn(): string {
     throw new Error("set E2E_PAGILA_READ_DSN; `make e2e` does");
   }
   return dsn;
+}
+
+/** Connect the compose Pagila and read its `public` schema without model calls. Leaves the page
+ * on the connection's Schema tab and returns the connection's path, like `/c/<id>`. */
+export async function connectPagila(page: Page, dsn = pagilaReadDsn()): Promise<string> {
+  await page.getByRole("link", { name: "Connect a database" }).click();
+  await page.getByLabel("Name").fill("Pagila");
+  await page.getByLabel("Read connection string").fill(dsn);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/c\/[0-9a-f-]+\/schema$/);
+  await readSchema(page);
+  return new URL(page.url()).pathname.replace(/\/schema$/, "");
+}
+
+export async function readSchema(page: Page): Promise<void> {
+  await page.getByLabel("Schemas").fill("public");
+  await page.getByLabel("Describe tables with the model").uncheck();
+  await page.getByRole("button", { name: /^(Read schema|Refresh)$/ }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  const progress = page.getByRole("progressbar", { name: "Reading the schema" });
+  await expect(progress).toHaveAttribute("aria-valuenow", "100", { timeout: 120_000 });
 }

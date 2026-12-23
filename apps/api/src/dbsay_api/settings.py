@@ -47,6 +47,8 @@ class ApiSettings(BaseModel):
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
     llm_small_model: str | None = None
+    # Development and end-to-end tests only: answer questions from this file, no model calls.
+    llm_replay_file: str | None = None
     questions_per_minute_user: int = Field(default=20, ge=1)
     questions_per_minute_address: int = Field(default=60, ge=1)
     daily_questions: int = Field(default=1_000, ge=1)
@@ -56,6 +58,8 @@ class ApiSettings(BaseModel):
     def _safe_for_production(self) -> Self:
         if self.environment == "production" and self.test_login:
             raise ValueError("test_login can't be on in production")
+        if self.environment == "production" and self.llm_replay_file:
+            raise ValueError("llm_replay_file can't be set in production")
         if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("jwt_secret must be at least 32 characters")
         return self

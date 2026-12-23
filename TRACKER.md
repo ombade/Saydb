@@ -19,7 +19,7 @@ Progress
 | 0. Foundations | 11 | 11 | passed |
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | waiting for GATE-2 |
-| 3. Full stack | 26 | 19 | in progress, before GATE-2 at the owner's request |
+| 3. Full stack | 26 | 20 | in progress, before GATE-2 at the owner's request |
 | 4. Deploy and pitch | 14 | 0 | not started |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -1010,11 +1010,12 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 - **Notes:** 22 Dec 2026. Pages: connections list (admins get "Connect a database"; a connection whose read credential can write is marked), `/connections/new` (name, read and optional write DSN as password fields, dialect read from the scheme, approval policy when a write DSN is given, "Test connection" showing the privilege report with a copyable fix script, Save disabled when the workspace would refuse the credential), `/c/:id` with Ask, Schema and Glossary tabs, and the ingestion panel on Schema (estimate, then Start, then a progress bar polled each second, cancel, failure text). Two API additions: `POST /v1/connections/check` (no storage) and `latest_job` on connection detail; 4 integration tests. Done-when checked in a browser: `make e2e` (Playwright, Chromium) signs in as a new admin, connects the compose Pagila with the read credential, sees "dbsay_read can only read", reads `public` without model calls and waits for 100% (22 tables, 21 relationships, 27 s). Playwright arrived here rather than in P3-22 because this check needed a browser; P3-22 adds the other flows, axe and CI. `scripts/e2e_env.py` builds the DSN from .env inside the process. The form's approval policy defaults to `second_person`, the stricter one, though the API's default is `self_confirmation`. 13 web unit tests, 1663 Python unit tests, 210 API integration tests pass.
 
 ### P3-19 · Ask page
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** P3-18, P3-10
 - **Steps:** streaming steps, SQL with explanation, results table, warnings, clarification chips, feedback, link to trace.
 - **Done when:** five eval questions work through the UI.
+- **Notes:** 23 Dec 2026. Ask tab: the stream parser for the SSE events from `fetch` (`src/ask/stream.ts`), one turn per question showing the tables used, the SQL with its explanation, a windowed results table (12 rows shown at a time, null shown as "—"), warnings, assumptions, clarification options as buttons that ask again, refusal, write proposal with a link to Approvals, errors with trace id, Yes/No feedback, "Show trace" going to `/traces/:id`. Stop cancels the stream; "New conversation" drops the conversation id; the browser's timezone goes with each question. 6 Vitest tests. Done-when checked in Chromium (`make e2e`, 36 s): pg-001, pg-005, pg-016, pg-017 and pg-031 answered with the expected rows, feedback saved, trace page opened. The model in that run is a replay model (`dbsay_api/replay.py`, setting `DBSAY_API_LLM_REPLAY_FILE`, refused in production) that returns each question's gold SQL from `apps/web/e2e/replay.json`. That proves the path from browser through guard, executor and database and back, not the model. The same five questions with the real model would be a paid call outside the dev cache, and evals are on hold since 18 Dec; that run waits for the owner. Found on the way: (1) the api image had no zone database, so every browser timezone other than UTC failed the question with `ZoneInfoNotFoundError`; the SDK now depends on `tzdata`, and the API refuses an unknown zone with a 422 (new test). (2) nginx resolved `api` once at start and gave 502s after the api container was recreated; it now resolves through Docker's DNS every 10 s. (3) Each new worker container downloaded the embedding model (98 s); a `model-cache` volume keeps it. 19 web unit tests, 1669 Python unit tests, 211 API integration tests pass.
 
 ### P3-20 · Schema and glossary pages
 - **Status:** todo

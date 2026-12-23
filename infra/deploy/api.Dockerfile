@@ -11,7 +11,8 @@ COPY apps/api apps/api
 RUN uv sync --frozen --no-dev --no-editable --package dbsay-api
 
 FROM python:3.12-slim
-RUN useradd --create-home --uid 10001 dbsay
+# The cache directory exists before a volume is mounted on it, so the volume belongs to dbsay.
+RUN useradd --create-home --uid 10001 dbsay && install -d -o dbsay -g dbsay /home/dbsay/.cache
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 HF_HOME=/home/dbsay/.cache/huggingface
 USER dbsay

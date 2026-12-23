@@ -17,7 +17,8 @@ export function renderAt(path: string) {
   return router;
 }
 
-type Reply = { status: number; body?: unknown };
+/** `text` is sent as it is (server-sent events); `body` as JSON. */
+type Reply = { status: number; body?: unknown; text?: string };
 
 /** Stub fetch with replies by "METHOD /path"; records every request. A list of replies is
  * given out in order, and its last one repeats. */
@@ -30,7 +31,7 @@ export function stubApi(replies: Record<string, Reply | Reply[]>) {
       requests.push(request);
       const path = new URL(request.url).pathname.replace(/^\/api/, "");
       const reply = next(replies[`${request.method} ${path}`]) ?? { status: 404, body: notFound(path) };
-      const body = reply.body === undefined ? null : JSON.stringify(reply.body);
+      const body = reply.text ?? (reply.body === undefined ? null : JSON.stringify(reply.body));
       return Promise.resolve(
         new Response(body, {
           status: reply.status,

@@ -149,6 +149,11 @@ services:
       DBSAY_API_GITHUB_REDIRECT_URI: http://localhost:${DBSAY_WEB_PORT:-58080}/api/v1/auth/github/callback
       # X-Forwarded-For is believed only from the web service's network, where nginx sets it.
       FORWARDED_ALLOW_IPS: 172.30.241.0/24
+      # End-to-end tests only (`make e2e-up`): answer from apps/web/e2e/replay.json, no model.
+      DBSAY_API_LLM_REPLAY_FILE: ${DBSAY_API_LLM_REPLAY_FILE:-}
+    volumes:
+      - ../apps/web/e2e/replay.json:/replay/replay.json:ro
+      - model-cache:/home/dbsay/.cache
     ports: ["127.0.0.1:${DBSAY_API_PORT:-58000}:8000"]
     networks: [platform, queue, internet]
     depends_on:
@@ -169,6 +174,9 @@ services:
       DBSAY_API_LLM_BASE_URL: ${DBSAY_LLM_BASE_URL:-}
       DBSAY_API_LLM_API_KEY: ${DBSAY_LLM_API_KEY:-}
       DBSAY_API_LLM_MODEL: ${DBSAY_LLM_MODEL:-}
+    # The embedding model is about 100 MB; keep it across rebuilds instead of downloading it again.
+    volumes:
+      - model-cache:/home/dbsay/.cache
     networks: [platform, queue, internet]
     depends_on:
       migrate: {condition: service_completed_successfully}
@@ -223,3 +231,4 @@ volumes:
   scale-data:
   sakila-data:
   platform-data:
+  model-cache:
