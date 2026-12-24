@@ -14,6 +14,8 @@ x-api-image: &api-image
   build:
     context: ..
     dockerfile: infra/deploy/api.Dockerfile
+    # The production stage bakes in the model; compose keeps it in a volume instead.
+    target: runtime
 
 x-redis-url: &redis-url
   # Database 1: the integration tests run their own workers on database 0 of the same Redis.

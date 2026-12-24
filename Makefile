@@ -4,7 +4,7 @@ WEB := corepack pnpm@10.34.10 --dir apps/web
 DATASET ?= pagila
 ARGS ?=
 
-.PHONY: setup hooks up up-full check-isolation web-dev e2e-up e2e e2e-demo-up e2e-demo web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
+.PHONY: setup hooks image up up-full check-isolation web-dev e2e-up e2e e2e-demo-up e2e-demo web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
 
 setup: ## install Python dependencies and git hooks
 	uv sync --locked
@@ -14,6 +14,9 @@ setup: ## install Python dependencies and git hooks
 
 hooks: ## install the pre-commit and commit-msg hooks
 	uv run pre-commit install
+
+image: ## the production api image (P4-02): the model baked in, listens on $$PORT
+	docker build -f infra/deploy/api.Dockerfile -t dbsay-api:production .
 
 up: ## start the local databases, seeding them on first run
 	infra/sample-data/fetch.sh

@@ -20,7 +20,7 @@ Progress
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
-| 4. Deploy and pitch | 17 | 2 | in progress |
+| 4. Deploy and pitch | 17 | 3 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
 ---
@@ -1119,11 +1119,12 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Done when:** a test where one tenant at its cap is refused while another tenant still gets a connection.
 
 ### P4-02 · Production image
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P4-01
 - **Steps:** multi-stage Dockerfile, non-root user, embedding model baked in, health check.
 - **Done when:** image under 1 GB; runs locally against local databases in demo mode.
+- **Notes:** 24 Dec 2026. `infra/deploy/api.Dockerfile` stage `production` (now the default; compose builds `runtime`). On top of the non-root runtime: the embedding model downloaded at build time as `dbsay`, `HF_HUB_OFFLINE=1`, a `HEALTHCHECK` on `/healthz`, and uvicorn on `$PORT` (8080 by default, as Cloud Run expects). `make image` builds `dbsay-api:production`: 836 MB (the runtime image is 708 MB). CI fails the build over 1 GB. Checked in demo mode against the local databases: `make e2e-demo-up` now runs this image without the model cache volume, so a model missing from the image would fail. `/readyz` reported `platform_db` and `embedding_model` ok, the demo browser spec passed (15.3 s), and Docker reported the container healthy. After a restart, `/healthz` answered at 3.0 s and `/readyz` at 3.7 s, model load included; this is a local first number for P4-11. Found on the way: `/readyz` ran no checks in a real process, because the app factory passed none, so it always said ready. The LLD says database, Redis and model. It now builds them from the services (`readiness_of`), and the model check also warms the shared embedder. 6 unit tests in `test_health.py`. 1774 Python unit, 44 web, 232 API integration tests, and the 8 full-stack browser specs pass.
 
 ### P4-03 · Accounts checklist
 - **Status:** todo

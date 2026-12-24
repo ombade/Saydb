@@ -99,5 +99,11 @@ jobs:
       # The same stack with the api recreated in demo mode, for the demo's own spec.
       - run: make e2e-demo-up
       - run: make e2e-demo
+      # e2e-demo-up built the production image; Cloud Run's cold start grows with its size.
+      - name: production image under 1 GB
+        run: |
+          size=$(docker image inspect dbsay-api:production --format '{{.Size}}')
+          echo "dbsay-api:production is $((size / 1000000)) MB"
+          test "$size" -lt 1000000000
       - if: always()
         run: make down

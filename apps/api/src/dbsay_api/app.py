@@ -24,7 +24,13 @@ from dbsay_api.databases import DatabaseOpener, LocalOpener, RemoteOpener
 from dbsay_api.demo import MemoryCachedLLM, demo_router
 from dbsay_api.errors import install_error_handlers
 from dbsay_api.feedback import feedback_router
-from dbsay_api.health import ReadinessCheck, health_router
+from dbsay_api.health import (
+    DatabaseReady,
+    ModelReady,
+    ReadinessCheck,
+    RedisReady,
+    health_router,
+)
 from dbsay_api.jobs import jobs_router
 from dbsay_api.limits import MemoryBuckets, RedisBuckets, TokenBuckets
 from dbsay_api.members import invites_router, members_router
@@ -136,9 +142,22 @@ def _jobs(
     return JobRunners(engine, handlers, celery)
 
 
+def readiness_of(services: Services) -> list[ReadinessCheck]:
+    """What `/readyz` checks: each part this process was set up with."""
+    checks: list[ReadinessCheck] = []
+    if services.engine is not None:
+        checks.append(DatabaseReady(services.engine))
+    if services.settings.redis_url is not None:
+        url = services.settings.redis_url.get_secret_value()
+        checks.append(RedisReady(Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2)))
+    if services.embedder is not None:
+        checks.append(ModelReady(services.embedder))
+    return checks
+
+
 def create_app(
     settings: ApiSettings | None = None,
-    readiness: Sequence[ReadinessCheck] = (),
+    readiness: Sequence[ReadinessCheck] | None = None,
     services: Services | None = None,
 ) -> FastAPI:
     """Build the API. Everything it depends on can be passed in, so tests build their own."""
@@ -158,7 +177,7 @@ def create_app(
     )
     app.state.services = services
     install_error_handlers(app)
-    app.include_router(health_router(readiness))
+    app.include_router(health_router(readiness_of(services) if readiness is None else readiness))
     app.include_router(auth_router())
     app.include_router(me_router())
     app.include_router(connections_router())
