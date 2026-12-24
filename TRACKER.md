@@ -1119,7 +1119,7 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Done when:** a test where one tenant at its cap is refused while another tenant still gets a connection.
 
 ### P4-02 · Production image
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P4-01
 - **Steps:** multi-stage Dockerfile, non-root user, embedding model baked in, health check.
