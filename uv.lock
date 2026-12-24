@@ -795,7 +795,7 @@ wheels = [
 
 [[package]]
 name = "dbsay"
-version = "0.1.0rc1"
+version = "0.1.0rc2"
 source = { editable = "packages/sdk" }
 dependencies = [
     { name = "certifi" },

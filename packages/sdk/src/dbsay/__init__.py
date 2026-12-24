@@ -7,7 +7,7 @@ from dbsay.models import GlossaryTerm, TableRef, VerifiedQuery
 from dbsay.observability.trace import print_trace
 from dbsay.types import Answer, Clarification, Refusal, ResultWarning, WriteProposal
 
-__version__ = "0.1.0rc1"
+__version__ = "0.1.0rc2"
 
 __all__ = [
     "Answer",
