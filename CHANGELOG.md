@@ -2,9 +2,9 @@
 
 All notable changes to the `dbsay` package. Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor version can break the API.
 
-## Unreleased (0.1.0)
+## 0.1.0 (24 December 2026)
 
-First release.
+First release, an alpha. The accuracy of the full pipeline has not been measured yet.
 
 - `DbSay.connect()`, `ingest()` and `ask()`: questions in plain English against PostgreSQL and MySQL, with answers as `Answer`, `Clarification`, `Refusal` or `WriteProposal`.
 - Ingestion with structural hashes, so a second run only redoes changed tables. Inferred links between tables, personal-data column detection, table descriptions by the model.
