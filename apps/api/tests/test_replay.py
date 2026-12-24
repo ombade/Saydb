@@ -5,12 +5,13 @@ from pathlib import Path
 
 import pytest
 from dbsay.config import BudgetConfig
-from dbsay.errors import ConfigError
+from dbsay.errors import ConfigError, LLMUnavailable
 from dbsay.llm.base import Message, ToolSpec
 from dbsay.llm.budget import QuestionBudget
 from dbsay.pipeline.understand import Rewritten, Verdict
 from dbsay_api.replay import Clarify, Entry, ReplayLLMClient
 from dbsay_api.settings import ApiSettings
+from pydantic import BaseModel
 
 FILMS = Entry(question="How many films do we have?", sql="select count(*) from film")
 RENTALS = Entry(
@@ -70,6 +71,17 @@ def test_an_unknown_question_is_refused_and_every_call_is_counted():
 
     assert reply.tool_calls[0].name == "cannot_answer"
     assert spent.llm_calls == 1
+
+
+class Descriptions(BaseModel):
+    tables: list[str]
+
+
+def test_a_call_that_is_not_part_of_a_question_is_refused():
+    client = ReplayLLMClient([FILMS])
+
+    with pytest.raises(LLMUnavailable, match="only the questions"):
+        client.complete(user("Describe public.film"), budget=budget(), response_schema=Descriptions)
 
 
 def test_a_bad_file_is_a_config_error(tmp_path: Path):

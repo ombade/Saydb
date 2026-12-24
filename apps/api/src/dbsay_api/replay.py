@@ -6,7 +6,8 @@ pipeline's three kinds of call are answered like this:
 
 - rewrite (`Rewritten`): the entry's question, unchanged;
 - completeness (`Verdict`): complete, or the entry's clarification;
-- generation (with tools): a `submit_sql` call with the entry's SQL.
+- generation (with tools): a `submit_sql` call with the entry's SQL;
+- anything else, such as table descriptions: `LLMUnavailable`.
 
 The entry is the one whose question appears last in the messages, so a follow-up in a
 conversation finds its own entry, not the earlier one. A question no entry matches is refused
@@ -17,7 +18,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dbsay.errors import ConfigError
+from dbsay.errors import ConfigError, LLMUnavailable
 from dbsay.llm.base import LLMResponse, Message, ToolCall, ToolSpec
 from dbsay.llm.budget import QuestionBudget
 from dbsay.pipeline.understand import Rewritten, Verdict
@@ -79,6 +80,10 @@ class ReplayLLMClient:
             return self._parsed(Rewritten(standalone_question=question, changed=False))
         if response_schema is Verdict:
             return self._parsed(_verdict(entry))
+        if response_schema is not None:
+            # Table descriptions and anything else that isn't a question. Ingestion stops asking
+            # after this and keeps the tables without descriptions.
+            raise LLMUnavailable("the replay model answers only the questions in its file")
         if entry is None or entry.sql is None:
             reason = json.dumps({"reason": "the replay file has no SQL for this question"})
             return _call("cannot_answer", reason)

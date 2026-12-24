@@ -96,5 +96,8 @@ jobs:
       - run: make e2e-up
       # No artifacts: screenshots and page snapshots can hold what the tests typed.
       - run: make e2e
+      # The same stack with the api recreated in demo mode, for the demo's own spec.
+      - run: make e2e-demo-up
+      - run: make e2e-demo
       - if: always()
         run: make down

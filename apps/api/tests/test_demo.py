@@ -59,6 +59,20 @@ def test_demo_settings_come_from_the_environment():
     assert "pw" not in repr(settings)
 
 
+def test_an_empty_variable_counts_as_unset():
+    settings = ApiSettings.from_environment(
+        {
+            "DBSAY_API_MODE": "demo",
+            "DBSAY_API_SAMPLE_READ_DSN": SAMPLE.get_secret_value(),
+            "DBSAY_API_REDIS_URL": "",
+            "DBSAY_API_TEST_LOGIN": "",
+        }
+    )
+
+    assert settings.redis_url is None
+    assert settings.test_login is False
+
+
 def test_a_demo_setting_that_is_wrong_is_named_without_its_value():
     with pytest.raises(ConfigError) as caught:
         ApiSettings.from_environment({"DBSAY_API_MODE": "party"})

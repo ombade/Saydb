@@ -2,11 +2,13 @@ import { type SyntheticEvent, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router";
 
 import { ApiError } from "@/api/client";
+import { useInfo } from "@/api/info";
 import { type AskEvent, streamAnswer } from "@/ask/stream";
 import { applyEvent, newTurn, type Turn } from "@/ask/turns";
 import { TurnView } from "@/ask/TurnView";
 import { Button } from "@/components/ui/button";
-import type { ConnectionDetail } from "@/connections/queries";
+import { IngestionPanel } from "@/connections/IngestionPanel";
+import { type ConnectionDetail, isActive } from "@/connections/queries";
 
 const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -19,6 +21,9 @@ export function AskPage() {
   const conversation = useRef<string | null>(null);
   const running = useRef<AbortController | null>(null);
   const asking = turns.at(-1)?.status === "asking";
+  const info = useInfo();
+  // Suggestions are written for the sample, so only its connection shows them.
+  const suggested = connection.name === info.sample_name ? info.try_these : [];
 
   const update = (id: number, change: (turn: Turn) => Turn) => {
     setTurns((all) => all.map((turn) => (turn.id === id ? change(turn) : turn)));
@@ -54,6 +59,10 @@ export function AskPage() {
       });
   };
 
+  if (connection.active_version === null && isActive(connection.latest_job)) {
+    return <IngestionPanel connection={connection} />;
+  }
+
   if (connection.active_version === null) {
     return (
       <p className="text-sm">
@@ -75,6 +84,9 @@ export function AskPage() {
       {turns.map((turn) => (
         <TurnView key={turn.id} turn={turn} connectionId={connection.id} onAnswer={ask} />
       ))}
+      {turns.length === 0 && suggested.length > 0 ? (
+        <TryThese questions={suggested} onPick={ask} />
+      ) : null}
       <form onSubmit={submit} className="flex gap-2">
         <label htmlFor="question" className="sr-only">
           Question
@@ -136,4 +148,30 @@ function failed(turn: Turn, error: unknown, stopped: boolean): Turn {
       traceId: apiError?.traceId ?? turn.traceId,
     },
   };
+}
+
+function TryThese({ questions, onPick }: { questions: string[]; onPick: (question: string) => void }) {
+  return (
+    <section aria-labelledby="try-these" className="flex flex-col gap-2">
+      <h2 id="try-these" className="text-sm font-medium">
+        Try these
+      </h2>
+      <ul className="flex flex-wrap gap-2">
+        {questions.map((question) => (
+          <li key={question}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                onPick(question);
+              }}
+            >
+              {question}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }

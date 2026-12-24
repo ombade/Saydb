@@ -20,7 +20,7 @@ Progress
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
-| 4. Deploy and pitch | 17 | 0 | in progress |
+| 4. Deploy and pitch | 17 | 2 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
 ---
@@ -1104,11 +1104,12 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Notes:** 24 Dec 2026. `dbsay_api/demo.py` plus settings, limits and the connection routes; design in LLD 21.3. `DBSAY_API_MODE=demo` runs one process (it refuses `DBSAY_API_REDIS_URL`) and needs `DBSAY_API_SAMPLE_READ_DSN`. Connecting or checking another database answers 403 unless `DBSAY_API_ALLOW_BYODB=true`. `POST /v1/demo/sample` connects the workspace to the sample with policy `self_confirmation` and starts reading it; a second call returns the same connection. Daily limits per address, as buckets that refill over 24 hours: 50 questions and 5 sample connections. `MemoryCachedLLM` keeps 2,000 model replies in memory, and ingestion gets the same client, so descriptions and the "try these" questions cost one model call per prompt until a restart. The SQL still runs against the database each time. Public `GET /v1/info` gives the mode, whether own databases are allowed, the sample's name and the questions. Tests: 20 unit (`test_demo.py`: settings, info, the refusal, the cache's hits, budget, eviction and failures, the per-address limits) and 9 integration (`test_demo_api.py`). In the integration test, a "try these" question asked in two new workspaces makes the model calls of one question, and both get Action 149, so the prompts are identical across workspaces. In the SDK, `cache_key` and `replay` are now public in `dbsay.llm.cache`, so both caches build keys the same way. Decided outside the LLD: the env names keep the `DBSAY_API_` prefix (LLD 21.3 updated); the cache covers every model call, not only the listed questions, because a hit needs an identical prompt anyway; a visitor may delete the sample and connect it again, which counts against the daily limit. Seen once: in one full `make test-int` run the cache test's sample ingestion ended `failed`. It passed in four other runs (two alone, the API suite, a second full run). The cause wasn't visible, and the test now prints the job's error. 1766 Python unit, 37 web unit, 875 integration tests pass.
 
 ### P4-01b · Demo mode in the web app
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P4-01a
 - **Steps:** banner when `GET /v1/info` says demo; connect the sample automatically for a workspace with no connection; hide "Connect a database" unless bring-your-own is allowed; "try these" questions on the Ask tab.
 - **Done when:** web unit tests, and a browser test that signs in to a demo stack and gets an answer to a "try these" question.
+- **Notes:** 24 Dec 2026. `GET /v1/info` is read once (`api/info.ts`). In the demo: a banner on every page, sign-in included (`DemoBanner`); no "Connect a database"; an admin's workspace with no connection gets the sample at once and goes to its Ask tab; a button to try again if that fails, for example on the daily limit; "try these" buttons on the sample's Ask tab only. Any connection whose schema is still being read now shows the reading progress on its Ask tab instead of a link to Schema, in the full app too. If `/v1/info` can't be read, the app behaves as the full app (the API still refuses). Tests: 7 web unit tests (`components/demo.test.tsx`; 44 in all). Browser: `e2e/demo.spec.ts` against `make e2e-demo-up` (`infra/docker-compose.demo.yml`: the compose api in demo mode on the `customers` network, no Redis). A new visitor sees the banner, signs in, lands on the sample's Ask tab, clicks "How many films are in each category?" and gets 16 rows; "Connect a database" is absent and `POST /v1/connections` answers 403 (21.5 s). The 8 full-stack specs still pass. CI's e2e job runs the demo spec after them. Two API changes on the way: an empty `DBSAY_API_*` variable counts as unset, which is how the override clears the Redis URL; and the replay model refuses calls that aren't questions (table descriptions) with `LLMUnavailable`, so ingestion stops asking at once. One web test found its request by position and broke on the new `/v1/info` call; it now finds it by path. 1768 Python unit, 44 web unit and 232 API integration tests pass.
 
 ### P4-15 · Limit open customer connections per tenant
 - **Status:** todo

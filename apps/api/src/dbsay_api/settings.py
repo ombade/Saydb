@@ -124,7 +124,9 @@ class ApiSettings(BaseModel):
         values: dict[str, object] = {}
         for name, field in cls.model_fields.items():
             raw = variables.get(PREFIX + name.upper())
-            if raw is None:
+            # Empty is unset: compose writes `${X:-}` as an empty value, and an override file
+            # can only clear a setting by making it empty.
+            if not raw:
                 continue
             is_list = field.annotation == tuple[str, ...]
             extra = field.json_schema_extra if isinstance(field.json_schema_extra, dict) else {}

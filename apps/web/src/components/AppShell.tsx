@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from "react-router";
 
+import { DemoBanner } from "@/components/DemoBanner";
 import { Button } from "@/components/ui/button";
 import { useMe, useSignOut } from "@/auth/session";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ export function AppShell() {
   const navigate = useNavigate();
   return (
     <div className="min-h-screen">
+      <DemoBanner />
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3">
           <span className="font-semibold">dbsay</span>

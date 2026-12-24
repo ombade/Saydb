@@ -3,6 +3,7 @@ import { Navigate } from "react-router";
 
 import { keptInvite } from "@/auth/invite";
 import { useMe, useTestSignIn } from "@/auth/session";
+import { DemoBanner } from "@/components/DemoBanner";
 import { Button } from "@/components/ui/button";
 
 // The test sign-in form is built in only when VITE_TEST_LOGIN is "true" (local runs and the
@@ -15,7 +16,9 @@ export function LoginPage() {
     return <Navigate to={keptInvite() ? "/join" : "/"} replace />;
   }
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
+    <>
+      <DemoBanner />
+      <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-6">
       <div>
         <h1 className="text-2xl font-semibold">dbsay</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -27,7 +30,8 @@ export function LoginPage() {
         <a href="/api/v1/auth/github/start">Sign in with GitHub</a>
       </Button>
       {TEST_LOGIN ? <TestSignIn /> : null}
-    </main>
+      </main>
+    </>
   );
 }
 

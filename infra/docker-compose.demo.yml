@@ -1,0 +1,15 @@
+# The api in demo mode (LLD 21.3), over `make up-full`: `make e2e-demo-up`, then `make e2e-demo`.
+# Demo mode runs jobs and opens customer databases in the api process, so the api joins
+# `customers` here and needs no Redis or executor. The sample is the compose Pagila, which has
+# no certificate, so TLS is not required on that subnet, as for the executor.
+services:
+  api:
+    environment:
+      DBSAY_API_MODE: demo
+      # Empty counts as unset; demo mode refuses Redis.
+      DBSAY_API_REDIS_URL: ""
+      DBSAY_API_SAMPLE_READ_DSN: postgresql://dbsay_read:${DBSAY_READ_PASSWORD:?run make setup}@pagila:5432/pagila
+      DBSAY_API_SAMPLE_WRITE_DSN: postgresql://dbsay_write:${DBSAY_WRITE_PASSWORD:?run make setup}@pagila:5432/pagila
+      DBSAY_API_EGRESS_ALLOW_CIDRS: 172.30.240.0/24
+      DBSAY_API_EGRESS_REQUIRE_TLS: "false"
+    networks: [platform, queue, internet, customers]

@@ -1,8 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Runs against the compose stack: `DBSAY_API_TEST_LOGIN=true make up-full`, then `make e2e`.
+// Demo mode needs its own stack (`make e2e-demo-up`), so its spec runs alone, with E2E_DEMO set.
+const DEMO = process.env.E2E_DEMO === "1";
+
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: DEMO ? "demo.spec.ts" : "*.spec.ts",
+  testIgnore: DEMO ? [] : ["demo.spec.ts"],
   fullyParallel: false,
   retries: 0,
   reporter: [["list"]],

@@ -4,7 +4,7 @@ WEB := corepack pnpm@10.34.10 --dir apps/web
 DATASET ?= pagila
 ARGS ?=
 
-.PHONY: setup hooks up up-full check-isolation web-dev e2e-up e2e web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
+.PHONY: setup hooks up up-full check-isolation web-dev e2e-up e2e e2e-demo-up e2e-demo web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
 
 setup: ## install Python dependencies and git hooks
 	uv sync --locked
@@ -72,6 +72,13 @@ e2e-up: ## the full stack for browser tests: test sign-in on, questions answered
 e2e: ## browser tests against the stack `make e2e-up` started
 	E2E_PAGILA_READ_DSN="$$(uv run python scripts/e2e_env.py read)" \
 	E2E_PAGILA_WRITE_DSN="$$(uv run python scripts/e2e_env.py write)" $(WEB) exec playwright test
+
+e2e-demo-up: ## the same stack with the api in demo mode (LLD 21.3)
+	DBSAY_API_TEST_LOGIN=true DBSAY_API_LLM_REPLAY_FILE=/replay/replay.json \
+	$(COMPOSE) -f infra/docker-compose.demo.yml --profile full up -d --build --wait
+
+e2e-demo: ## browser tests of demo mode against the stack `make e2e-demo-up` started
+	E2E_DEMO=1 $(WEB) exec playwright test
 
 test-int: ## integration tests (needs make up)
 	uv run pytest -m integration
