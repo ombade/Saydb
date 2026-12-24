@@ -21,6 +21,7 @@ from dbsay_api.auth.routes import auth_router, me_router
 from dbsay_api.connections.routes import connections_router
 from dbsay_api.conversations import conversations_router
 from dbsay_api.databases import DatabaseOpener, LocalOpener, RemoteOpener
+from dbsay_api.demo import MemoryCachedLLM, demo_router
 from dbsay_api.errors import install_error_handlers
 from dbsay_api.feedback import feedback_router
 from dbsay_api.health import ReadinessCheck, health_router
@@ -71,14 +72,21 @@ def services_from(settings: ApiSettings) -> Services:
 
 
 def _model(settings: ApiSettings) -> tuple[LLMConfig | None, LLMClient | None]:
-    """The real model when one is configured; the replay file instead, outside production."""
+    """The real model when one is configured; the replay file instead, outside production.
+    In demo mode replies are cached, and ingestion gets this same client, so the sample's
+    table descriptions come from the cache after the first visitor."""
     if settings.llm_replay_file:
         replay = LLMConfig(
             base_url="http://replay.invalid/v1", api_key=SecretStr("unused"), model=REPLAY_MODEL
         )
         return replay, ReplayLLMClient.from_file(settings.llm_replay_file)
     config = settings.llm()
-    return config, OpenAICompatClient(config) if config is not None else None
+    if config is None:
+        return None, None
+    client: LLMClient = OpenAICompatClient(config)
+    if settings.demo:
+        client = MemoryCachedLLM(client, settings.llm_cache_entries)
+    return config, client
 
 
 def _buckets(settings: ApiSettings) -> TokenBuckets:
@@ -163,6 +171,7 @@ def create_app(
     app.include_router(audit_router())
     app.include_router(members_router())
     app.include_router(invites_router())
+    app.include_router(demo_router())
     # Added last runs first: the security headers go on every answer, even one a middleware
     # gives; the request id exists before any other middleware can fail; and CatchUnexpected
     # sits closest to the routes so its answer still gets the id and CORS.

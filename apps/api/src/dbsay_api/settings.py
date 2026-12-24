@@ -24,6 +24,11 @@ class ApiSettings(BaseModel):
 
     Limits on questions: a token bucket per member and per client address (`questions_per_minute_*`,
     which is also the burst), and a daily budget per workspace (`daily_*`, reset at midnight UTC).
+
+    `mode="demo"` is the public demo: jobs and database access run in this process (no Redis),
+    a workspace connects only to the sample database unless `allow_byodb`, model replies are
+    kept in memory (`llm_cache_entries`), and each client address has a daily limit on
+    questions and on reading the sample.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -53,6 +58,26 @@ class ApiSettings(BaseModel):
     questions_per_minute_address: int = Field(default=60, ge=1)
     daily_questions: int = Field(default=1_000, ge=1)
     daily_tokens: int = Field(default=5_000_000, ge=1)
+    # Demo mode (LLD 21.3): one process, the sample database only, limits per address.
+    mode: Literal["full", "demo"] = "full"
+    allow_byodb: bool = False
+    sample_name: str = Field(default="Pagila (sample)", min_length=1, max_length=100)
+    sample_read_dsn: SecretStr | None = None
+    sample_write_dsn: SecretStr | None = None
+    sample_schemas: tuple[str, ...] = ("public", "sandbox")
+    # Questions hold commas, so this list is separated by semicolons.
+    try_these: tuple[str, ...] = Field(
+        default=(
+            "How many films are in each category?",
+            "Who are our top 5 customers by total amount paid?",
+            "Show total payments per month with the change from the month before.",
+            "Which 10 actors appear in the most films?",
+        ),
+        json_schema_extra={"separator": ";"},
+    )
+    demo_questions_per_day_address: int = Field(default=50, ge=1)
+    demo_samples_per_day_address: int = Field(default=5, ge=1)
+    llm_cache_entries: int = Field(default=2_000, ge=1)
 
     @model_validator(mode="after")
     def _safe_for_production(self) -> Self:
@@ -62,7 +87,16 @@ class ApiSettings(BaseModel):
             raise ValueError("llm_replay_file can't be set in production")
         if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("jwt_secret must be at least 32 characters")
+        if self.mode == "demo" and self.sample_read_dsn is None:
+            raise ValueError("demo mode needs sample_read_dsn")
+        # Demo runs jobs and the executor in this process, and its limits are per process.
+        if self.mode == "demo" and self.redis_url is not None:
+            raise ValueError("demo mode runs in one process; unset redis_url")
         return self
+
+    @property
+    def demo(self) -> bool:
+        return self.mode == "demo"
 
     def llm(self) -> LLMConfig | None:
         """The model for questions and descriptions; None unless URL, key and model are set."""
@@ -93,8 +127,12 @@ class ApiSettings(BaseModel):
             if raw is None:
                 continue
             is_list = field.annotation == tuple[str, ...]
+            extra = field.json_schema_extra if isinstance(field.json_schema_extra, dict) else {}
+            separator = str(extra.get("separator", ","))
             values[name] = (
-                tuple(part.strip() for part in raw.split(",") if part.strip()) if is_list else raw
+                tuple(part.strip() for part in raw.split(separator) if part.strip())
+                if is_list
+                else raw
             )
         try:
             return cls.model_validate(values)

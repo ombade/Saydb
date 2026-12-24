@@ -402,6 +402,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/demo/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sample
+         * @description Connect the workspace to the sample database and start reading it (201), or return
+         *     the sample connection it already has (200).
+         */
+        post: operations["sample_v1_demo_sample_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/feedback": {
         parameters: {
             query?: never;
@@ -416,6 +437,26 @@ export interface paths {
          * @description Only on the caller's own answers. Giving it again replaces it.
          */
         post: operations["give_v1_feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Info
+         * @description Public: whether this is the demo, and the questions it suggests.
+         */
+        get: operations["info_v1_info_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -952,6 +993,20 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Info
+         * @description What the web app needs before sign-in. `try_these` is empty outside demo mode.
+         */
+        Info: {
+            /** Connect Own Database */
+            connect_own_database: boolean;
+            /** Mode */
+            mode: string;
+            /** Sample Name */
+            sample_name: string | null;
+            /** Try These */
+            try_these: string[];
         };
         /**
          * IngestOut
@@ -2347,6 +2402,26 @@ export interface operations {
             };
         };
     };
+    sample_v1_demo_sample_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionDetail"];
+                };
+            };
+        };
+    };
     give_v1_feedback_post: {
         parameters: {
             query?: never;
@@ -2376,6 +2451,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    info_v1_info_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Info"];
                 };
             };
         };

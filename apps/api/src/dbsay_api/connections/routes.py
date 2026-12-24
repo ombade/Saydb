@@ -64,9 +64,10 @@ from dbsay_api.connections.schema import (
     view_schema,
 )
 from dbsay_api.databases import DatabaseOpener
+from dbsay_api.demo import refuse_own_database
 from dbsay_api.jobs import jobs_of
 from dbsay_api.limits import check_rate
-from dbsay_api.services import Services, services
+from dbsay_api.services import Services, databases_of, services
 
 Found = Annotated[Services, Depends(services)]
 Admin = Annotated[Principal, Depends(require_role("admin"))]
@@ -74,12 +75,7 @@ TenantConnection = Annotated[Connection, Depends(tenant_connection)]
 
 
 def _databases(found: Services) -> DatabaseOpener:
-    if found.databases is None or found.keys is None:
-        raise ConfigError(
-            "the API can't reach customer databases",
-            hint="Set DBSAY_MASTER_KEY, and DBSAY_API_REDIS_URL to use the executor.",
-        )
-    return found.databases
+    return databases_of(found)
 
 
 def _embedder(found: Services) -> Embedder:
@@ -96,6 +92,7 @@ def connections_router() -> APIRouter:
         """Check the address, the connection and the read credential's privileges, then store
         the connection with its DSNs encrypted. A credential that can change data is stored
         with a warning and a script that makes a select-only role, unless the API refuses it."""
+        refuse_own_database(found.settings)
         databases = _databases(found)
         assert found.keys is not None  # noqa: S101 - _databases checked it
         return create_connection(
@@ -111,6 +108,7 @@ def connections_router() -> APIRouter:
     def check(new: NewConnection, principal: Admin, found: Found) -> CheckOut:
         """What saving would find: the server and the read credential's privileges, with the
         fix script when it can do more than read. Nothing is stored."""
+        refuse_own_database(found.settings)
         databases = _databases(found)
         assert found.keys is not None  # noqa: S101 - _databases checked it
         return check_connection(

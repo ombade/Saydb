@@ -1064,6 +1064,8 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | POST | `/v1/auth/tenant` | switch the session to another tenant the user belongs to | any |
 | POST | `/v1/auth/test-login` | sign in without GitHub; only with `DBSAY_API_TEST_LOGIN=true`, never in production | public |
 | GET | `/v1/me` | current user and memberships | any |
+| GET | `/v1/info` | `{mode, connect_own_database, sample_name, try_these}` for the web app before sign-in (P4-01a) | public |
+| POST | `/v1/demo/sample` | demo mode only: connect the workspace to the sample database and start reading it (201), or return the sample connection it has (200). Limited per address per day | admin |
 | GET/PATCH/DELETE | `/v1/members`, `/v1/members/{user_id}` | list members (name, role, joined); `{role}` changes a role; DELETE removes a member and their table grants. The last admin can't be demoted or removed (422). Audited as `member.role_changed` and `member.removed` (ADR 0007) | admin |
 | GET/POST/DELETE | `/v1/invites`, `/v1/invites/{id}` | open invites; POST `{role}` returns the token `<tenant_id>.<secret>` once; DELETE withdraws one. Audited as `member.invited`, `member.invite_withdrawn` | admin |
 | POST | `/v1/invites/accept` | `{token}`: join with the invite's role and switch the session there. Wrong, used or expired tokens all get 404; a member gets 409 and the invite stays open. Audited as `member.joined` | any |
@@ -1286,7 +1288,12 @@ The `platform` database and `redis` run with the sample databases under plain `m
 | sample DB | Neon free, project 2 | Pagila with read and sandbox-write roles; reset nightly |
 | LLM | Groq free tier by default, Grok via config | |
 
-Demo mode flags: `DBSAY_MODE=demo` turns on in-process runners, restricts connections to the configured sample DBs (bring-your-own off unless `ALLOW_BYODB=true`), applies per-IP limits, and caches answers to the "try these" questions.
+Demo mode (P4-01a). The API's settings all start with `DBSAY_API_`, so the flags are `DBSAY_API_MODE=demo` and `DBSAY_API_ALLOW_BYODB=true` rather than the bare names this section first used.
+
+- **One process.** Demo mode refuses `DBSAY_API_REDIS_URL`: jobs run in the API's thread pool and customer databases are opened in the API process (`LocalOpener`), with the egress guard as everywhere. Rate-limit buckets are in memory, which is right for one instance.
+- **The sample database only.** `DBSAY_API_SAMPLE_READ_DSN` (required) and `DBSAY_API_SAMPLE_WRITE_DSN` are held by the server; visitors never see them. `POST /v1/connections` and `/check` answer 403 `permission_denied` unless `DBSAY_API_ALLOW_BYODB=true`. `POST /v1/demo/sample` creates the workspace's connection named `DBSAY_API_SAMPLE_NAME` (default "Pagila (sample)") with policy `self_confirmation`, since a demo workspace has one person, and starts reading `DBSAY_API_SAMPLE_SCHEMAS` (default `public,sandbox`) at once. A second call returns the same connection; a per-workspace lock stops two at once from making two. The owner chose on 24 Dec that the sample is read per workspace, not copied from a template.
+- **Limits per address.** On top of the per-minute limits, a bucket that refills over 24 hours: `DBSAY_API_DEMO_QUESTIONS_PER_DAY_ADDRESS` (50) and `DBSAY_API_DEMO_SAMPLES_PER_DAY_ADDRESS` (5, counted only when a sample connection is created). A rolling day rather than counters reset at midnight, so asking just before and after midnight doesn't double a visitor's share.
+- **Cached model replies, not cached answers.** `MemoryCachedLLM` keeps the last `DBSAY_API_LLM_CACHE_ENTRIES` (2,000) replies in memory, keyed like the SDK's dev cache (`cache_key`: client, model, messages, tools, reply schema). Every workspace reads the same sample, so the table descriptions and the "try these" questions (`DBSAY_API_TRY_THESE`, separated by semicolons) repeat their prompts and cost no model call after the first visitor. The SQL still runs through the guard against the database each time, so the rows are current. Two workspaces share a reply only when their prompts are identical, so a hit tells a workspace nothing its own prompt didn't hold, and replies hold no rows because rows never go to the model. A hit counts against the question's budget like a call (`replay`), so the pipeline takes the same path.
 
 ---
 
