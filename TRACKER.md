@@ -1127,12 +1127,13 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Notes:** 24 Dec 2026. `infra/deploy/api.Dockerfile` stage `production` (now the default; compose builds `runtime`). On top of the non-root runtime: the embedding model downloaded at build time as `dbsay`, `HF_HUB_OFFLINE=1`, a `HEALTHCHECK` on `/healthz`, and uvicorn on `$PORT` (8080 by default, as Cloud Run expects). `make image` builds `dbsay-api:production`: 581 MiB unpacked (392 for Python packages, 65 for the model), about 222 MB compressed. CI fails the build over 1 GB unpacked, measured with `du` inside the image: `docker image inspect` gave 836 MB locally (containerd's store adds compressed and unpacked) and 223 MB on CI (compressed), so it isn't used. Checked in demo mode against the local databases: `make e2e-demo-up` now runs this image without the model cache volume, so a model missing from the image would fail. `/readyz` reported `platform_db` and `embedding_model` ok, the demo browser spec passed (15.3 s), and Docker reported the container healthy. After a restart, `/healthz` answered at 3.0 s and `/readyz` at 3.7 s, model load included; this is a local first number for P4-11. Found on the way: `/readyz` ran no checks in a real process, because the app factory passed none, so it always said ready. The LLD says database, Redis and model. It now builds them from the services (`readiness_of`), and the model check also warms the shared embedder. 6 unit tests in `test_health.py`. 1774 Python unit, 44 web, 232 API integration tests, and the 8 full-stack browser specs pass.
 
 ### P4-03 · Accounts checklist
-- **Status:** doing
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** P4-01
 - **Owner action:** yes. The owner creates the accounts; Claude never signs up, pays, or enters card details.
 - **Steps:** write `docs/deploy/accounts.md`: Google Cloud project with billing linked and a budget alert at a low amount, Neon (two projects), Vercel, production GitHub OAuth app, LLM key. Each step with where to click and what to copy into which secret.
 - **Done when:** the owner confirms all accounts exist and secrets are in place.
+- **Notes:** 24 Dec 2026. `docs/deploy/accounts.md` written: Google Cloud (project, billing, a budget alert, five APIs, gcloud login), two Neon projects, Vercel with the repository imported, a second GitHub OAuth app for the public address, and a new Groq key. Each value goes into `.env` under a `DBSAY_DEPLOY_*` name (11 names, also in `.env.example`), never into chat. `scripts/check_deploy_env.py` lists which are set without printing them; today all 11 are missing. The demo's JWT secret and master key are not in the list: P4-05 generates them straight into Secret Manager. Waiting for the owner to create the accounts. Noted in the doc: on Groq's free tier the demo answers roughly 12 to 30 new questions a day.
 
 ### P4-04 · Neon setup
 - **Status:** todo
