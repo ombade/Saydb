@@ -100,10 +100,12 @@ jobs:
       - run: make e2e-demo-up
       - run: make e2e-demo
       # e2e-demo-up built the production image; Cloud Run's cold start grows with its size.
+      # Measured inside it, unpacked: `docker image inspect` reports a different figure on
+      # each image store (compressed on some, compressed plus unpacked on others).
       - name: production image under 1 GB
         run: |
-          size=$(docker image inspect dbsay-api:production --format '{{.Size}}')
-          echo "dbsay-api:production is $((size / 1000000)) MB"
+          size=$(docker run --rm --entrypoint du dbsay-api:production -sxb / | cut -f1)
+          echo "dbsay-api:production is $((size / 1000000)) MB unpacked"
           test "$size" -lt 1000000000
       - if: always()
         run: make down
