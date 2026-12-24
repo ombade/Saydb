@@ -4,7 +4,7 @@ Ask questions about your own database in plain English and get answers you can c
 
 PostgreSQL and MySQL. Any model with an OpenAI-compatible chat API. Python 3.12 and later. Apache-2.0.
 
-Status: 0.1 in development, not on PyPI yet. Install from a checkout with `pip install -e "packages/sdk[cli]"`.
+Status: 0.1.0 is an alpha. The accuracy of the full pipeline has not been measured yet, so check the SQL before you rely on an answer. Install with `pip install "dbsay[cli]"`.
 
 ## Quickstart
 

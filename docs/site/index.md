@@ -23,4 +23,4 @@ with DbSay.connect() as db:
 
 Start with the [quickstart](quickstart.md). The [security model](security.md) says what dbsay protects against and what it doesn't.
 
-Status: 0.1 is in development. Licence: Apache-2.0.
+Status: 0.1.0 is an alpha. The accuracy of the full pipeline has not been measured yet, so check the SQL before you rely on an answer. Licence: Apache-2.0.
