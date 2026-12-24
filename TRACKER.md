@@ -20,7 +20,7 @@ Progress
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
-| 4. Deploy and pitch | 14 | 0 | not started |
+| 4. Deploy and pitch | 17 | 0 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
 ---
@@ -1088,11 +1088,33 @@ Goal: the hosted product running locally: FastAPI backend with tenancy, workers 
 Goal: a public demo on free tiers, and materials to show hiring managers.
 
 ### P4-01 · Demo mode
-- **Status:** todo
+- **Status:** split
 - **Size:** M
 - **Depends on:** GATE-3
 - **Steps:** `DBSAY_MODE=demo` per LLD 21.3: in-process runners and executor, sample-DB-only connections, per-IP limits, cached "try these" answers, demo banner flag for the web app.
 - **Done when:** tests for each demo restriction.
+- **Notes:** 24 Dec 2026. Split in two, API and web. The owner chose on 24 Dec how a visitor gets the sample database: each new workspace gets it connected and read automatically from a DSN the server holds, with table descriptions served from a model-reply cache so only the first visitor after a restart costs model calls.
+
+### P4-01a · Demo mode in the API
+- **Status:** doing
+- **Size:** M
+- **Depends on:** GATE-3
+- **Steps:** demo settings (one process, no Redis; the sample DSNs; "try these" questions); refuse other connections unless bring-your-own is allowed; `POST /v1/demo/sample` connects and reads the sample for the workspace; per-address daily limits on questions and on sample reads; an in-memory, size-bounded cache of model replies; public `GET /v1/info` for the web app.
+- **Done when:** tests for each demo restriction.
+
+### P4-01b · Demo mode in the web app
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-01a
+- **Steps:** banner when `GET /v1/info` says demo; connect the sample automatically for a workspace with no connection; hide "Connect a database" unless bring-your-own is allowed; "try these" questions on the Ask tab.
+- **Done when:** web unit tests, and a browser test that signs in to a demo stack and gets an answer to a "try these" question.
+
+### P4-15 · Limit open customer connections per tenant
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P4-01a
+- **Steps:** PRD section 5 asks for per-tenant limits on open connections to customer databases and a global cap per worker. Today each executor task opens and closes one connection and the executor runs 4 tasks, so 4 is the global cap but one tenant can take all 4. Add a per-tenant cap (a Redis semaphore in full mode, a process one in demo) with a clear error when it is reached. Found while writing the phase 3 report.
+- **Done when:** a test where one tenant at its cap is refused while another tenant still gets a connection.
 
 ### P4-02 · Production image
 - **Status:** todo
