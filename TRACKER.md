@@ -1416,7 +1416,7 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. `adapters/mongodb/read.py` and `flatten.py`, and `DbSay.connect()` now takes `mongodb://` and `mongodb+srv://`. A test goes from connect through ingestion to an answer on the shop, with a scripted model. The time limit is a deadline on the client as well as on the server: a server that accepts the connection and then says nothing is given up on. Found while testing: a guarded pipeline can still fail on the server when a field has several types. `$year` on `orders.placed_at`, which is text in some orders, only gives `Location5157904`, so such errors now carry a hint. They are not sent back to the model for another try. Decided outside the LLD (now section 22.4): arrays stay one value; over 500 columns sub-documents stay whole. Not done: PRD 11.1 wants the validate tool to run explain and warn when a `$lookup` has no index on the joined field. That tool doesn't run explain for SQL either. Writes answer "not supported yet" until P5-09. 12 new unit and 14 new integration tests.
 
 ### P5-09 · Writes in transactions
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P5-08
 - **Done when:** race and double-execute tests pass on MongoDB.
