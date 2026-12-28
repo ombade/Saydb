@@ -1401,7 +1401,7 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. LLD 22.2. 10 of 10 double-counting pipelines are refused and 10 of 10 similar ones pass; running each with a reference that adds up first shows that the labels are right (revenue 21.6 million instead of 5.9 million after opening `items`). Covers `$lookup` in both directions, not just `$unwind`, and windows and buckets. Most of the code came with P5-05, because it uses the same document shapes. Known limit: a pipeline that keeps one element per document with `$match` after `$unwind` and then adds up the order's own total is refused, even if the match leaves one element.
 
 ### P5-07 · Generation for pipelines
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P5-05
 - **Steps:** structured output schema, MongoDB dialect helper and patterns, field path validation before the guard.
