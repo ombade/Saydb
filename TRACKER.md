@@ -21,6 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | in progress |
+| W. Web app redesign and new features | 15 | 0 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
 ---
@@ -1221,6 +1222,122 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Status:** todo
 - **Owner action:** yes.
 - **Done when:** the owner says it's ready to share.
+
+---
+
+## Phase W: Web app redesign and new features
+
+Goal: an app people like on first sight, plus threads, a SQL editor and generated dashboards. The full list, with what each page should do, is in `apps/web/README.md`; section names below point there. The owner asked on 28 Dec 2026 for this to start now, alongside phase 4. Work is committed to `phase-4`.
+
+"Checks pass" below means `make lint typecheck test` and the browser tests, accessibility included, in both themes.
+
+### W-01 · Themes and shared parts
+- **Status:** doing
+- **Size:** M
+- **Depends on:** P3-25
+- **Steps:** "Look" and "Feedback": colours as CSS variables for dark (default) and light, a theme switch that is remembered, fonts shipped with the app, icons; button, card, badge, tooltip, placeholder, empty state and notification. Menus and dialogs come with the first page that needs them.
+- **Done when:** both themes work with no flash of the wrong one on load; no hard-coded colours left in `src`; checks pass.
+
+### W-02 · Sidebar and top bar
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-01
+- **Steps:** "Layout": a sidebar that opens on hover or focus and can be pinned, a drawer on phones, a top bar with the connection switcher, theme switch and account; full width for answers and tables.
+- **Done when:** every section is reachable by mouse, keyboard and at phone width; checks pass.
+
+### W-03 · Thread endpoints
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-10
+- **Steps:** "Conversations", API part: list, rename and delete a person's own threads; keep clarifications and refusals in the thread. LLD 15 updated.
+- **Done when:** tests that another person and another workspace can't list, read, rename or delete a thread; `make web-api-check` passes.
+
+### W-04 · Ask page as a chat
+- **Status:** todo
+- **Size:** L
+- **Depends on:** W-02, W-03
+- **Steps:** "Ask page" and "Conversations": thread list, thread id in the address, live steps, highlighted SQL with copy, results table with hover, copy and CSV, run again, charts for an answer.
+- **Done when:** a follow-up works after a reload; browser test for it; checks pass.
+
+### W-05 · SQL endpoint
+- **Status:** todo
+- **Size:** M
+- **Depends on:** P3-10
+- **Steps:** "SQL editor", API part: one read-only statement through the guard, with the caller's table permissions, row cap, time limit, rate limits and an audit entry; saved queries and history per person. LLD updated first.
+- **Done when:** every case in `evals/safety/sql_cases.jsonl` gives the same verdict through the endpoint as through the guard; tests for permissions and limits.
+
+### W-06 · SQL editor
+- **Status:** todo
+- **Size:** L
+- **Depends on:** W-02, W-05
+- **Steps:** "SQL editor": the tab, completion from the schema, run, stop, history, saved queries, links to and from Ask.
+- **Done when:** browser test that writes, runs and saves a query; checks pass.
+
+### W-07 · Dashboard scope and design
+- **Status:** todo
+- **Size:** S
+- **Depends on:** W-05
+- **Owner action:** yes. Approve the scope change and the design; confirm whether this comes before or after the demo launch.
+- **Steps:** move generated dashboards into scope in the PRD (sections 3 and 11), design the plan format, tables and endpoints in the LLD, and write an ADR.
+- **Done when:** the owner has approved the design.
+
+### W-08 · Dashboard planning and API
+- **Status:** todo
+- **Size:** L
+- **Depends on:** W-07
+- **Steps:** "Dashboards", steps 1 and 2 and the API work: at most 5 questions, a typed plan, saved dashboards, running a chart with filters as parameters. An eval set of requests.
+- **Done when:** tests that a sixth question is impossible, that filters are never pasted into SQL, and that a viewer sees only tables they may query.
+
+### W-09 · Dashboards, first version
+- **Status:** todo
+- **Size:** L
+- **Depends on:** W-08, W-04
+- **Steps:** "Dashboards": questions, plan, build, hover, change type, move, resize, remove, save.
+- **Done when:** a browser test builds, edits and reopens a sales dashboard on Pagila; checks pass.
+
+### W-10 · Index page, sign in, Connections
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-02
+- **Steps:** "Index page", "Sign in", "Connections" and the first-run checklist.
+- **Done when:** signed-out visitors see the index page at `/`, ending with the SDK section; signed-in people reach their connections; checks pass.
+
+### W-11 · Schema and Approvals
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-02
+- **Steps:** both rows of the page table. Approving and running stay two separate clicks.
+- **Done when:** checks pass.
+
+### W-12 · Glossary, Members, Usage, Audit, Trace
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-02
+- **Steps:** their rows of the page table.
+- **Done when:** checks pass.
+
+### W-13 · Dashboards, second version
+- **Status:** todo
+- **Size:** L
+- **Depends on:** W-09
+- **Steps:** click through to rows, filters across charts, edits in plain English, sharing inside the workspace.
+- **Done when:** tests that a shared dashboard uses the viewer's own permissions; checks pass.
+
+### W-14 · A workspace's own model key
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-02
+- **Owner action:** yes. Decide whether workspaces may add their own key.
+- **Steps:** "AI service": say that no key is needed; optionally let an admin add, test and remove a key.
+- **Done when:** the key never appears in a response, log or trace; checks pass.
+
+### W-15 · Command menu and final pass
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-04, W-06, W-09, W-10, W-11, W-12
+- **Owner action:** yes. Review the app.
+- **Steps:** Ctrl+K menu; hover, keyboard, phone and reduced-motion pass over every page.
+- **Done when:** checks pass; the owner has used the app.
 
 ---
 
