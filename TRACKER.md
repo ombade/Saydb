@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 11 | 0 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 11 | 1 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1347,15 +1347,15 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.1 and LLD section 22. Start only when the owner decides to.
 
 ### P5-01 · Decision and local setup
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** GATE-4 (or an owner decision to start earlier)
 - **Steps:** ADR for MongoDB support; single-node replica set in compose (transactions need it); a sample dataset with nested documents, arrays and references (generated, with a ground-truth file); read and write users.
 - **Done when:** `make up` includes MongoDB with seeded data and both users.
-- **Notes:** 28 Dec 2026. Still open: a full `make up` and `make test-int`. They weren't run because `make up` from a second checkout recreates the containers other work was using. The `mongo` service alone was started as its own compose project and tested. ADR 0008. The owner decided to start before GATE-4. `mongo` is MongoDB 9.0.9, because 8.0 refuses to start on Linux 6.19 and newer (SERVER-121912) and the owner's machine runs 7.0. The sample is a generated shop: 8 collections, 13,637 documents, one view, a `sandbox` database with copies of `customers` and `orders`; about 110 MB of memory. `dbsay_write` has a custom role, because the built-in `readWrite` can also drop collections. New optional extra `dbsay[mongodb]` (`pymongo`). Tests: 7 unit (`test_shop_generator.py`) and 7 integration (`test_shop_on_mongodb.py`), which read every document back and compare the field types with the ground truth. Found on the way: the container failed on its second start, because the entrypoint couldn't overwrite its own key file; fixed, and a restart is healthy in 3 s. P5-11 needs the public demo, so it and GATE-5 wait for phase 4.
+- **Notes:** 28 Dec 2026. `make up` starts all six services healthy in 77 s, and `make test-int` passes: 882 tests in 9 min 20 s. ADR 0008. The owner decided to start before GATE-4. `mongo` is MongoDB 9.0.9, because 8.0 refuses to start on Linux 6.19 and newer (SERVER-121912) and the owner's machine runs 7.0. The sample is a generated shop: 8 collections, 13,637 documents, one view, a `sandbox` database with copies of `customers` and `orders`; about 110 MB of memory. `dbsay_write` has a custom role, because the built-in `readWrite` can also drop collections. New optional extra `dbsay[mongodb]` (`pymongo`). Tests: 7 unit (`test_shop_generator.py`) and 7 integration (`test_shop_on_mongodb.py`), which read every document back and compare the field types with the ground truth. Found on the way: the container failed on its second start, because the entrypoint couldn't overwrite its own key file; fixed, and a restart is healthy in 3 s. P5-11 needs the public demo, so it and GATE-5 wait for phase 4.
 
 ### P5-02 · Adapter connection and privileges
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P5-01
 - **Steps:** `mongodb+srv` resolution through the egress guard (check every resolved host); privilege check via `connectionStatus` with `showPrivileges`.
