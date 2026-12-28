@@ -7,7 +7,7 @@ with DbSay.connect() as db:      # settings from DBSAY_* variables or dbsay.toml
     answer = db.ask("How many films are in each category?")
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from threading import Lock
@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 from dbsay.adapters.base import ConnectionInfo, DatabaseAdapter, ReadLimits
 from dbsay.adapters.registry import connection_id, open_adapter
 from dbsay.config import DbSayConfig
+from dbsay.dashboards.models import DashboardEdit, DashboardPlan, Form, FormAnswer
+from dbsay.dashboards.planner import CurrentChart
 from dbsay.embeddings.base import Embedder
 from dbsay.errors import InsecureCredentials
 from dbsay.ingestion.pipeline import Estimate, IngestionOptions, Progress, ingest, ready_version
@@ -39,6 +41,7 @@ from dbsay.writes.models import WriteLimits, WriteRequest
 
 Result = Answer | Clarification | Refusal | WriteProposal
 INGEST = "ingest"
+PLANNING_DEADLINE_S = 90.0
 
 
 class DbSay:
@@ -164,8 +167,7 @@ class DbSay:
         follow-ups like "and in May?". Raises IngestionIncomplete, BudgetExceeded,
         GenerationFailed, LLMUnavailable, QueryFailed and QueryTimeout.
         """
-        today = as_of or datetime.now(ZoneInfo(timezone)).date()
-        calendar = Calendar(as_of=today, timezone=timezone, week_starts=week_starts)
+        calendar = _calendar(as_of, timezone, week_starts)
         outcome = self._ready().ask(
             question,
             calendar,
@@ -177,6 +179,67 @@ class DbSay:
             trace_id=trace_id,
         )
         return _public(question, outcome)
+
+    # Dashboards
+
+    def plan_dashboard(
+        self,
+        request: str,
+        *,
+        answers: Sequence[FormAnswer] = (),
+        skip_questions: bool = False,
+        as_of: date | None = None,
+        timezone: str = "UTC",
+        caller: str = "library",
+        allowed_tables: frozenset[TableRef] | None = None,
+        trace_id: str | None = None,
+    ) -> Form | DashboardPlan:
+        """Plan charts for a request, or return up to five questions to ask first.
+
+        Send the answers back with the same request to get the plan. No query runs; each
+        chart's SQL has passed the guard. Raises IngestionIncomplete, BudgetExceeded,
+        GenerationFailed and LLMUnavailable.
+        """
+        return self._ready().plan_dashboard(
+            request,
+            _calendar(as_of, timezone),
+            answers=answers,
+            skip_questions=skip_questions,
+            caller=caller,
+            allowed_tables=allowed_tables,
+            budget=self._planning_budget(),
+            trace_id=trace_id,
+        )
+
+    def edit_dashboard(
+        self,
+        request: str,
+        charts: Sequence[CurrentChart],
+        *,
+        as_of: date | None = None,
+        timezone: str = "UTC",
+        caller: str = "library",
+        allowed_tables: frozenset[TableRef] | None = None,
+        trace_id: str | None = None,
+    ) -> DashboardEdit:
+        """Work out the changes a request makes to these charts. Nothing is saved or run."""
+        return self._ready().edit_dashboard(
+            request,
+            charts,
+            _calendar(as_of, timezone),
+            caller=caller,
+            allowed_tables=allowed_tables,
+            budget=self._planning_budget(),
+            trace_id=trace_id,
+        )
+
+    def _planning_budget(self) -> QuestionBudget:
+        """Writing eight queries takes longer than writing one."""
+        config = self._config.budget
+        if config.question_deadline_s is None:
+            return QuestionBudget(config)
+        deadline = max(config.question_deadline_s, PLANNING_DEADLINE_S)
+        return QuestionBudget(config.model_copy(update={"question_deadline_s": deadline}))
 
     # Writes
 
@@ -375,6 +438,11 @@ class _Reingest:
         client = self._client
         version = client._ingest_now().version_id
         return internal.Refreshed(client._catalog(version), client._retriever(version))
+
+
+def _calendar(as_of: date | None, timezone: str, week_starts: str = "monday") -> Calendar:
+    today = as_of or datetime.now(ZoneInfo(timezone)).date()
+    return Calendar(as_of=today, timezone=timezone, week_starts=week_starts)
 
 
 def _public(question: str, outcome: internal.Outcome) -> Result:

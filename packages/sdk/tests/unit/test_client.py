@@ -22,6 +22,7 @@ from dbsay import (
 from dbsay.adapters.base import ConnectionInfo, ReadResult
 from dbsay.adapters.sql.privileges import PrivilegeReport
 from dbsay.config import IngestionConfig
+from dbsay.dashboards import DashboardPlan, Form, FormAnswer
 from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.errors import IngestionIncomplete, InsecureCredentials, QueryFailed, WritesDisabled
 from dbsay.llm import FakeLLMClient
@@ -290,3 +291,41 @@ def test_connect_refuses_a_read_credential_that_can_write(monkeypatch: pytest.Mo
     ) as db:
         assert repr(db) == "DbSay(postgres pagila as dbsay_read)"
     assert database.closed
+
+
+def test_a_dashboard_is_asked_about_then_planned_with_traces():
+    question = {"question": "Split by?", "options": ["Status", "Id"], "suggested": "Status"}
+    chart = {
+        "title": "Rentals by status",
+        "kind": "bar",
+        "sql": "select status, count(*) as rentals from rental group by status",
+        "x": "status",
+        "y": ["rentals"],
+    }
+    replies = [
+        json.dumps({"questions": [question]}),
+        json.dumps({"title": "Rentals", "charts": [chart]}),
+    ]
+    database = Database()
+    db = DbSay(
+        config(),
+        database,  # type: ignore[arg-type]
+        database.check_connection(),
+        llm=FakeLLMClient(replies),
+        embedder=FakeEmbedder(),
+        store=SqliteStateStore(None),
+    )
+    db.ingest()
+
+    form = db.plan_dashboard("rental overview")
+    assert isinstance(form, Form)
+    answers = [FormAnswer(question=form.questions[0].question, answer="Status")]
+    plan = db.plan_dashboard("rental overview", answers=answers, trace_id="t-2")
+
+    assert isinstance(plan, DashboardPlan)
+    assert plan.trace_id == "t-2"
+    assert [item.title for item in plan.charts] == ["Rentals by status"]
+    trace = db.trace("t-2")
+    assert trace is not None
+    assert trace.outcome == "dashboard_plan"
+    assert [span.name for span in trace.spans] == ["retrieve", "dashboard_plan"]

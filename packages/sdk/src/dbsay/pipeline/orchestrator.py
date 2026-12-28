@@ -12,6 +12,15 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel
 
 from dbsay.adapters.base import DatabaseAdapter, ReadLimits, ReadResult
+from dbsay.dashboards.models import DashboardEdit, DashboardPlan, Form, FormAnswer
+from dbsay.dashboards.planner import (
+    CurrentChart,
+    Known,
+    ask_form,
+    describe,
+    edit_charts,
+    plan_charts,
+)
 from dbsay.errors import ConfigError, QueryFailed, WritesDisabled
 from dbsay.guard import GuardContext
 from dbsay.guard.fanout import KeyFacts
@@ -40,6 +49,8 @@ from dbsay.tools import TableDetails, build_toolbox
 from dbsay.types import ResultWarning
 from dbsay.writes.flow import WriteFlow
 from dbsay.writes.models import WriteRequest
+
+Planned = Form | DashboardPlan | DashboardEdit
 
 
 @dataclass(frozen=True)
@@ -303,6 +314,123 @@ class Pipeline:
         if not self._save_trace(trace, recorder, _kind(outcome)):
             return outcome
         return replace(outcome, trace_id=trace.id)
+
+    def plan_dashboard(
+        self,
+        request: str,
+        calendar: Calendar,
+        *,
+        answers: Sequence[FormAnswer] = (),
+        skip_questions: bool = False,
+        caller: str = "library",
+        allowed_tables: frozenset[TableRef] | None = None,
+        budget: QuestionBudget | None = None,
+        trace_id: str | None = None,
+    ) -> Form | DashboardPlan:
+        """Return the questions to ask first, or the planned charts (LLD 15.3).
+
+        With `answers` or `skip_questions` it is always a plan. Runs no query. Raises
+        BudgetExceeded, GenerationFailed, LLMUnavailable.
+        """
+
+        def work(client: LLMClient, recorder: TraceRecorder, used: QuestionBudget) -> Planned:
+            known = self._known_for(describe(request, answers), allowed_tables, recorder)
+            if not answers and not skip_questions:
+                with recorder.span("dashboard_form") as outputs:
+                    form = ask_form(
+                        client, request, known, calendar, used, self._config.small_model
+                    )
+                    outputs["questions"] = len(form.questions) if form else 0
+                if form is not None:
+                    return form
+            with recorder.span("dashboard_plan") as outputs:
+                plan = plan_charts(
+                    client, request, answers, known, calendar, used, self._config.model
+                )
+                outputs["charts"] = [chart.sql for chart in plan.charts]
+                outputs["left_out"] = [item.title for item in plan.left_out]
+            return plan
+
+        planned = self._planned(work, request, caller, budget, trace_id)
+        assert not isinstance(planned, DashboardEdit)  # noqa: S101 - narrows the type
+        return planned
+
+    def edit_dashboard(
+        self,
+        request: str,
+        current: Sequence[CurrentChart],
+        calendar: Calendar,
+        *,
+        caller: str = "library",
+        allowed_tables: frozenset[TableRef] | None = None,
+        budget: QuestionBudget | None = None,
+        trace_id: str | None = None,
+    ) -> DashboardEdit:
+        """Return the changes the request asks for. Raises what plan_dashboard() raises."""
+
+        def work(client: LLMClient, recorder: TraceRecorder, used: QuestionBudget) -> Planned:
+            titles = "\n".join(item.chart.title for item in current)
+            known = self._known_for(f"{request}\n{titles}", allowed_tables, recorder)
+            with recorder.span("dashboard_edit", charts=len(current)) as outputs:
+                edit = edit_charts(
+                    client, request, current, known, calendar, used, self._config.model
+                )
+                outputs["edits"] = [item.action for item in edit.edits]
+                outputs["charts"] = [item.chart.sql for item in edit.edits if item.chart]
+            return edit
+
+        edited = self._planned(work, request, caller, budget, trace_id)
+        assert isinstance(edited, DashboardEdit)  # noqa: S101 - narrows the type
+        return edited
+
+    def _planned(
+        self,
+        work: Callable[[LLMClient, TraceRecorder, QuestionBudget], Planned],
+        request: str,
+        caller: str,
+        budget: QuestionBudget | None,
+        trace_id: str | None,
+    ) -> Planned:
+        """Run a planning step with a trace, which is saved also when it raises."""
+        used = budget or QuestionBudget()
+        recorder = TraceRecorder(used)
+        trace = Trace(
+            id=trace_id or new_id(),
+            connection_id=self._config.connection_id,
+            created_at=datetime.now(UTC),
+            caller=caller,
+            question=request,
+        )
+        try:
+            with log_fields(trace_id=trace.id, connection_id=self._config.connection_id):
+                planned = work(_RecordingClient(self._client, recorder), recorder, used)
+        except Exception as error:
+            self._save_trace(trace, recorder, getattr(error, "code", "internal_error"))
+            raise
+        outcome = {Form: "dashboard_form", DashboardPlan: "dashboard_plan"}.get(
+            type(planned), "dashboard_edit"
+        )
+        if not self._save_trace(trace, recorder, outcome):
+            return planned
+        return planned.model_copy(update={"trace_id": trace.id})
+
+    def _known_for(
+        self, text: str, allowed_tables: frozenset[TableRef] | None, recorder: TraceRecorder
+    ) -> Known:
+        context = replace(self._context, allowed_tables=allowed_tables, mode="read_only")
+        with recorder.span("retrieve") as outputs:
+            found = self._knowledge.find(text, context)
+            tables = self._retriever.retrieve(text, allowed_tables, found.needed_tables)
+            outputs["seeds"] = [str(table.ref) for table in tables.seeds]
+            outputs["bridges"] = [str(table.ref) for table in tables.bridges]
+            outputs["glossary"] = [term.term for term in found.glossary]
+        details = (self._catalog.table_details(table.ref) for table in tables.tables)
+        return Known(
+            tables=tuple(item for item in details if item is not None),
+            glossary=tuple(found.glossary),
+            context=context,
+            max_context_tokens=self._config.max_context_tokens,
+        )
 
     def _conversation(
         self, conversation_id: str | None, history: Sequence[Turn]
