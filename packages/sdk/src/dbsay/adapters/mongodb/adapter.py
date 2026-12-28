@@ -8,11 +8,11 @@ from pymongo.errors import PyMongoError
 
 from dbsay.adapters.base import ConnectionInfo
 from dbsay.adapters.mongodb.introspect import MongoValueReader, introspect_mongodb
+from dbsay.adapters.mongodb.overlaps import MongoOverlapReader
 from dbsay.adapters.mongodb.privileges import SYSTEM_DATABASES, check_mongodb
 from dbsay.adapters.sql.privileges import PrivilegeReport
 from dbsay.errors import ConfigError, QueryFailed
-from dbsay.ingestion.relationships import OverlapReader
-from dbsay.models import Dialect, RawTable, TableRef
+from dbsay.models import Dialect, RawTable
 
 if TYPE_CHECKING:
     from pymongo import MongoClient
@@ -22,21 +22,12 @@ if TYPE_CHECKING:
 Connect = Callable[[], "Client"]
 
 
-class _NoOverlaps:
-    """Until P5-04: references are not looked for in MongoDB yet."""
-
-    def count_overlap(
-        self, source: TableRef, column: str, target: TableRef, target_column: str
-    ) -> tuple[int, int]:
-        return 0, 0
-
-
 class MongoDBSource:
     def __init__(self, client: "Client", databases: list[str]) -> None:
         self._client = client
         self._databases = databases
         self.values = MongoValueReader(client)
-        self.overlaps: OverlapReader = _NoOverlaps()
+        self.overlaps = MongoOverlapReader(client)
 
     def tables(self) -> Iterable[RawTable]:
         return introspect_mongodb(self._client, self._databases)

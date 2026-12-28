@@ -36,7 +36,7 @@ MATCH_SHARE = 0.2
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 PHONE = re.compile(r"\+?[\d\s().-]{9,20}")
 DATE_LIKE = re.compile(r"\d{4}-\d{2}-\d{2}.*")
-INTEGER_TYPE = re.compile(r"(?:tiny|small|medium|big)?int|serial|integer", re.IGNORECASE)
+INTEGER_TYPE = re.compile(r"(?:tiny|small|medium|big)?int|serial|integer|long", re.IGNORECASE)
 VARCHAR_LENGTH = re.compile(r"(?:character varying|varchar)\((\d+)\)", re.IGNORECASE)
 
 

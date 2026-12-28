@@ -6,6 +6,7 @@ import pytest
 from dbsay.ingestion.relationships import (
     UNCHECKED_RATIO,
     declared_relationships,
+    embedded_relationships,
     infer_relationships,
 )
 from dbsay.models import ForeignKey, IndexRecord, RawColumn, RawTable, Relationship, TableRef
@@ -243,3 +244,76 @@ def test_composite_key_is_one_to_one_when_it_contains_a_unique_key():
         source = table("public.x", columns, primary_key, foreign_keys=(key,))
         (found,) = declared_relationships([source, target])
         assert found.cardinality == expected
+
+
+def collection(name: str, fields: dict[str, str], key_type: str = "objectId") -> RawTable:
+    return table(name, {"_id": key_type, **fields}, ("_id",), kind="collection")
+
+
+@pytest.mark.parametrize(
+    "path", ["product_id", "productId", "items[].product_id", "meta.product_id", "product_ids[]"]
+)
+def test_the_last_name_in_a_mongodb_path_finds_its_collection(path: str):
+    orders = collection("shop.orders", {path: "string"})
+    products = collection("shop.products", {}, "string")
+    assert links(infer([orders, products])) == [(path, "shop.products", 1.0)]
+
+
+def test_a_dot_in_a_sql_column_is_not_a_path():
+    assert infer([table("p.rental", {"a.film_id": "integer"}), entity("p.film")]) == []
+
+
+def test_object_ids_find_a_collection_that_the_name_does_not():
+    reviews = collection("shop.reviews", {"userId": "objectId"})
+    others = [collection("shop.orders", {}), collection("shop.customers", {})]
+    found = infer([reviews, *others], {"shop.orders": 0.0, "shop.customers": 1.0})
+    assert links(found) == [("userId", "shop.customers", 0.9)]
+
+
+def test_values_alone_are_not_enough_for_numbers_and_texts():
+    """Small numbers are in every collection that counts its ids from 1."""
+    reviews = collection("shop.reviews", {"campaign_id": "int", "session_id": "string"})
+    others = [collection("shop.suppliers", {}, "int"), collection("shop.products", {}, "string")]
+    assert infer([reviews, *others]) == []
+
+
+def test_a_field_without_values_is_not_compared_with_every_collection():
+    reader = FakeReader({"shop.a": None, "shop.b": None})
+    reviews = collection("shop.reviews", {"userId": "objectId"})
+    others = [collection("shop.a", {}), collection("shop.b", {})]
+    assert infer_relationships([reviews, *others], reader) == []
+    assert reader.asked == ["shop.a"]
+
+
+def test_the_number_of_comparisons_by_value_is_limited(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("dbsay.ingestion.relationships.MAX_VALUES_ONLY_CHECKS", 3)
+    fields = {"userId": "objectId", "authorId": "objectId"}
+    reader = FakeReader({"shop.a": 0.0, "shop.b": 0.0})
+    tables = [
+        collection("shop.reviews", fields),
+        collection("shop.a", {}),
+        collection("shop.b", {}),
+    ]
+    infer_relationships(tables, reader)
+    assert reader.asked == ["shop.a", "shop.b", "shop.a"]
+
+
+def test_a_dbref_can_point_at_ids_of_any_type():
+    tickets = collection("shop.tickets", {"customer": "dbRef"})
+    found = infer([tickets, collection("shop.customers", {}, "string")])
+    assert links(found) == [("customer", "shop.customers", 0.9)]
+
+
+def test_no_reference_leaves_its_mongodb_database():
+    orders = collection("shop.orders", {"product_id": "objectId"})
+    assert infer([orders, collection("stock.products", {})]) == []
+
+
+def test_sub_documents_are_embedded_edges():
+    fields = {"items": "array", "items[]": "object", "items[].sku": "string", "address": "object"}
+    found = embedded_relationships([collection("shop.orders", fields), entity("p.film")])
+    assert [(link.target_columns, link.cardinality) for link in found] == [
+        (("items[]",), "one_to_many"),
+        (("address",), "one_to_one"),
+    ]
+    assert {(link.kind, link.source == link.target) for link in found} == {("embedded", True)}

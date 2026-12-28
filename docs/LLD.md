@@ -114,6 +114,7 @@ src/dbsay/
 │   │   ├── adapter.py     # MongoDBAdapter
 │   │   ├── inference.py   # documents -> field paths, types and presence
 │   │   ├── introspect.py  # collections, indexes and values
+│   │   ├── overlaps.py    # checks a guessed reference inside the server
 │   │   └── privileges.py  # reads connectionStatus
 │   └── sql/
 │       ├── common.py      # run_read for either driver
@@ -427,10 +428,10 @@ class TableRecord(BaseModel):
 class Relationship(BaseModel):
     source: TableRef; source_columns: list[str]
     target: TableRef; target_columns: list[str]
-    kind: Literal["declared", "inferred"]
+    kind: Literal["declared", "inferred", "embedded"]
     confidence: float                   # 1.0 for declared
     confirmed: bool | None              # user decision for inferred ones
-    cardinality: Literal["many_to_one", "one_to_one"]
+    cardinality: Literal["many_to_one", "one_to_one", "one_to_many"]
 
 class Chunk(BaseModel):
     id: str
@@ -551,6 +552,11 @@ Run after all tables are introspected.
 5. Keep candidates with confidence ≥ 0.6. At most one target per column, and none when two targets tie. Store as `inferred` with `confirmed = None`.
 
 Cardinality: `many_to_one` unless the source column is unique, then `one_to_one`.
+
+MongoDB differs in these points:
+- The last name in a path counts: `items[].product_id` gives product, and `tag_ids[]` tag. The target key is `_id`, and only collections of the same database are looked at, because `$lookup` can't leave it.
+- An ObjectId or a DBRef whose name fits nothing (`reviews.userId` holds ids of customers) is compared with the other collections one by one, until one holds enough of the values. Score 0.9 × overlap ratio. ObjectIds are unique, so a match is evidence without a name; numbers and text are not, and are never compared this way. At most 2,000 such comparisons per ingestion.
+- Every sub-document and array of sub-documents becomes a link of kind `embedded` from the collection to itself (`_id` to `items[]`), `one_to_many` for arrays. Join paths and chunks skip them, since they need no join.
 
 ### 8.5 Description prompt
 

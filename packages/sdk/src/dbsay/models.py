@@ -71,6 +71,9 @@ class RawTable(Frozen):
 class Relationship(Frozen):
     """A foreign key, declared in the database or inferred from names and values.
 
+    On MongoDB also "embedded": a sub-document or an array inside its own collection, which needs
+    no join. Source and target are the same.
+
     `confirmed` is the user's decision on an inferred one: None until they make it.
     """
 
@@ -78,10 +81,10 @@ class Relationship(Frozen):
     source_columns: tuple[str, ...]
     target: TableRef
     target_columns: tuple[str, ...]
-    kind: Literal["declared", "inferred"]
+    kind: Literal["declared", "inferred", "embedded"]
     confidence: float = Field(default=1.0, ge=0, le=1)
     confirmed: bool | None = None
-    cardinality: Literal["many_to_one", "one_to_one"] = "many_to_one"
+    cardinality: Literal["many_to_one", "one_to_one", "one_to_many"] = "many_to_one"
 
 
 class ColumnRecord(Frozen):

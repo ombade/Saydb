@@ -51,7 +51,7 @@ def _listed(client: "Client", database: str) -> list[Mapping[str, Any]]:
     try:
         found = list(client[database].list_collections())
     except PyMongoError as error:
-        failure = _failed(f"the collections of {database} can't be listed", error)
+        failure = failed(f"the collections of {database} can't be listed", error)
     else:
         names = [each for each in found if not each["name"].startswith("system.")]
         return sorted(names, key=lambda each: str(each["name"]))
@@ -69,7 +69,7 @@ def _read(
         found = infer_fields(_sample(collection, kind, count, sample_documents))
         keys = [] if kind == "view" else list(collection.list_indexes())
     except PyMongoError as error:
-        failure = _failed(f"{database}.{name} can't be read", error)
+        failure = failed(f"{database}.{name} can't be read", error)
     else:
         found = with_validator(found, _enforced_schema(listed.get("options", {})))
         return RawTable(
@@ -176,26 +176,27 @@ class MongoValueReader:
         except ExecutionTimeout:
             return []
         except PyMongoError as error:
-            failure = _failed(f"the values of {table} can't be read", error)
+            failure = failed(f"the values of {table} can't be read", error)
         raise failure
 
 
 def _values(path: str) -> list[dict[str, Any]]:
     """Stages that give one document {v: text} for every text value at the path."""
-    stages: list[dict[str, Any]] = []
-    parent = ""
-    *arrays, _ = path.split("[]")
-    for part in arrays:
-        parent += part
-        stages.append({"$unwind": f"${parent}"})
     return [
-        *stages,
+        *unwind(path),
         {"$project": {"_id": 0, "v": f"${path.replace('[]', '')}"}},
         {"$match": {"v": {"$type": "string"}}},
     ]
 
 
-def _failed(what: str, error: PyMongoError) -> QueryFailed:
+def unwind(path: str) -> list[dict[str, Any]]:
+    """Stages that open every array on the way to `items[].discounts[].code`."""
+    *arrays, _ = path.split("[]")
+    opened = ("".join(arrays[: count + 1]) for count in range(len(arrays)))
+    return [{"$unwind": f"${parent}"} for parent in opened]
+
+
+def failed(what: str, error: PyMongoError) -> QueryFailed:
     """The server's own text can quote a document, so only the kind of error is kept."""
     details = error.details if isinstance(error, OperationFailure) else None
     code = (details or {}).get("codeName", type(error).__name__)

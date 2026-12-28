@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 4 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 5 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1379,10 +1379,11 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 28 Dec 2026. `adapters/mongodb/inference.py` and `introspect.py`. On all 8 collections of the shop, a sample of 1,000 documents finds every path and type in the generator's truth file, and each presence rate within 7 points. The first version kept fields in the order they were seen, so another random sample gave another hash and a second scan embedded 2 chunks again; paths are now sorted. Known limit: a field so rare that one sample has it and the next doesn't still changes the hash. Decided outside the LLD: small collections are read whole; a field under a personal sub-document is personal; a validator counts only if the server enforces it. 1,889 unit and 909 integration tests pass (677 SDK, 232 API). The web tests weren't rerun: nothing in `apps/web` changed.
 
 ### P5-04 · References and embedded edges
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-03
 - **Done when:** precision and recall against ground truth recorded.
+- **Notes:** 28 Dec 2026. Precision 10/10 and recall 10/10 on the shop, with none of its 5 lookalike fields (`tax_id`, `tracking_id`, `transaction_id`, `campaign_id`, `session_id`) taken for a reference. The sample is small and was written for this, so expect less on real data. One reference is found by values alone (`reviews.userId` to customers) and one is a DBRef. Embedded links are stored as the LLD asks, but nothing depends on them yet: join paths and chunks skip them.
 
 ### P5-05 · MongoDB guard
 - **Status:** todo

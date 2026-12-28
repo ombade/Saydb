@@ -10,11 +10,13 @@ import pytest
 from dbsay.adapters.mongodb.adapter import MongoDBAdapter
 from dbsay.adapters.mongodb.inference import FieldMap, infer_fields
 from dbsay.adapters.mongodb.introspect import MongoValueReader, introspect_mongodb
+from dbsay.adapters.mongodb.overlaps import MongoOverlapReader
 from dbsay.config import EgressConfig
 from dbsay.embeddings.fake import FakeEmbedder
 from dbsay.evals.local import REPO_ROOT, load_settings
 from dbsay.ingestion.hashing import structural_hash
 from dbsay.ingestion.pipeline import ingest
+from dbsay.ingestion.relationships import infer_relationships
 from dbsay.ingestion.sampling import profile_columns
 from dbsay.models import RawTable, TableRef
 from dbsay.security.egress_mongodb import open_mongodb, resolve_and_check_mongodb
@@ -158,3 +160,33 @@ def test_ingestion_runs_on_mongodb(adapter: MongoDBAdapter, tmp_path: Path):
     items = {column.name: column for column in stored["orders"].columns}
     assert items["store_id"].presence == pytest.approx(0.35, abs=0.07)
     store.close()
+
+
+def test_references_match_the_ground_truth(
+    client: Any, tables: dict[str, RawTable], truth: dict[str, Any]
+):
+    """Precision and recall over the 10 real references and the 5 fields that only look like one."""
+    found = infer_relationships(list(tables.values()), MongoOverlapReader(client))
+    inferred = {(link.source.name, link.source_columns[0], link.target.name) for link in found}
+    expected = {(each["source"], each["path"], each["target"]) for each in truth["references"]}
+    assert inferred == expected
+    assert all(link.target_columns == ("_id",) for link in found)
+    assert min(link.confidence for link in found) >= 0.9
+
+
+@pytest.mark.parametrize(
+    ("source", "path", "target", "share"),
+    [
+        ("tickets", "customer", "customers", 1.0),
+        ("tickets", "customer", "orders", 0.0),  # the DBRef names customers
+        ("orders", "customer_id", "customers", 1.0),
+        ("orders", "customer_id", "tickets", 0.0),
+        ("orders", "items[].product_id", "products", 1.0),
+        ("reviews", "campaign_id", "stores", 0.0),
+    ],
+)
+def test_overlap_counts(client: Any, source: str, path: str, target: str, share: float):
+    names = (TableRef(schema="shop", name=source), TableRef(schema="shop", name=target))
+    checked, matched = MongoOverlapReader(client).count_overlap(names[0], path, names[1], "_id")
+    assert checked > 10
+    assert matched / checked == share
