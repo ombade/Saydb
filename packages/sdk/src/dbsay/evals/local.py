@@ -20,11 +20,17 @@ from dbsay.errors import ConfigError
 
 Role = Literal["read", "write", "admin"]
 Database = Literal["pagila", "scale", "sakila"]
+Server = Literal["pagila", "scale", "sakila", "mongo"]
 
 # packages/sdk/src/dbsay/evals/local.py -> the repo; DBSAY_REPO_ROOT for a checkout elsewhere
 REPO_ROOT = Path(os.environ.get("DBSAY_REPO_ROOT") or Path(__file__).parents[5])
 LLM_CACHE = REPO_ROOT / ".cache" / "llm"
-DEFAULT_PORTS: dict[Database, int] = {"pagila": 55432, "scale": 55433, "sakila": 53306}
+DEFAULT_PORTS: dict[Server, int] = {
+    "pagila": 55432,
+    "scale": 55433,
+    "sakila": 53306,
+    "mongo": 57017,
+}
 USERS: dict[Role, str] = {"read": "dbsay_read", "write": "dbsay_write", "admin": "postgres"}
 
 
@@ -32,7 +38,7 @@ USERS: dict[Role, str] = {"read": "dbsay_read", "write": "dbsay_write", "admin":
 class Settings:
     """Ports and passwords. Passwords are left out of repr so they can't end up in a notebook."""
 
-    ports: Mapping[Database, int]
+    ports: Mapping[Server, int]
     passwords: Mapping[Role, str] = field(repr=False)
 
 

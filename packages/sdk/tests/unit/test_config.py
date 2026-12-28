@@ -28,7 +28,7 @@ def test_reads_env_file_and_hides_passwords(tmp_path: Path):
     )
     settings = load_settings(path)
     assert settings.passwords["read"] == "hunter-read"
-    assert settings.ports == {"pagila": 6000, "scale": 55433, "sakila": 53306}
+    assert settings.ports == {"pagila": 6000, "scale": 55433, "sakila": 53306, "mongo": 57017}
     assert "hunter" not in repr(settings)
 
 

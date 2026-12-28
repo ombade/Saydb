@@ -110,6 +110,9 @@ src/dbsay/
 ├── adapters/
 │   ├── base.py            # DatabaseAdapter protocol, Source, shared models
 │   ├── registry.py        # connection string -> adapter, through the egress guard
+│   ├── mongodb/           # needs the mongodb extra (section 22)
+│   │   ├── adapter.py     # MongoDBAdapter
+│   │   └── privileges.py  # reads connectionStatus
 │   └── sql/
 │       ├── common.py      # run_read for either driver
 │       ├── postgres.py    # reads, value and overlap readers, PostgresAdapter
@@ -119,6 +122,7 @@ src/dbsay/
 │       └── privileges.py
 ├── security/
 │   ├── egress.py          # SSRF guard
+│   ├── egress_mongodb.py  # the same for MongoDB, which can name many servers
 │   ├── scrub.py           # error-message scrubber
 │   ├── untrusted.py       # wraps database content before it goes into a prompt
 │   └── crypto.py          # envelope encryption, KeyProvider protocol
@@ -894,6 +898,8 @@ def resolve_and_check(dsn: str, cfg: EgressConfig) -> PinnedTarget:
 The connection then uses the pinned IP: psycopg `hostaddr=<ip>` with `host=<name>` kept for TLS verification and SNI. PyMySQL can't separate the two, so it gets a socket already connected to the checked IP, and `host=<name>`. DSN parameters such as `hostaddr`, `host`, `service` and `unix_socket` would replace the checked host, so only a short list of harmless parameters is accepted. This closes DNS rebinding (resolve once, connect to what you checked). TLS: `sslmode=verify-full` for Postgres when `require_tls`; PyMySQL with a real `ssl.SSLContext`. Don't pass it `ssl={"check_hostname": True}`: without a CA in the dict, PyMySQL 1.2.4 turns certificate checks off.
 
 Every adapter connection goes through this, including ingestion and writes. Tests cover: 127.0.0.1, ::1, 10/8, 172.16/12, 192.168/16, 169.254.169.254, 100.64/10, `::ffff:10.0.0.1`, decimal and octal IP forms in the DSN, a hostname that resolves to a private address, and an allowed CIDR exception.
+
+MongoDB (`security/egress_mongodb.py`). A string can name several servers, `mongodb+srv` reads them from DNS, and the driver discovers more by itself. So the driver never gets the string. Every server is resolved and checked first, and one private address refuses the whole string. Servers from an SRV record must be under the name's own domain. The driver is then given one checked IP with `directConnection=true`, which turns discovery off. Each server says its own role (`hello`): reads take a secondary if there is one, writes the primary. If no listed server is the primary, the one they name is checked too. pymongo can't connect to an IP and verify another name, so its TLS context is wrapped to do that; if the private attribute this needs is ever renamed, connections fail instead of going unverified. Options are an allowlist; logins other than SCRAM are refused, because the AWS and OIDC ones open connections of their own.
 
 ### 12.2 Error scrubber (`security/scrub.py`)
 

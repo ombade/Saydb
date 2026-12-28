@@ -131,6 +131,12 @@ def test_the_read_role_is_refused_every_write(read: Client, database: str):
         "insert": lambda: orders.insert_one({"number": -1}),
         "update": lambda: orders.update_many({"number": -1}, {"$set": {"status": "paid"}}),
         "delete": lambda: orders.delete_many({"number": -1}),
+        "raw delete": lambda: read[database].command(
+            "delete", "orders", deletes=[{"q": {"number": -1}, "limit": 0}], rawData=True
+        ),
+        "raw insert": lambda: read[database].command(
+            "insert", "orders", documents=[{"number": -1}], rawData=True
+        ),
         "drop": lambda: read[database].drop_collection("dbsay_missing"),
         "create": lambda: read[database].create_collection("dbsay_new"),
         "$out": lambda: list(orders.aggregate([{"$limit": 1}, {"$out": "dbsay_new"}])),

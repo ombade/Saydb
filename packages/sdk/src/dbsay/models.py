@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Dialect = Literal["postgres", "mysql"]
+SqlDialect = Literal["postgres", "mysql"]
+Dialect = Literal["postgres", "mysql", "mongodb"]
 Pii = Literal["none", "likely", "confirmed"]
 
 

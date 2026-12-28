@@ -839,7 +839,7 @@ requires-dist = [
     { name = "openai", specifier = ">=2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.11" },
-    { name = "pymongo", marker = "extra == 'mongodb'", specifier = ">=4.10" },
+    { name = "pymongo", marker = "extra == 'mongodb'", specifier = ">=4.10,<5" },
     { name = "pymysql", extras = ["rsa"], marker = "extra == 'evals'", specifier = ">=1.1" },
     { name = "pymysql", extras = ["rsa"], marker = "extra == 'mysql'", specifier = ">=1.1" },
     { name = "python-dotenv", marker = "extra == 'evals'", specifier = ">=1.1" },

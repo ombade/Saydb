@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from dbsay.ingestion.pii import SAMPLE_SIZE, has_personal_name, has_personal_values, is_free_text
-from dbsay.models import ColumnProfile, Dialect, DistinctValues, Pii, RawTable, TableRef
+from dbsay.models import ColumnProfile, DistinctValues, Pii, RawTable, SqlDialect, TableRef
 from dbsay.quoting import quote_identifier
 
 MAX_VALUE_LENGTH = 100
@@ -85,7 +85,7 @@ def _distinct(
 # The two queries. Names come from the catalog and are quoted; limits are integers.
 
 
-def first_query(table: TableRef, column: str, limit: int, dialect: Dialect) -> str:
+def first_query(table: TableRef, column: str, limit: int, dialect: SqlDialect) -> str:
     name, source, text = _parts(table, column, dialect)
     return (
         f"select cast({name} as {text}) from {source}"  # noqa: S608
@@ -94,7 +94,7 @@ def first_query(table: TableRef, column: str, limit: int, dialect: Dialect) -> s
 
 
 def distinct_query(
-    table: TableRef, column: str, limit: int, sample_rows: int, dialect: Dialect
+    table: TableRef, column: str, limit: int, sample_rows: int, dialect: SqlDialect
 ) -> str:
     name, source, text = _parts(table, column, dialect)
     return (
@@ -104,7 +104,7 @@ def distinct_query(
     )
 
 
-def _parts(table: TableRef, column: str, dialect: Dialect) -> tuple[str, str, str]:
+def _parts(table: TableRef, column: str, dialect: SqlDialect) -> tuple[str, str, str]:
     source = f"{quote_identifier(table.schema_, dialect)}.{quote_identifier(table.name, dialect)}"
     return quote_identifier(column, dialect), source, "text" if dialect == "postgres" else "char"
 

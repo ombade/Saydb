@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from dbsay.ingestion.pii import words
-from dbsay.models import Dialect, RawColumn, RawTable, Relationship, TableRef
+from dbsay.models import RawColumn, RawTable, Relationship, SqlDialect, TableRef
 from dbsay.quoting import quote_identifier
 
 MIN_CONFIDENCE = 0.6
@@ -207,7 +207,7 @@ def _best(
 
 
 def overlap_query(
-    source: TableRef, column: str, target: TableRef, target_column: str, dialect: Dialect
+    source: TableRef, column: str, target: TableRef, target_column: str, dialect: SqlDialect
 ) -> str:
     """Names come from the catalog and are quoted; limits are constants."""
 

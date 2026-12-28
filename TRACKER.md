@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 11 | 1 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 11 | 2 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1355,14 +1355,15 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 28 Dec 2026. `make up` starts all six services healthy in 77 s, and `make test-int` passes: 882 tests in 9 min 20 s. ADR 0008. The owner decided to start before GATE-4. `mongo` is MongoDB 9.0.9, because 8.0 refuses to start on Linux 6.19 and newer (SERVER-121912) and the owner's machine runs 7.0. The sample is a generated shop: 8 collections, 13,637 documents, one view, a `sandbox` database with copies of `customers` and `orders`; about 110 MB of memory. `dbsay_write` has a custom role, because the built-in `readWrite` can also drop collections. New optional extra `dbsay[mongodb]` (`pymongo`). Tests: 7 unit (`test_shop_generator.py`) and 7 integration (`test_shop_on_mongodb.py`), which read every document back and compare the field types with the ground truth. Found on the way: the container failed on its second start, because the entrypoint couldn't overwrite its own key file; fixed, and a restart is healthy in 3 s. P5-11 needs the public demo, so it and GATE-5 wait for phase 4.
 
 ### P5-02 · Adapter connection and privileges
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-01
 - **Steps:** `mongodb+srv` resolution through the egress guard (check every resolved host); privilege check via `connectionStatus` with `showPrivileges`.
 - **Done when:** tests for SRV records pointing to private addresses and for an over-privileged user.
+- **Notes:** 28 Dec 2026. `security/egress_mongodb.py` and `adapters/mongodb/`. The driver never gets the connection string: it discovers servers by itself, so each server is resolved and checked first and the driver gets one IP with discovery off (LLD 12.1). A test with a local TLS listener shows that the real host name is asked for and verified. The privilege check is an allowlist of actions, so an unknown one counts as unsafe. That found `performRawDataOperations`, which 9.0 puts in its own `read` role; raw inserts, updates and deletes by `dbsay_read` are refused on the local server, so it is allowed. Decided outside the LLD: the connection string has to name a database; logins other than SCRAM are refused. Not connected to `DbSay.connect()` yet: that comes with P5-08, when the adapter can also read. Never tried against a real Atlas cluster. 64 unit and 12 integration tests.
 
 ### P5-03 · Schema inference
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P5-02
 - **Steps:** sampling, field map with types and presence, polymorphic fields, JSON Schema validators, structural hash.
