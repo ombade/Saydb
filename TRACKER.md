@@ -1287,7 +1287,7 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Done when:** the Pagila diagram shows every table and link the person may see and none they may not; "give me an overview of the film table" gets an answer without a query on the database, and a follow-up about its data works; checks pass.
 
 ### W-07 · Dashboard scope and design
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** W-05
 - **Owner action:** yes. Approve the scope change and the design; confirm whether this comes before or after the demo launch.
