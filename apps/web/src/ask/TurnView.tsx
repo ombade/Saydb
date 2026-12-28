@@ -1,18 +1,22 @@
 import { useMutation } from "@tanstack/react-query";
-import { Check, ThumbsDown, ThumbsUp } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, RotateCw, SquarePen, ThumbsDown, ThumbsUp } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
 import { ResultsTable } from "@/ask/ResultsTable";
 import type { Turn } from "@/ask/turns";
 import { useIsAdmin } from "@/auth/session";
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Warning } from "@/components/ui/notice";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useAddVerifiedQuery } from "@/connections/knowledge";
 import { Mascot } from "@/play/Mascot";
 import { celebrate } from "@/play/motion";
+import { useRunSql } from "@/sql/queries";
+import { SqlCode } from "@/sql/SqlCode";
 
 /** One question with its steps and outcome. `onAnswer` asks a clarification's option. */
 export function TurnView({
@@ -24,11 +28,26 @@ export function TurnView({
   connectionId: string;
   onAnswer: (text: string) => void;
 }) {
+  const article = useRef<HTMLElement>(null);
+  const { earlier } = turn;
+  useEffect(() => {
+    // A new question goes to the top of the screen, with room below for its answer.
+    if (!earlier) {
+      article.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }, [earlier]);
   return (
-    <article aria-label={turn.question} className="flex animate-enter flex-col gap-4">
+    <article
+      ref={article}
+      aria-label={turn.question}
+      className="flex min-h-0 scroll-mt-20 animate-enter flex-col gap-4 last:min-h-[55vh]"
+    >
       <p className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">{turn.question}</p>
       <Steps turn={turn} />
       {turn.sql ? <SqlBlock sql={turn.sql} explanation={turn.explanation} /> : null}
+      {turn.earlier && turn.status === "answered" && turn.sql ? (
+        <RunAgain connectionId={connectionId} sql={turn.sql} />
+      ) : null}
       {turn.result ? <ResultsTable {...turn.result} /> : null}
       {turn.warnings.map((warning) => (
         <Warning key={warning.check}>
@@ -71,6 +90,14 @@ export function TurnView({
       ) : null}
       {turn.refusal ? (
         <p className="text-sm">The database doesn't hold this: {turn.refusal}</p>
+      ) : null}
+      {turn.proposedEarlier ? (
+        <p className="text-sm">
+          This proposed a change.{" "}
+          <Link to="/approvals" className="underline">
+            Open approvals
+          </Link>
+        </p>
       ) : null}
       {turn.proposal ? (
         <div className="rounded-md border border-border bg-card p-3 text-sm">
@@ -145,10 +172,44 @@ function SqlBlock({ sql, explanation }: { sql: string; explanation: string }) {
     <details open className="overflow-hidden rounded-lg border border-border bg-card text-sm">
       <summary className="px-4 py-3">{explanation || "SQL"}</summary>
       <div className="relative border-t border-border bg-muted/50">
-        <pre className="overflow-x-auto p-4 pr-14 text-xs leading-relaxed">{sql}</pre>
-        <CopyButton text={sql} label="Copy the SQL" className="absolute top-2 right-2" />
+        <SqlCode sql={sql} className="p-4 pr-24" />
+        <div className="absolute top-2 right-2 flex">
+          <Tooltip text="Open in the SQL editor">
+            <Button asChild variant="ghost" size="icon">
+              <Link to="sql" state={{ sql }} aria-label="Open in the SQL editor">
+                <SquarePen />
+              </Link>
+            </Button>
+          </Tooltip>
+          <CopyButton text={sql} label="Copy the SQL" />
+        </div>
       </div>
     </details>
+  );
+}
+
+/** An earlier answer keeps its SQL but not its rows; this gets them as they are now. */
+function RunAgain({ connectionId, sql }: { connectionId: string; sql: string }) {
+  const run = useRunSql(connectionId);
+  if (run.data) {
+    return <ResultsTable columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={run.isPending}
+        onClick={() => {
+          run.mutate({ sql });
+        }}
+      >
+        <RotateCw aria-hidden />
+        Run again
+      </Button>
+      <span>Rows aren't stored. Run it again to see them as they are now.</span>
+      {run.isError ? <ErrorNote error={run.error} /> : null}
+    </div>
   );
 }
 

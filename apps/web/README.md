@@ -158,11 +158,41 @@ Today: follow-ups already work while the page is open. The API keeps each thread
 - [ ] API: list, rename and delete threads. Today it can only return one thread by its id.
 - [ ] Run the ten scripted follow-up conversations in `evals/datasets/conversations`. They exist but have not been run, so follow-up accuracy is unknown.
 
+### Database overview and diagram
+
+Asked for on 28 Dec 2026: see what is in a database at a glance, and ask about it.
+
+Today: the Schema tab lists tables and links as text. A question about the structure, such as "give me an overview of the film table", goes down the same path as a data question and is not handled as one about the schema.
+
+- [ ] An "Overview" of each connection: how many tables and rows, the largest tables, how they group together, and which hold personal data. It comes from the stored schema, so opening it needs no model call and no query on the database.
+- [ ] A diagram of tables and their links (ER diagram): drag, zoom, search, and fit to screen. Links the database declares and links we inferred look different.
+- [ ] Hover a table to light up what it connects to; click it for its columns, keys, description and links. From there: "Ask about this table" and "Open in SQL editor".
+- [ ] Large databases open on groups or on one table and its neighbours, not on hundreds of boxes at once.
+- [ ] In the chat: "give me an overview of the database", "what is in the film table?", "how are customer and payment connected?" get a written answer with a small diagram. Follow-ups work in the same thread, and can move on to the data.
+- [ ] Those answers use table and column names, descriptions and row estimates only. No rows are read, and columns with personal data are named but never sampled.
+- [ ] People see only tables they may read, in the diagram and in answers. A link to a hidden table isn't shown.
+- [ ] Export the diagram as an image. The same information is available as a list, for screen readers.
+
 ### Dashboards built from a request
 
 Someone types "Build a dashboard for the CEO with an overview of sales". The app asks a few questions, then builds an interactive dashboard from their database that they can edit, in the spirit of Power BI.
 
 Today: none of this exists. `docs/PRD.md` lists generated dashboards as out of scope for phase one and as a later idea (sections 3 and 11), so the PRD has to change before work starts.
+
+Agreed with the owner on 28 Dec 2026, by interview. Where the lists below say otherwise, this wins:
+
+- Built before the launch, not after.
+- Questions come one at a time, as a chat, and stop early when the request is clear. Never more than 5. (Said aloud on a call: a single form, with fields proposed from the schema. To confirm before building.)
+- A tick list of the planned charts is shown before anything is built.
+- By hand: drag, resize, rename, remove, change chart type. By typing: new charts and changes to the data ("make this monthly"). No Power BI-style field picker.
+- Private at first, with a Share button for the workspace. Everyone may create one; only its maker and admins edit it; others can copy it. Each person sees only tables they may read.
+- Data is read on opening and on Refresh, never on a timer.
+- Written highlights ("Up 12% on last month") are worked out by the app. Rows never go to the model.
+- Clicking a value filters every chart that can be narrowed to it, and offers the rows behind it.
+- Dashboards have their own section in the sidebar. Each uses one database.
+- In the first version: a date range filter, "Add to dashboard" on answers, export to PDF or image, a full-screen view.
+- Clean charts with small touches: numbers count up, charts draw in, cards settle. The mascot helps while asking and building and isn't on the finished page.
+- An unclear word such as "revenue" uses one of the 5 questions. An admin can save the answer to the glossary; the glossary is admin-only today.
 
 **1. Ask only what is missing**
 

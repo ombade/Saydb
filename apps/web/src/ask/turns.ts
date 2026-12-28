@@ -5,6 +5,10 @@ export interface Turn {
   id: number;
   question: string;
   status: "asking" | "answered" | "ended" | "stopped";
+  /** From a thread opened again, so it has no rows. */
+  earlier: boolean;
+  /** An earlier turn that proposed a change; the change itself is on Approvals. */
+  proposedEarlier: boolean;
   traceId: string | null;
   standalone: string | null;
   tables: string[];
@@ -25,6 +29,8 @@ export function newTurn(id: number, question: string): Turn {
     id,
     question,
     status: "asking",
+    earlier: false,
+    proposedEarlier: false,
     traceId: null,
     standalone: null,
     tables: [],

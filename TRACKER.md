@@ -21,7 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | in progress |
-| W. Web app redesign and new features | 15 | 0 | in progress |
+| W. Web app redesign and new features | 16 | 4 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
 ---
@@ -1227,51 +1227,64 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 
 ## Phase W: Web app redesign and new features
 
-Goal: an app people like on first sight, plus threads, a SQL editor and generated dashboards. The full list, with what each page should do, is in `apps/web/README.md`; section names below point there. The owner asked on 28 Dec 2026 for this to start now, alongside phase 4. Work is committed to `phase-4`.
+Goal: an app people like on first sight, plus threads, a SQL editor and generated dashboards. The full list, with what each page should do, is in `apps/web/README.md`; section names below point there. The owner asked on 28 Dec 2026 for this to start now, alongside phase 4. Work is on the branch `phase-w`; W-01 and W-02 are also on `phase-4`.
 
 "Checks pass" below means `make lint typecheck test` and the browser tests, accessibility included, in both themes.
 
 ### W-01 · Themes and shared parts
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-25
 - **Steps:** "Look" and "Feedback": colours as CSS variables for dark (default) and light, a theme switch that is remembered, fonts shipped with the app, icons; button, card, badge, tooltip, placeholder, empty state and notification. Menus and dialogs come with the first page that needs them.
 - **Done when:** both themes work with no flash of the wrong one on load; no hard-coded colours left in `src`; checks pass.
+- **Notes:** 28 Dec 2026, `4ed78b1`. Sky blue accent. Lookups in the unit tests timed out on a busy machine, so the limit per test went from 5 to 20 s. The accessibility test now checks each page in both themes.
 
 ### W-02 · Sidebar and top bar
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-01
 - **Steps:** "Layout": a sidebar that opens on hover or focus and can be pinned, a drawer on phones, a top bar with the connection switcher, theme switch and account; full width for answers and tables.
 - **Done when:** every section is reachable by mouse, keyboard and at phone width; checks pass.
+- **Notes:** 28 Dec 2026, `4b256be`. With it, the livelier look the owner asked for: a mascot, a home page with a question box, cards that glow, a spreading theme change. The approvals browser test caught the open sidebar covering the Approve button; it now folds when a link is followed.
 
 ### W-03 · Thread endpoints
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** "Conversations", API part: list, rename and delete a person's own threads; keep clarifications and refusals in the thread. LLD 15 updated.
 - **Done when:** tests that another person and another workspace can't list, read, rename or delete a thread; `make web-api-check` passes.
+- **Notes:** 28 Dec 2026, `1c76976`, merged into `phase-w`. Migration 0003. Another member listing threads gets 200 with only their own, not 404. Options of a clarification that came from sampled values are not kept. Deleting a thread keeps its traces. 460 API integration tests pass on the merged code (MySQL cases left out).
 
 ### W-04 · Ask page as a chat
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** W-02, W-03
 - **Steps:** "Ask page" and "Conversations": thread list, thread id in the address, live steps, highlighted SQL with copy, results table with hover, copy and CSV, run again, charts for an answer.
 - **Done when:** a follow-up works after a reload; browser test for it; checks pass.
+- **Notes:** 28 Dec 2026. Built: thread list with search, rename and delete, thread id in the address, highlighted SQL, sorting, CSV, run again. Open: a follow-up after a reload is covered by a unit test only, because the replay file has none, and has not been tried with the real model. Charts for an answer move to W-09.
 
 ### W-05 · SQL endpoint
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** "SQL editor", API part: one read-only statement through the guard, with the caller's table permissions, row cap, time limit, rate limits and an audit entry; saved queries and history per person. LLD updated first.
 - **Done when:** every case in `evals/safety/sql_cases.jsonl` gives the same verdict through the endpoint as through the guard; tests for permissions and limits.
+- **Notes:** 28 Dec 2026, `6b7436a`, merged into `phase-w`. Migration 0004. Audit entries hold no SQL. 30 runs a minute per person. All 281 safety cases match the guard in unit tests and the 176 Postgres ones over HTTP. Open: the 105 MySQL cases over HTTP need Sakila running.
 
 ### W-06 · SQL editor
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-02, W-05
 - **Steps:** "SQL editor": the tab, completion from the schema, run, stop, history, saved queries, links to and from Ask.
 - **Done when:** browser test that writes, runs and saves a query; checks pass.
+- **Notes:** 28 Dec 2026. CodeMirror 6, in its own bundle. Not built: "ask AI to explain or fix this", which needs an API of its own. Stop ends the wait, not the query (15 s at most).
+
+### W-16 · Database overview and diagram
+- **Status:** todo
+- **Size:** L
+- **Depends on:** W-04
+- **Steps:** "Database overview and diagram" in the README. Split it when it starts: (a) the overview page and the ER diagram from the stored schema; (b) questions about the structure in the chat, which needs a new outcome in the SDK pipeline and the `/ask` events. LLD first for (b).
+- **Done when:** the Pagila diagram shows every table and link the person may see and none they may not; "give me an overview of the film table" gets an answer without a query on the database, and a follow-up about its data works; checks pass.
 
 ### W-07 · Dashboard scope and design
 - **Status:** todo

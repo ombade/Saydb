@@ -46,6 +46,7 @@ test("the main pages have no accessibility violations", async ({ page }) => {
     ["/", "Connections"],
     ["/connections/new", "Connect a database"],
     [connection, "Pagila"],
+    [`${connection}/sql`, "Pagila"],
     [`${connection}/schema`, "Tables (22)"],
     [`${connection}/glossary`, "Terms"],
     ["/approvals", "Approvals"],

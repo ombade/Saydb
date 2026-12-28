@@ -1185,6 +1185,7 @@ Pages (React Router, ADR 0005):
 | `/` | connections list, "connect a database" |
 | `/connections/new` | form with dialect, read DSN, optional write DSN, test button showing the privilege report and the fix script when needed |
 | `/c/[id]` | ask screen: conversation, streaming steps (rewritten question, tables used, SQL with explanation, results table, warnings), clarification chips, thumbs up/down, "show trace" |
+| `/c/[id]/sql` | SQL editor: tables to insert, saved queries, history, results |
 | `/c/[id]/schema` | tables with descriptions (editable), PII flags, inferred relationships to confirm or remove, ingestion progress, refresh button |
 | `/c/[id]/glossary` | terms and verified queries |
 | `/approvals` | pending writes with SQL, count, sample rows, cascades, triggers, countdown to expiry, approve/reject |
@@ -1204,6 +1205,8 @@ Approvals, members, usage and audit pages (P3-21b): `/approvals` lists write req
 End-to-end runs without model calls: with `DBSAY_API_LLM_REPLAY_FILE` set (refused in production), the API's model is `ReplayLLMClient`, which answers each question listed in the file with its SQL or its clarification and refuses the rest. `make e2e-up` starts the compose stack that way with test sign-in on.
 
 Look and frame (W-01, W-02): colours are CSS variables in `src/index.css`, dark by default. `public/theme.js` sets `data-theme` from `localStorage` before the first paint; it is a file because the content security policy refuses inline scripts, and fonts are never inlined as `data:` URLs for the same reason. `src/components/ui` holds shared parts, `src/shell` the sidebar (icons, opens over the page on hover or focus, can be pinned), the top bar with the connection switcher, and the phone drawer. `src/play` holds the mascot, the card glow and the confetti; all of it stops under `prefers-reduced-motion`, and none of it is used on approvals. `/` has a question box that opens the chosen connection with the question in the router state, which the Ask page asks once and clears, so a reload doesn't ask again.
+
+Threads and SQL (W-04, W-06): the open thread is in the address, `/c/:id?thread=<id>`. A new conversation gets its id from the `started` event and stays mounted, so its stream isn't lost; opening a thread from the list or after a reload reads the stored turns, which have no rows, and "Run again" sends an answer's SQL to `POST .../sql`. `/c/:id/sql` is CodeMirror 6, loaded only when opened, with completion from the schema. Its unsaved text lives in the query cache, which signing out clears, not in browser storage. Stop ends the wait, not the query, which the time limit ends. The results table sorts the loaded rows and downloads them as CSV, made in the browser; text that a spreadsheet would run as a formula gets a leading apostrophe.
 
 State: TanStack Query for server data, URL for view state. SSE through `fetch` with a stream reader, which sends the session cookie and the `X-Requested-With` header. Results table virtualised for up to 1,000 rows. Errors show the `message` from the API and the trace id.
 

@@ -35,6 +35,7 @@
   --mascot-top: oklch(0.68 0.14 240);
   --mascot-face: oklch(0.27 0.05 260);
   --mascot-line: white;
+  --sql-type: oklch(0.48 0.17 300);
 }
 
 [data-theme="dark"] {
@@ -60,6 +61,7 @@
   --mascot-top: oklch(0.9 0.08 225);
   --mascot-face: oklch(0.22 0.03 260);
   --mascot-line: oklch(0.22 0.03 260);
+  --sql-type: oklch(0.8 0.1 300);
 }
 
 @theme inline {
@@ -95,6 +97,24 @@
 }
 
 @layer components {
+  .sql-keyword {
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .sql-string {
+    color: var(--success);
+  }
+  .sql-number {
+    color: var(--warning);
+  }
+  .sql-type {
+    color: var(--sql-type);
+  }
+  .sql-comment {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
   .mascot-eyes {
     transform: translate(var(--look-x, 0), var(--look-y, 0));
     transform-origin: 50px 55px;
@@ -225,6 +245,13 @@
 @layer base {
   body {
     @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* The code font draws >= and != as one sign; SQL has to show what was typed. */
+  code,
+  pre,
+  .font-mono,
+  .cm-content {
+    font-variant-ligatures: none;
   }
   button:not(:disabled),
   summary,

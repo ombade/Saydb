@@ -38,6 +38,11 @@ export const routes: RouteObject[] = [
             element: <ConnectionLayout />,
             children: [
               { index: true, element: <AskPage /> },
+              // Loaded when opened: the editor is a third of the app's code.
+              {
+                path: "sql",
+                lazy: async () => ({ Component: (await import("@/pages/SqlPage")).SqlPage }),
+              },
               { path: "schema", element: <SchemaPage /> },
               { path: "glossary", element: <GlossaryPage /> },
             ],

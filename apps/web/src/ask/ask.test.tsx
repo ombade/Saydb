@@ -40,6 +40,10 @@ function base() {
   return {
     "GET /v1/me": { status: 200, body: ADMIN },
     "GET /v1/connections/c1": { status: 200, body: PAGILA },
+    "GET /v1/connections/c1/conversations": {
+      status: 200,
+      body: { conversations: [], next_cursor: null },
+    },
   };
 }
 
