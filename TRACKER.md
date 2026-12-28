@@ -20,9 +20,9 @@ Progress
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
-| 4. Deploy and pitch | 17 | 3 | in progress |
+| 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB (later) | 11 | 0 | not started |
+| 5. MongoDB | 11 | 0 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1113,11 +1113,12 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Notes:** 24 Dec 2026. `GET /v1/info` is read once (`api/info.ts`). In the demo: a banner on every page, sign-in included (`DemoBanner`); no "Connect a database"; an admin's workspace with no connection gets the sample at once and goes to its Ask tab; a button to try again if that fails, for example on the daily limit; "try these" buttons on the sample's Ask tab only. Any connection whose schema is still being read now shows the reading progress on its Ask tab instead of a link to Schema, in the full app too. If `/v1/info` can't be read, the app behaves as the full app (the API still refuses). Tests: 7 web unit tests (`components/demo.test.tsx`; 44 in all). Browser: `e2e/demo.spec.ts` against `make e2e-demo-up` (`infra/docker-compose.demo.yml`: the compose api in demo mode on the `customers` network, no Redis). A new visitor sees the banner, signs in, lands on the sample's Ask tab, clicks "How many films are in each category?" and gets 16 rows; "Connect a database" is absent and `POST /v1/connections` answers 403 (21.5 s). The 8 full-stack specs still pass. CI's e2e job runs the demo spec after them. Two API changes on the way: an empty `DBSAY_API_*` variable counts as unset, which is how the override clears the Redis URL; and the replay model refuses calls that aren't questions (table descriptions) with `LLMUnavailable`, so ingestion stops asking at once. One web test found its request by position and broke on the new `/v1/info` call; it now finds it by path. 1768 Python unit, 44 web unit and 232 API integration tests pass.
 
 ### P4-15 · Limit open customer connections per tenant
-- **Status:** doing
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** P4-01a
 - **Steps:** PRD section 5 asks for per-tenant limits on open connections to customer databases and a global cap per worker. Today each executor task opens and closes one connection and the executor runs 4 tasks, so 4 is the global cap but one tenant can take all 4. Add a per-tenant cap (a Redis semaphore in full mode, a process one in demo) with a clear error when it is reached. Found while writing the phase 3 report.
 - **Done when:** a test where one tenant at its cap is refused while another tenant still gets a connection.
+- **Notes:** 28 Dec 2026. On hold: the owner put phase 4 on hold to work on phase 5. Unfinished code is uncommitted in the main `phase-4` checkout (`slots.py`, its tests and the changes that use it).
 
 ### P4-02 · Production image
 - **Status:** done
@@ -1346,7 +1347,7 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.1 and LLD section 22. Start only when the owner decides to.
 
 ### P5-01 · Decision and local setup
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** GATE-4 (or an owner decision to start earlier)
 - **Steps:** ADR for MongoDB support; single-node replica set in compose (transactions need it); a sample dataset with nested documents, arrays and references (generated, with a ground-truth file); read and write users.
