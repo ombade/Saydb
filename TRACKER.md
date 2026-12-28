@@ -1386,7 +1386,7 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 28 Dec 2026. Precision 10/10 and recall 10/10 on the shop, with none of its 5 lookalike fields (`tax_id`, `tracking_id`, `transaction_id`, `campaign_id`, `session_id`) taken for a reference. The sample is small and was written for this, so expect less on real data. One reference is found by values alone (`reviews.userId` to customers) and one is a DBRef. Embedded links are stored as the LLD asks, but nothing depends on them yet: join paths and chunks skip them.
 
 ### P5-05 · MongoDB guard
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** P5-03
 - **Steps:** stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`; block `$out`, `$merge`, `$where`, `$function`, `$accumulator`, admin stages; collection permissions; limit and `maxTimeMS`; safety cases file.
