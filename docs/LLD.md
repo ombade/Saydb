@@ -1015,6 +1015,11 @@ create table sql_history (id bigint primary key, tenant_id uuid not null, user_i
 create table saved_queries (id uuid primary key, tenant_id uuid not null, user_id uuid not null,
                             connection_id uuid not null references connections, name text not null,
                             sql text not null, created_at timestamptz not null, updated_at timestamptz not null);
+create table dashboards (id uuid primary key, tenant_id uuid not null, owner_id uuid not null,
+  connection_id uuid not null references connections on delete cascade, title text not null,
+  request text not null default '', shared boolean not null default false, range jsonb not null,
+  charts jsonb not null, version int not null default 1, created_at timestamptz, updated_at timestamptz,
+  foreign key (tenant_id, owner_id) references memberships on delete cascade);
 ```
 
 RLS pattern, applied to every tenant table:
@@ -1038,6 +1043,7 @@ As built (P3-02, migration `apps/api/src/dbsay_api/migrations/versions/0001_plat
 - Store tables keep the SDK record as `jsonb` beside the queried columns, like the SQLite store: `db_tables` (`ref`, `struct_hash`, `record`), `relationships`, `ingestion_jobs`, `glossary_terms`, `verified_queries`, `messages` (conversation turns), `traces`. `chunks` is keyed by `(schema_version_id, id)` with the SDK's chunk id, and has a `model` column so vectors can be reused. `audit_log` has `subject` for the write request id.
 - `conversations` has `title` and `last_active_at`, and `conversation_turns` (`conversation_id` with `on delete cascade`, `record` jsonb) holds what a person sees of a thread (migration `0003_threads.py`, section 15). The migration copies older threads from `messages`, with the standalone question in place of the original one and no trace id.
 - `sql_history` and `saved_queries` (migration 0004, section 15.2) belong to one person. Their policy checks `user_id = app_user()` as well as the tenant, so another member finds nothing even if a query forgets the condition. A foreign key to `memberships` deletes them when the person leaves the workspace, and one to `connections` when the connection is removed.
+- `dashboards` (migration 0005, section 15.3): the policy shows a person their own and the shared ones of the tenant. `charts` holds SQL and settings, never rows.
 - An integration test fails if any table with a `tenant_id` column lacks a forced policy.
 
 Vector search query:
@@ -1106,7 +1112,14 @@ SDK errors keep their code and message; a hint goes in `details.hint`, and for t
 | GET | `/v1/traces/{id}`, `/v1/traces?connection_id=` | one trace, or the latest summaries on a connection (newest first, up to 100). Someone else's trace is 404 | admin, or the asker for their own |
 | GET/PUT | `/v1/connections/{id}/permissions` | GET: every member with their tables (None for admins, who see all). PUT `{user_id, tables}` replaces one member's list; each table must be in the current schema. An analyst sees no table until granted. Questions pass the list to the SDK as `allowed_tables`, which retrieval, tools, glossary hints and the guard all honour. Audited as `permissions.changed` | admin |
 | GET | `/v1/usage?days=30` | today's questions, model calls and tokens, the daily limits and what is left, and one row per day with any use | admin |
-| GET | `/v1/audit?action=&subject=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, `sql.run`, `member.invited`, `member.invite_withdrawn`, `member.joined`, `member.role_changed`, `member.removed`, and for writes the state the request moved to, with the request id as subject | admin |
+| POST | `/v1/connections/{id}/dashboards/plan` | a form with at most five questions, or a dashboard plan (15.3) | member |
+| GET, POST | `/v1/dashboards` | list own and shared; create a private one | member |
+| GET, PUT, DELETE | `/v1/dashboards/{id}` | read; save with `version`; delete | maker; shared: read for members, change for admins |
+| PUT | `/v1/dashboards/{id}/sharing` | share with the workspace, or stop | maker |
+| POST | `/v1/dashboards/{id}/copy` | a private copy | whoever can read it |
+| POST | `/v1/dashboards/{id}/edit` | changes to the charts from a request in words, not saved | whoever can change it |
+| POST | `/v1/dashboards/{id}/charts/{chart_id}/run`, `.../rows` | one chart's data, or the rows behind it, with filters | whoever can read it, with their own table permissions |
+| GET | `/v1/audit?action=&subject=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, `sql.run`, `dashboard.run`, `dashboard.shared`, `dashboard.unshared`, `dashboard.deleted`, `member.invited`, `member.invite_withdrawn`, `member.joined`, `member.role_changed`, `member.removed`, and for writes the state the request moved to, with the request id as subject | admin |
 
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
 `started {trace_id, conversation_id}`, `rewritten {standalone}`, `retrieved {tables}`, `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `refusal {reason}` (ends), `write_proposal {...}` (ends), `done {assumptions, glossary_terms}`, `error {code, message, hint}` (ends).
