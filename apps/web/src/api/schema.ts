@@ -327,6 +327,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connections/{connection_id}/sql": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Typed Sql
+         * @description Run one read-only statement the caller typed, on the tables they may see.
+         *
+         *     A refused statement is 422 `guard_rejected` with `details.rule` and `details.hint`.
+         */
+        post: operations["run_typed_sql_v1_connections__connection_id__sql_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sql History
+         * @description The caller's own statements that passed the guard, newest first.
+         */
+        get: operations["sql_history_v1_connections__connection_id__sql_history_get"];
+        put?: never;
+        post?: never;
+        /** Clear Sql History */
+        delete: operations["clear_sql_history_v1_connections__connection_id__sql_history_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/history/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Sql Run */
+        delete: operations["forget_sql_run_v1_connections__connection_id__sql_history__entry_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saved Queries
+         * @description The caller's own saved queries, by name.
+         */
+        get: operations["saved_queries_v1_connections__connection_id__sql_saved_get"];
+        put?: never;
+        /** Add Saved Query */
+        post: operations["add_saved_query_v1_connections__connection_id__sql_saved_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/saved/{query_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Saved Query */
+        delete: operations["delete_saved_query_v1_connections__connection_id__sql_saved__query_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Saved Query */
+        patch: operations["rename_saved_query_v1_connections__connection_id__sql_saved__query_id__patch"];
+        trace?: never;
+    };
     "/v1/connections/{connection_id}/tables/{table_ref}": {
         parameters: {
             query?: never;
@@ -994,6 +1093,24 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HistoryEntry */
+        HistoryEntry: {
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Id */
+            id: number;
+            /** Outcome */
+            outcome: string;
+            /**
+             * Ran At
+             * Format: date-time
+             */
+            ran_at: string;
+            /** Row Count */
+            row_count: number | null;
+            /** Sql */
+            sql: string;
+        };
         /**
          * Info
          * @description What the web app needs before sign-in. `try_these` is empty outside demo mode.
@@ -1284,6 +1401,26 @@ export interface components {
             /** Target Columns */
             target_columns: string[];
         };
+        /**
+         * ResultWarning
+         * @description `blocking` means ask the user before showing the result. `options` are answers to offer.
+         */
+        ResultWarning: {
+            /** Blocking */
+            blocking: boolean;
+            /**
+             * Check
+             * @enum {string}
+             */
+            check: "row_explosion" | "truncated_without_order" | "unseen_filter_value" | "empty" | "null_aggregates";
+            /** Message */
+            message: string;
+            /**
+             * Options
+             * @default []
+             */
+            options: string[];
+        };
         /** RoleChange */
         RoleChange: {
             /**
@@ -1291,6 +1428,40 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "analyst";
+        };
+        /**
+         * SavedQueryIn
+         * @description Saved as typed, not checked: it may be unfinished, and running it checks it.
+         */
+        SavedQueryIn: {
+            /** Name */
+            name: string;
+            /** Sql */
+            sql: string;
+        };
+        /** SavedQueryOut */
+        SavedQueryOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Sql */
+            sql: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** SavedQueryRename */
+        SavedQueryRename: {
+            /** Name */
+            name: string;
         };
         /** SchemaOut */
         SchemaOut: {
@@ -1355,6 +1526,34 @@ export interface components {
              * @default 0
              */
             tool_calls: number;
+        };
+        /**
+         * SqlIn
+         * @description The guard refuses an empty statement and one over 20 KB, and says why. The limit here is
+         *     above that, so its reason is the one people see for anything but a very long paste.
+         */
+        SqlIn: {
+            /** Sql */
+            sql: string;
+        };
+        /**
+         * SqlOut
+         * @description `sql` is the statement that ran, written out by the guard with its row limit. Values JSON
+         *     has no type for are text, as in the `rows` event of /ask.
+         */
+        SqlOut: {
+            /** Columns */
+            columns: string[];
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Rows */
+            rows: unknown[][];
+            /** Sql */
+            sql: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Warnings */
+            warnings: components["schemas"]["ResultWarning"][];
         };
         /**
          * TableEdit
@@ -2226,6 +2425,267 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchemaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_typed_sql_v1_connections__connection_id__sql_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sql_history_v1_connections__connection_id__sql_history_get: {
+        parameters: {
+            query?: {
+                /** @description an entry id, for the next page */
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_sql_history_v1_connections__connection_id__sql_history_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_sql_run_v1_connections__connection_id__sql_history__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saved_queries_v1_connections__connection_id__sql_saved_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_saved_query_v1_connections__connection_id__sql_saved_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedQueryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_saved_query_v1_connections__connection_id__sql_saved__query_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_saved_query_v1_connections__connection_id__sql_saved__query_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedQueryRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryOut"];
                 };
             };
             /** @description Validation Error */

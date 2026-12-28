@@ -1,4 +1,4 @@
-"""Rate limits and the daily budget for questions (LLD 13.2, 15).
+"""Rate limits, and the daily budget for questions (LLD 13.2, 15).
 
 Two checks run before a question:
 
@@ -10,6 +10,8 @@ Two checks run before a question:
   same statement that checks the limit, so two at once can't both take the last one. Tokens and
   model calls are added from the trace when it finishes, so the question that crosses the token
   limit still completes and the next one is refused.
+
+Typed SQL has token buckets of its own and no daily budget, since it makes no model call.
 
 The address is hashed before it becomes a Redis key. Behind a proxy, run uvicorn with
 `--proxy-headers` and `--forwarded-allow-ips` so the address is the client's, not the proxy's.
@@ -99,21 +101,42 @@ class RedisBuckets:
 
 def check_rate(buckets: TokenBuckets, settings: ApiSettings, user_id: str, address: str) -> None:
     """Raises RateLimited when the member or the address asked too often in the last minute."""
-    checks = (
+    _check_minute(
+        buckets,
         (f"user:{user_id}", settings.questions_per_minute_user),
         (f"address:{_hashed(address)}", settings.questions_per_minute_address),
+        what="questions",
     )
-    for key, per_minute in checks:
-        wait = buckets.take(key, per_minute, per_minute / 60)
-        if wait > 0:
-            raise RateLimited(
-                f"too many questions in a minute; the limit is {per_minute}",
-                retry_after_s=max(1, math.ceil(wait)),
-            )
     if settings.demo:
         check_daily_address(
             buckets, "questions", address, settings.demo_questions_per_day_address, "questions"
         )
+
+
+def check_sql_rate(
+    buckets: TokenBuckets, settings: ApiSettings, user_id: str, address: str
+) -> None:
+    """The same for typed SQL, in buckets of its own: running queries doesn't use up questions."""
+    _check_minute(
+        buckets,
+        (f"sql-user:{user_id}", settings.sql_per_minute_user),
+        (f"sql-address:{_hashed(address)}", settings.sql_per_minute_address),
+        what="queries",
+    )
+    if settings.demo:
+        check_daily_address(
+            buckets, "sql", address, settings.demo_sql_per_day_address, "SQL queries"
+        )
+
+
+def _check_minute(buckets: TokenBuckets, *checks: tuple[str, int], what: str) -> None:
+    for key, per_minute in checks:
+        wait = buckets.take(key, per_minute, per_minute / 60)
+        if wait > 0:
+            raise RateLimited(
+                f"too many {what} in a minute; the limit is {per_minute}",
+                retry_after_s=max(1, math.ceil(wait)),
+            )
 
 
 def check_daily_address(
