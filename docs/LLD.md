@@ -1173,6 +1173,29 @@ What is kept, and where:
 
 Both tables hold values people typed, readable only by that person through the API (14.2).
 
+### 15.3 Dashboards (W-07, ADR 0008)
+
+**Planning** (`dbsay/dashboards/planner.py`, `POST /v1/connections/{id}/dashboards/plan`). The body has the request, the answers so far and `skip_questions`. The reply is one of:
+
+- `form`: 1 to 5 questions, each with 2 to 6 options, a suggested option and, for an unclear business word, the `term` it would define. The limit is in the Pydantic model and the planner cuts a longer list. Returned at most once: a request with answers or `skip_questions` always gets a plan.
+- `plan`: title, up to 8 charts, `left_out` (title and reason), assumptions and the date range.
+
+Both prompts get what a question gets (tables from retrieval, glossary, wrapped as untrusted), never rows. Each planned chart is checked: the guard with the caller's tables, then its columns against the output of its SQL. Charts that fail go back to the model once, with the reasons; those that fail again are listed in `left_out`. A plan counts as one question against the rate limits and the daily budget, and its model calls and tokens are recorded through a trace. A plan has its own deadline of 90 s, because it writes up to eight queries.
+
+**A chart** (`ChartSpec`): `id`, `title`, `kind` (`number`, `line`, `area`, `bar`, `pie`, `donut`, `heatmap`, `scatter`, `table`), `sql`, `x`, `y` (one or more output columns), `series`, `date_column` (a base column, `schema.table.column`), `format` (`number`, `money`, `percent`), `width` (3 to 12 of 12 columns) and `height` (1 to 3). The order in the list is the order on the page, so there are no coordinates to keep free of overlaps, and a narrow screen shows the same order in one column.
+
+**Narrowing a chart** (`dbsay/dashboards/narrow.py`). A filter is a base column with a list of values, or a date range on the chart's `date_column`. The statement is parsed, and in every SELECT that reads the filter's table directly a condition is added: to `WHERE`, or to the `ON` of the join when the table is on the optional side of a `LEFT JOIN`, so unmatched rows stay. The condition is built from sqlglot nodes, with values as typed literals, and the result goes through the guard like any other statement. No filter value is ever joined into text. A chart is reported as not narrowed when it doesn't read the table, or reads it through a `RIGHT` or `FULL` join.
+
+Which column a click filters on is worked out from the SQL, not taken from the model: an output column that is a plain base column filters by value, one that is `date_trunc(unit, column)` filters by that span of time, and anything else can't be clicked. The rows behind a value are the chart's own `FROM`, joins and `WHERE` with the aggregation taken off, at most 100, and only for a chart that is one plain SELECT.
+
+**Running** (`POST /v1/dashboards/{id}/charts/{chart_id}/run`, and `.../rows`). Always on opening and on Refresh, by the browser, three at a time. Same path as typed SQL (15.2): guard with the viewer's tables, read credential, row cap, time limit, result checks. Audited as `dashboard.run` with the dashboard, chart, tables and outcome, never the SQL or filter values. Rate limits of their own, `DBSAY_API_CHARTS_PER_MINUTE_USER` (120) and `_ADDRESS` (360), because opening one dashboard runs eight. No model call.
+
+**Editing in words** (`POST /v1/dashboards/{id}/edit`): the model gets the request and the current charts (titles, kinds and SQL) and returns charts to add, replace or remove, checked like a plan. The reply is a proposal; the browser applies and saves it, so Undo works the same as for changes by hand. Counts as one question.
+
+**Storage** (migration 0005): `dashboards` with owner, connection, title, `shared`, the date range and the charts as `jsonb`, and `version`. No rows are stored. The row policy shows a person their own dashboards and the shared ones of the workspace; an admin doesn't see private ones of others. The API checks who may change one: the maker, or an admin when it is shared. Only the maker changes `shared`. A save names the `version` it started from, and a stale one gets 409 `conflict`. Deleting the connection, or removing the maker from the workspace, deletes them. At most 24 charts each and 100 dashboards per person and connection.
+
+Routes: `GET` and `POST /v1/dashboards`, `GET`, `PUT` and `DELETE /v1/dashboards/{id}`, `PUT .../sharing`, `POST .../copy`.
+
 ---
 
 ## 16. Frontend (phase 3)
@@ -1186,6 +1209,7 @@ Pages (React Router, ADR 0005):
 | `/connections/new` | form with dialect, read DSN, optional write DSN, test button showing the privilege report and the fix script when needed |
 | `/c/[id]` | ask screen: conversation, streaming steps (rewritten question, tables used, SQL with explanation, results table, warnings), clarification chips, thumbs up/down, "show trace" |
 | `/c/[id]/sql` | SQL editor: tables to insert, saved queries, history, results |
+| `/dashboards`, `/dashboards/[id]` | the caller's and shared dashboards; one dashboard with its charts |
 | `/c/[id]/schema` | tables with descriptions (editable), PII flags, inferred relationships to confirm or remove, ingestion progress, refresh button |
 | `/c/[id]/glossary` | terms and verified queries |
 | `/approvals` | pending writes with SQL, count, sample rows, cascades, triggers, countdown to expiry, approve/reject |

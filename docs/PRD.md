@@ -63,7 +63,6 @@ The five pipeline stages:
 
 - Non-relational databases (MongoDB, Neo4j).
 - Private-network databases; phase one supports publicly reachable databases only (for example Amazon RDS, Neon).
-- Auto-generated business dashboards.
 - Row-level access control inside a tenant (table-level control is in scope).
 
 ## 4. Functional Requirements
@@ -144,6 +143,17 @@ The five pipeline stages:
 - Glossary and verified-query editor, and an editor for table descriptions and inferred relationships.
 - Workspace roles (admin, analyst) with table-level permissions: an analyst's questions only retrieve and query tables they are allowed to see, and the guard rejects SQL touching any other table.
 - Business analysts can ask real-time questions and see results.
+
+**4.8 Dashboards**
+
+In scope since 28 December 2026 by decision of the owner (ADR 0008); the first plan had them as a later idea.
+
+- A person describes a dashboard in their own words. If something that changes the result is missing, the app shows one form with at most five questions. The options come from the tables and glossary, and a suggested answer is already chosen. A clear request gets no form.
+- The planned charts are shown as a list to untick or add to. Nothing is queried before the person presses Build.
+- Charts: figure, line, area, bar, pie, donut, heat map, scatter, table. A date range and a click on a value narrow every chart that can be narrowed; the others say that they aren't. Clicking also offers the rows behind the value.
+- Editing by hand: move, resize, rename, remove, change chart type. In plain English: new charts and changes to the data. An answer from Ask can be added to a dashboard.
+- A dashboard is private until its maker shares it with the workspace. The maker and admins edit a shared one; everyone else can copy it. Queries run with the viewer's own table permissions.
+- Data is read on opening and on Refresh. Rows are neither stored nor sent to the model; the app works out the written highlights itself.
 
 ## 5. Non-Functional Requirements
 
@@ -316,7 +326,6 @@ The work moves in gated phases. A phase starts only when the owner approves the 
 ## 11. Open Items for Later Phases
 
 - **Other databases**: a MongoDB adapter (designed in section 11.1) and a Neo4j adapter (graph query language).
-- **Auto-generated business dashboards**: the LLM builds a dynamic business overview dashboard of the connected database. Currently out of scope; the system is limited to question answering.
 - **Private-network databases**: needs a tunnel or an agent running inside the customer network.
 - **Scheduled schema re-scans** using per-table structural hashes.
 - **Row-level access control** inside a tenant.

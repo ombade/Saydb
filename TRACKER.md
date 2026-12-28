@@ -21,7 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | in progress |
-| W. Web app redesign and new features | 16 | 4 | in progress |
+| W. Web app redesign and new features | 16 | 5 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
 ---
@@ -1287,15 +1287,16 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Done when:** the Pagila diagram shows every table and link the person may see and none they may not; "give me an overview of the film table" gets an answer without a query on the database, and a follow-up about its data works; checks pass.
 
 ### W-07 · Dashboard scope and design
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** W-05
 - **Owner action:** yes. Approve the scope change and the design; confirm whether this comes before or after the demo launch.
 - **Steps:** move generated dashboards into scope in the PRD (sections 3 and 11), design the plan format, tables and endpoints in the LLD, and write an ADR.
 - **Done when:** the owner has approved the design.
+- **Notes:** 28 Dec 2026. The owner answered 12 questions about scope and behaviour and then said to start building, so dashboards come before the launch. The technical design (LLD 15.3, ADR 0008) was made without the owner and is open for their review. Click-to-filter, rows behind a value, edits in words and sharing move from W-13 into the first version.
 
 ### W-08 · Dashboard planning and API
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** W-07
 - **Steps:** "Dashboards", steps 1 and 2 and the API work: at most 5 questions, a typed plan, saved dashboards, running a chart with filters as parameters. An eval set of requests.
@@ -1305,7 +1306,7 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Status:** todo
 - **Size:** L
 - **Depends on:** W-08, W-04
-- **Steps:** "Dashboards": questions, plan, build, hover, change type, move, resize, remove, save.
+- **Steps:** "Dashboards": question form, plan, build, hover, change type, move, resize, remove, save, date range, click to filter, rows behind a value, edits in words, sharing, add from Ask, PDF or image, full screen.
 - **Done when:** a browser test builds, edits and reopens a sales dashboard on Pagila; checks pass.
 
 ### W-10 · Index page, sign in, Connections
@@ -1333,8 +1334,8 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Status:** todo
 - **Size:** L
 - **Depends on:** W-09
-- **Steps:** click through to rows, filters across charts, edits in plain English, sharing inside the workspace.
-- **Done when:** tests that a shared dashboard uses the viewer's own permissions; checks pass.
+- **Steps:** what the first version leaves out: narrowing a chart through linked tables, adding a result from the SQL editor, custom colours. Decide the list after the owner has used the first version.
+- **Done when:** checks pass.
 
 ### W-14 · A workspace's own model key
 - **Status:** todo

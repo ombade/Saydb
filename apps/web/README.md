@@ -177,12 +177,12 @@ Today: the Schema tab lists tables and links as text. A question about the struc
 
 Someone types "Build a dashboard for the CEO with an overview of sales". The app asks a few questions, then builds an interactive dashboard from their database that they can edit, in the spirit of Power BI.
 
-Today: none of this exists. `docs/PRD.md` lists generated dashboards as out of scope for phase one and as a later idea (sections 3 and 11), so the PRD has to change before work starts.
+The PRD has them in scope since 28 Dec 2026 (ADR 0008). The design is in `docs/LLD.md`, section 15.3.
 
 Agreed with the owner on 28 Dec 2026, by interview. Where the lists below say otherwise, this wins:
 
 - Built before the launch, not after.
-- Questions come one at a time, as a chat, and stop early when the request is clear. Never more than 5. (Said aloud on a call: a single form, with fields proposed from the schema. To confirm before building.)
+- Questions come as a single form, with fields suggested from the tables. Never more than 5, and none when the request is clear.
 - A tick list of the planned charts is shown before anything is built.
 - By hand: drag, resize, rename, remove, change chart type. By typing: new charts and changes to the data ("make this monthly"). No Power BI-style field picker.
 - Private at first, with a Share button for the workspace. Everyone may create one; only its maker and admins edit it; others can copy it. Each person sees only tables they may read.
