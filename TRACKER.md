@@ -1409,7 +1409,7 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. LLD 22.3. Prompt `generate_pipeline.v1`, tools `submit_pipeline` and `validate_pipeline`, 23 dialect notes and 11 patterns. 34 examples run on a real server; that test found that `$rank` and `$documentNumber` take exactly one sort field, which the guard now says. The field check asked for here is part of the guard since P5-05. The result checks for pipelines are here too, because a question can't run from start to finish without them. No real model has seen the prompt yet: that is P5-10.
 
 ### P5-08 · Execution and flattening
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P5-07
 - **Done when:** nested results render as dotted columns; row cap and time limit enforced.
