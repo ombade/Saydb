@@ -99,7 +99,7 @@ export function AskPage() {
           onChange={(event) => {
             setQuestion(event.target.value);
           }}
-          className="h-10 flex-1 rounded-md border border-input px-3 text-sm"
+          className="h-10 flex-1 rounded-md border border-input bg-background px-3 text-sm"
         />
         {asking ? (
           <Button

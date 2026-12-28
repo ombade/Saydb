@@ -58,7 +58,7 @@ export function UsagePage() {
 
 function Figure({ label, value, of }: { label: string; value: number; of?: number }) {
   return (
-    <div className="rounded-md border border-border p-3">
+    <div className="rounded-md border border-border bg-card p-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-lg font-semibold tabular-nums">
         {value.toLocaleString()}

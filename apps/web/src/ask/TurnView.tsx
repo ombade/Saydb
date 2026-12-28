@@ -6,6 +6,7 @@ import { ResultsTable } from "@/ask/ResultsTable";
 import type { Turn } from "@/ask/turns";
 import { useIsAdmin } from "@/auth/session";
 import { Button } from "@/components/ui/button";
+import { Warning } from "@/components/ui/notice";
 import { useAddVerifiedQuery } from "@/connections/knowledge";
 
 /** One question with its steps and outcome. `onAnswer` asks a clarification's option. */
@@ -25,9 +26,9 @@ export function TurnView({
       {turn.sql ? <SqlBlock sql={turn.sql} explanation={turn.explanation} /> : null}
       {turn.result ? <ResultsTable {...turn.result} /> : null}
       {turn.warnings.map((warning) => (
-        <p key={warning.check} role="status" className="rounded-md border border-amber-300 p-2 text-sm">
+        <Warning key={warning.check}>
           {warning.message}
-        </p>
+        </Warning>
       ))}
       {turn.assumptions.length > 0 ? (
         <div className="text-sm text-muted-foreground">
@@ -67,7 +68,7 @@ export function TurnView({
         <p className="text-sm">The database doesn't hold this: {turn.refusal}</p>
       ) : null}
       {turn.proposal ? (
-        <div className="rounded-md border border-border p-3 text-sm">
+        <div className="rounded-md border border-border bg-card p-3 text-sm">
           <p>
             This would change {turn.proposal.affected_rows.toLocaleString()} rows. Nothing has
             been written; it waits for approval.
@@ -120,7 +121,7 @@ function progressText(turn: Turn): string {
 
 function SqlBlock({ sql, explanation }: { sql: string; explanation: string }) {
   return (
-    <details open className="rounded-md border border-border text-sm">
+    <details open className="rounded-md border border-border bg-card text-sm">
       <summary className="cursor-pointer px-3 py-2">{explanation || "SQL"}</summary>
       <pre className="overflow-x-auto border-t border-border bg-muted p-3 text-xs">{sql}</pre>
     </details>

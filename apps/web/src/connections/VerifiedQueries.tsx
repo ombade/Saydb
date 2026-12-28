@@ -27,7 +27,7 @@ export function VerifiedQueries({ connectionId }: { connectionId: string }) {
       ) : null}
       <ul className="flex flex-col gap-2">
         {queries.data?.map((query) => (
-          <li key={query.id} aria-label={query.question} className="rounded-md border border-border p-3 text-sm">
+          <li key={query.id} aria-label={query.question} className="rounded-md border border-border bg-card p-3 text-sm">
             <div className="flex items-start gap-2">
               <div className="min-w-0">
                 <p>{query.question}</p>
@@ -74,7 +74,7 @@ function NewVerifiedQuery({ connectionId }: { connectionId: string }) {
     );
   };
   return (
-    <form onSubmit={submit} aria-label="New verified query" className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+    <form onSubmit={submit} aria-label="New verified query" className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 text-sm">
       <p className="font-medium">Add a verified query</p>
       <label className="flex flex-col gap-1">
         Question

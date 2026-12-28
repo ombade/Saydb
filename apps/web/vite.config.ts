@@ -29,6 +29,11 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    // Small files are inlined as data: URLs by default, and the content security policy refuses
+    // data: fonts.
+    assetsInlineLimit: (path) => (path.endsWith(".woff2") ? false : undefined),
+  },
   test: {
     environment: "jsdom",
     // Playwright's specs in e2e/ run in a real browser, not here.

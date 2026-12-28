@@ -53,7 +53,7 @@ function TestSignIn() {
         onChange={(event) => {
           setLogin(event.target.value);
         }}
-        className="h-9 rounded-md border border-input px-3 text-sm"
+        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
       />
       <Button type="submit" variant="secondary" disabled={signIn.isPending || login === ""}>
         Sign in as {login || "…"}

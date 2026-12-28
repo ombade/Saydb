@@ -3,13 +3,14 @@ import { Navigate, useLocation } from "react-router";
 
 import { keptInvite } from "@/auth/invite";
 import { useMe } from "@/auth/session";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** Shows its children to a signed-in person and sends everyone else to /login. */
 export function RequireSignIn({ children }: { children: ReactNode }) {
   const me = useMe();
   const location = useLocation();
   if (me.isPending) {
-    return <p className="p-8 text-sm text-muted-foreground">Loading…</p>;
+    return <Skeleton />;
   }
   if (me.isError) {
     return (

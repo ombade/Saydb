@@ -35,7 +35,7 @@ export function ResultsTable({
   return (
     <div>
       <div
-        className="overflow-auto rounded-md border border-border"
+        className="overflow-auto rounded-md border border-border bg-card"
         style={{ maxHeight: ROW_HEIGHT * (VISIBLE_ROWS + 1) }}
         onScroll={(event) => {
           setScrollTop(event.currentTarget.scrollTop);

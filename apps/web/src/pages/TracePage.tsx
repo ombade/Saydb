@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 
 import { api, unwrap } from "@/api/client";
 import { ErrorNote } from "@/components/ErrorNote";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** What happened while a question was answered: each stage with its time, model and tokens.
  * Traces never hold result rows. */
@@ -14,7 +15,7 @@ export function TracePage() {
       unwrap(await api.GET("/v1/traces/{trace_id}", { params: { path: { trace_id: traceId } } })),
   });
   if (trace.isPending) {
-    return <p className="text-sm text-muted-foreground">Loading…</p>;
+    return <Skeleton />;
   }
   if (trace.isError) {
     return <ErrorNote error={trace.error} />;

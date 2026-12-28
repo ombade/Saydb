@@ -4,6 +4,7 @@ import { ResultsTable } from "@/ask/ResultsTable";
 import { useMe } from "@/auth/session";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { Warning } from "@/components/ui/notice";
 import { useApprove, useExecute, useReject, type WriteRequest } from "@/writes/queries";
 
 const STATE_TEXT: Record<string, string> = {
@@ -20,7 +21,7 @@ const STATE_TEXT: Record<string, string> = {
 export function WriteCard({ write }: { write: WriteRequest }) {
   const label = `Change ${write.id.slice(0, 8)}`;
   return (
-    <article aria-label={label} className="flex flex-col gap-3 rounded-md border border-border p-4 text-sm">
+    <article aria-label={label} className="flex flex-col gap-3 rounded-md border border-border bg-card p-4 text-sm">
       <div className="flex items-baseline gap-3">
         <h2 className="font-medium">{label}</h2>
         <span className="text-muted-foreground">{STATE_TEXT[write.state] ?? write.state}</span>
@@ -47,14 +48,14 @@ function Preview({ write }: { write: WriteRequest }) {
           : " The requester or an admin approves it."}
       </p>
       {preview.cascades.length > 0 ? (
-        <p role="status" className="rounded-md border border-amber-300 p-2">
+        <Warning>
           Also deletes through foreign keys: {preview.cascades.join(", ")}
-        </p>
+        </Warning>
       ) : null}
       {preview.triggers.length > 0 ? (
-        <p role="status" className="rounded-md border border-amber-300 p-2">
+        <Warning>
           Triggers that will run: {preview.triggers.join(", ")}
-        </p>
+        </Warning>
       ) : null}
       {columns.length > 0 ? (
         <div>

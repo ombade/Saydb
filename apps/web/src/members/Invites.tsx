@@ -75,7 +75,7 @@ function NewLink({ token, role }: { token: string; role: Role }) {
   const [copied, setCopied] = useState(false);
   const link = inviteLink(token);
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
+    <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3 text-sm">
       <label htmlFor="invite-link">Invite link for an {role}</label>
       <div className="flex gap-2">
         <input

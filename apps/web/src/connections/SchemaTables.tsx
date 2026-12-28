@@ -40,7 +40,7 @@ function TableDetails({
   editable: boolean;
 }) {
   return (
-    <details className="rounded-md border border-border text-sm">
+    <details className="rounded-md border border-border bg-card text-sm">
       <summary className="cursor-pointer px-3 py-2">
         <span className="font-medium">{table.ref}</span>
         <span className="ml-2 text-muted-foreground">

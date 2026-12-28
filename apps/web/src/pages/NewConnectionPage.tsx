@@ -111,7 +111,7 @@ export function NewConnectionPage() {
               onChange={(event) => {
                 setPolicy(event.target.value as NewConnection["write_policy"]);
               }}
-              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="second_person">Someone other than the person who asked</option>
               <option value="self_confirmation">The person who asked, or an admin</option>

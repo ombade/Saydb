@@ -5,6 +5,7 @@ import { type Info, useConnectSample, useInfo } from "@/api/info";
 import { useIsAdmin } from "@/auth/session";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useConnections } from "@/connections/queries";
 
 export function ConnectionsPage() {
@@ -23,7 +24,7 @@ export function ConnectionsPage() {
         ) : null}
       </div>
       {connections.isPending ? (
-        <p className="mt-4 text-sm text-muted-foreground">Loading…</p>
+        <Skeleton />
       ) : null}
       {connections.error ? <ErrorNote error={connections.error} /> : null}
       {empty && admin && info.mode === "demo" ? <SampleConnector info={info} /> : null}

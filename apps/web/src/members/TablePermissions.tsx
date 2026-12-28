@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useSchema } from "@/connections/knowledge";
 import { useConnections } from "@/connections/queries";
 import { type MemberTables, useGrant, usePermissions } from "@/members/queries";
@@ -58,7 +59,7 @@ function Grants({ connectionId }: { connectionId: string }) {
     return <ErrorNote error={schema.error} />;
   }
   if (!permissions.data || !schema.data) {
-    return <p className="text-sm text-muted-foreground">Loading…</p>;
+    return <Skeleton />;
   }
   const analysts = permissions.data.members.filter((member) => member.tables !== null);
   if (analysts.length === 0) {
@@ -96,7 +97,7 @@ function AnalystTables({
     setPicked(next);
   };
   return (
-    <fieldset className="rounded-md border border-border p-3 text-sm">
+    <fieldset className="rounded-md border border-border bg-card p-3 text-sm">
       <legend className="px-1 font-medium">{name}</legend>
       <div className="grid grid-cols-2 gap-1 md:grid-cols-3">
         {tables.map((table) => (

@@ -6,7 +6,23 @@ import { connectPagila, signInAsNewAdmin } from "./session";
 // WCAG 2.1 A and AA rules, which axe can check without a person.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
+const THEMES = ["dark", "light"] as const;
+
+/** Problems in both themes, since a colour can pass in one and fail in the other. */
 async function violations(page: Page): Promise<string[]> {
+  const found: string[] = [];
+  for (const theme of THEMES) {
+    await page.evaluate((name) => {
+      document.documentElement.dataset.theme = name;
+    }, theme);
+    // Colours fade when the theme changes; axe has to see the final ones.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    found.push(...(await violationsNow(page)).map((problem) => `${theme}: ${problem}`));
+  }
+  return found;
+}
+
+async function violationsNow(page: Page): Promise<string[]> {
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   return results.violations.map(
     (violation) =>
@@ -51,5 +67,5 @@ test("the check finds a planted violation", async ({ page }) => {
   await page.setContent(
     '<html lang="en"><body><main><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></main></body></html>',
   );
-  expect((await violations(page)).some((problem) => problem.startsWith("image-alt"))).toBe(true);
+  expect((await violations(page)).some((problem) => problem.includes("image-alt"))).toBe(true);
 });

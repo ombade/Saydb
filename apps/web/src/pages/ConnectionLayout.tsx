@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useParams } from "react-router";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useConnection } from "@/connections/queries";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +16,7 @@ export function ConnectionLayout() {
   const { connectionId = "" } = useParams();
   const connection = useConnection(connectionId);
   if (connection.isPending) {
-    return <p className="text-sm text-muted-foreground">Loading…</p>;
+    return <Skeleton />;
   }
   if (connection.isError) {
     return <ErrorNote error={connection.error} />;

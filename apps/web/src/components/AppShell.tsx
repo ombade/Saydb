@@ -4,6 +4,7 @@ import { DemoBanner } from "@/components/DemoBanner";
 import { Button } from "@/components/ui/button";
 import { useMe, useSignOut } from "@/auth/session";
 import { cn } from "@/lib/utils";
+import { ThemeSwitch } from "@/theme/ThemeSwitch";
 
 const SECTIONS = [
   { to: "/", label: "Connections", end: true },
@@ -42,6 +43,7 @@ export function AppShell() {
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm text-muted-foreground">
             {me.data ? <span>{me.data.role}</span> : null}
+            <ThemeSwitch />
             <Button
               variant="ghost"
               size="sm"

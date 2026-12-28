@@ -10,7 +10,7 @@ type Privileges = components["schemas"]["Privileges"];
 export function PrivilegeReport({ privileges }: { privileges: Privileges }) {
   if (privileges.safe) {
     return (
-      <p className="rounded-md border border-border p-3 text-sm">
+      <p className="rounded-md border border-border bg-card p-3 text-sm">
         <span className="font-medium">{privileges.user}</span> can only read. Good: questions can't
         change data.
       </p>
