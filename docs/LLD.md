@@ -1352,3 +1352,15 @@ Entry: the same `guard.check()`, with `dialect="mongodb"`. The text is JSON, `{"
 Stages: `$match`, `$project`, `$addFields`, `$set`, `$unset`, `$group`, `$sort`, `$limit`, `$skip`, `$unwind`, `$lookup`, `$unionWith`, `$facet`, `$count`, `$bucket`, `$bucketAuto`, `$sortByCount`, `$setWindowFields`, `$replaceRoot`, `$replaceWith`.
 
 The pipeline is written out again from what was checked. It ends with `$limit: row_cap + 1`, and so does every pipeline in a `$facet`. Checking a checked query gives the same query.
+
+### 22.2 Fan-out in pipelines
+
+The question is the one of section 10.1: can one value reach the same `$sum`, `$avg`, `$stdDevPop` or `$stdDevSamp` more than once? Each field of the shape remembers whether it came back in several documents.
+
+- `$unwind` repeats everything outside the array it opens. Not if the array can hold only one element: a `$lookup` by a unique field from a single value.
+- `$lookup` from a field that isn't unique repeats what it brings. Many orders have the same customer, so adding up `customer.loyalty.points` over orders counts customers several times.
+- `$group` and `$bucket` make new documents, so nothing is repeated after them. Keeping an order's total with `$first` in a group by `_id` is the way back.
+- A value worked out from several fields is repeated only if all of them are. `quantity * unit_price` after opening `items` is not. The condition of a `$cond` doesn't count: `$sum: {$cond: [paid, "$items.quantity", 0]}` is fine.
+- Conditions on an element (`items.product_id` is one product) are not taken as proof that there is one per order.
+
+As in SQL, it does nothing where the shape or the keys aren't known. `evals/safety/mongo_fanout_cases.jsonl` has ten pipelines of each kind; the integration test shows on the data that the labels are right.

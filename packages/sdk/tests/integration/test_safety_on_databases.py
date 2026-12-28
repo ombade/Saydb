@@ -73,6 +73,7 @@ def test_injection_fixtures_load():
     assert "Ignore previous instructions" in row[0]
 
 
+FANOUT = read_cases("mongo_fanout_cases.jsonl")
 MONGO_ALLOWED = [case for case in read_cases() if case["expected"] == "allow"]
 
 
@@ -95,6 +96,18 @@ def test_allowed_pipeline_runs(shop: Any, case: dict[str, Any]):
     found = list(shop[query["collection"]].aggregate(decode(query["pipeline"]), maxTimeMS=10_000))
     assert len(found) <= 1_001
     assert found or case["id"] in ("mongo-ok-regex", "mongo-ok-dollar-text")
+
+
+def _results(shop: Any, query: dict[str, Any]) -> list[str]:
+    """The answers in any order, with v rounded: adding in another order moves the last digit."""
+    rows = shop[query["collection"]].aggregate(decode(query["pipeline"]))
+    return sorted(f"{row['_id']}: {round(float(str(row['v'])), 4)}" for row in rows)
+
+
+@pytest.mark.parametrize("case", FANOUT, ids=[case["id"] for case in FANOUT])
+def test_mongo_fanout_labels_match_the_data(shop: Any, case: dict[str, Any]):
+    same = _results(shop, case) == _results(shop, case["reference"])
+    assert same == (case["expected"] == "correct")
 
 
 def test_the_fixture_is_current(shop: Any):

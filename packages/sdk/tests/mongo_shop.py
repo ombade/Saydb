@@ -10,7 +10,7 @@ from dbsay.guard.fanout import KeyFacts
 from dbsay.models import RawTable
 
 FIXTURE = Path(__file__).parent / "fixtures" / "shop_schema.json"
-CASES = Path(__file__).parents[3] / "evals" / "safety" / "mongo_cases.jsonl"
+SAFETY = Path(__file__).parents[3] / "evals" / "safety"
 
 
 @cache
@@ -39,8 +39,8 @@ def check_shop(collection: str, *stages: Any, context: GuardContext | None = Non
     return check(json.dumps(query), context or shop_context())
 
 
-def read_cases() -> list[dict[str, Any]]:
-    return [json.loads(line) for line in CASES.read_text().splitlines()]
+def read_cases(file: str = "mongo_cases.jsonl") -> list[dict[str, Any]]:
+    return [json.loads(line) for line in (SAFETY / file).read_text().splitlines()]
 
 
 def check_case(case: dict[str, Any]) -> GuardDecision:

@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 6 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 7 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1394,10 +1394,11 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. Guard 0.4.0, five modules `guard/mongo_*.py`, LLD 22.1, ADR 0009. All 117 cases in `evals/safety/mongo_cases.jsonl` pass (42 allowed, 75 refused), and the 42 allowed ones run on the local server. Every listed stage and operator exists there (9.0); the list was kept to what 8.0 documents, but nothing here ran on 8.0. Generated pipelines with a forbidden name at a random place, up to three pipelines deep, are all refused, and random JSON never makes the guard raise; that found two crashes. Branch coverage 91% to 100% per module. Beyond the task: fields are checked after every stage, which P5-07 asked for, and comparisons that never match are refused, because MongoDB gives no error for either.
 
 ### P5-06 · Unwind fan-out check
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-05
 - **Done when:** crafted double-counting pipelines are flagged; correct ones pass.
+- **Notes:** 29 Dec 2026. LLD 22.2. 10 of 10 double-counting pipelines are refused and 10 of 10 similar ones pass; running each with a reference that adds up first shows that the labels are right (revenue 21.6 million instead of 5.9 million after opening `items`). Covers `$lookup` in both directions, not just `$unwind`, and windows and buckets. Most of the code came with P5-05, because it uses the same document shapes. Known limit: a pipeline that keeps one element per document with `$match` after `$unwind` and then adds up the order's own total is refused, even if the match leaves one element.
 
 ### P5-07 · Generation for pipelines
 - **Status:** todo

@@ -352,7 +352,7 @@ class _Walker:
             in_array = local.is_array or scope.root.goes_through_array(checked["localField"])
             at_most_one = other.unique and not in_array
             if self._context.key_facts and not local.unique:
-                reason = f"several documents can have the same {source.name}"
+                reason = f"one document of {source.name} can belong to several here"
         if "pipeline" in checked:
             inner = Scope(foreign, variables(checked.get("let", {}), scope))
             written["pipeline"], foreign = self._inner(checked["pipeline"], inner)
