@@ -24,6 +24,7 @@ const ACTIONS = [
   "glossary.term_removed",
   "verified_query.saved",
   "verified_query.removed",
+  "sql.run",
   "member.invited",
   "member.invite_withdrawn",
   "member.joined",

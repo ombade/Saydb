@@ -80,6 +80,9 @@ def _sdk_error(_: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, DbSayError)  # noqa: S101 - registered for DbSayError only
     status = STATUS_BY_CODE.get(error.code, HTTPStatus.INTERNAL_SERVER_ERROR)
     details = {"hint": error.hint} if error.hint else {}
+    rule = getattr(error, "rule", None)  # which guard check refused a typed statement
+    if rule is not None:
+        details["rule"] = rule
     trace_id = getattr(error, "trace_id", None)
     retry_after = getattr(error, "retry_after_s", None)
     headers = {"retry-after": str(retry_after)} if retry_after is not None else None

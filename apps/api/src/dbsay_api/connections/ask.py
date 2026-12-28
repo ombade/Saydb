@@ -131,7 +131,7 @@ def prepare_question(
                 conversation_id=conversation,
                 timezone=request.timezone,
                 caller=principal.user_id,
-                allowed_tables=_refs(visible),
+                allowed_tables=table_refs(visible),
                 on_step=watch,
                 trace_id=trace_id,
             )
@@ -291,7 +291,8 @@ def _conversation(
     return thread.id
 
 
-def _refs(visible: frozenset[str] | None) -> frozenset[TableRef] | None:
+def table_refs(visible: frozenset[str] | None) -> frozenset[TableRef] | None:
+    """What `visible_tables` returned, as the guard takes it: None still means every table."""
     if visible is None:
         return None
     return frozenset(

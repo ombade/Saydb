@@ -20,6 +20,7 @@ PLATFORM_TABLES = {
     "db_tables", "relationships", "chunks", "ingestion_jobs", "glossary_terms",
     "verified_queries", "table_permissions", "conversations", "messages", "write_requests",
     "audit_log", "traces", "usage_daily", "invites", "conversation_turns",
+    "sql_history", "saved_queries",
 }  # fmt: skip
 
 
