@@ -74,7 +74,7 @@ dbsay/
 │   └── reports/               # eval reports, phase reports
 ├── infra/
 │   ├── docker-compose.yml     # local databases (phase 0-2), full stack (phase 3)
-│   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, seed scripts
+│   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, MongoDB shop, seed scripts
 │   └── deploy/                # Dockerfiles and deploy scripts (phase 4)
 ├── evals/
 │   ├── datasets/              # questions.jsonl per dataset
@@ -1272,7 +1272,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.1 Local (phases 0 to 2)
 
-`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
+`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), `mongo` (mongodb 9.0, a one-member replica set, the generated `shop` database), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables; on MongoDB the matching actions on the `sandbox` database). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
 
 ### 21.2 Full stack (phase 3)
 
