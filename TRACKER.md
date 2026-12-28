@@ -1423,7 +1423,7 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. `guard/mongo_writes.py` and `adapters/mongodb/writes.py`; the model proposes changes through `submit_pipeline` only when the connection has a write credential. The flow, the states and the store are unchanged. Race tests: documents that leave, join, swap, are deleted or get another type of id between preview and execution; a change by another session after the comparison; a document held by another transaction. Six threads executing one request change the document once. A commit whose answer is lost leaves the request in `executing`, and running it again does nothing. The stored id is that of the session, because MongoDB has no `txid_status` (LLD 22.5 says how to look it up). Decided outside the LLD: only fields and types the collection already has; no fields inside arrays, so "mark item 2 as sent" is answered with cannot_answer for now. 65 safety cases, all as labelled; 97% branch coverage of the guard module, 92% of the adapter module. 93 new unit and 23 new integration tests. The write prompt has not been seen by a real model.
 
 ### P5-10 · MongoDB evals
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P5-08
 - **Steps:** 40 questions with gold pipelines; normalised document comparison; report.
