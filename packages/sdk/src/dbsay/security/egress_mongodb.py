@@ -283,6 +283,9 @@ def _connect(
         retryReads=False,
         retryWrites=False,
         tz_aware=True,
+        # Dates past the year 9999 and broken text are data too: reading them must not fail.
+        datetime_conversion="DATETIME_AUTO",
+        unicode_decode_error_handler="replace",
         uuidRepresentation="standard",
         appname="dbsay",
         **options,

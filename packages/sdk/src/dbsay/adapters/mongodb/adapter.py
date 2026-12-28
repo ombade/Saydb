@@ -1,16 +1,18 @@
 """MongoDB behind the same interface as the SQL databases (LLD 22)."""
 
-from collections.abc import Callable
-from contextlib import closing
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing, contextmanager
 from typing import TYPE_CHECKING, Any, Literal
 
 from pymongo.errors import PyMongoError
 
 from dbsay.adapters.base import ConnectionInfo
+from dbsay.adapters.mongodb.introspect import MongoValueReader, introspect_mongodb
 from dbsay.adapters.mongodb.privileges import SYSTEM_DATABASES, check_mongodb
 from dbsay.adapters.sql.privileges import PrivilegeReport
 from dbsay.errors import ConfigError, QueryFailed
-from dbsay.models import Dialect
+from dbsay.ingestion.relationships import OverlapReader
+from dbsay.models import Dialect, RawTable, TableRef
 
 if TYPE_CHECKING:
     from pymongo import MongoClient
@@ -18,6 +20,26 @@ if TYPE_CHECKING:
     Client = MongoClient[dict[str, Any]]
 
 Connect = Callable[[], "Client"]
+
+
+class _NoOverlaps:
+    """Until P5-04: references are not looked for in MongoDB yet."""
+
+    def count_overlap(
+        self, source: TableRef, column: str, target: TableRef, target_column: str
+    ) -> tuple[int, int]:
+        return 0, 0
+
+
+class MongoDBSource:
+    def __init__(self, client: "Client", databases: list[str]) -> None:
+        self._client = client
+        self._databases = databases
+        self.values = MongoValueReader(client)
+        self.overlaps: OverlapReader = _NoOverlaps()
+
+    def tables(self) -> Iterable[RawTable]:
+        return introspect_mongodb(self._client, self._databases)
 
 
 class MongoDBAdapter:
@@ -55,6 +77,12 @@ class MongoDBAdapter:
         """`schemas` are databases, and only matter to the fix script."""
         with closing(self._read()) as client:
             return check_mongodb(client, schemas or [self._database])
+
+    @contextmanager
+    def source(self, schemas: list[str] | None = None) -> Iterator[MongoDBSource]:
+        """`schemas` are databases; by default only the one in the connection string is read."""
+        with closing(self._read()) as client:
+            yield MongoDBSource(client, schemas or [self._database])
 
     def close(self) -> None:
         """Nothing is kept open between calls."""

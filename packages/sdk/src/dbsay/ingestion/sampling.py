@@ -9,7 +9,15 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from dbsay.ingestion.pii import SAMPLE_SIZE, has_personal_name, has_personal_values, is_free_text
-from dbsay.models import ColumnProfile, DistinctValues, Pii, RawTable, SqlDialect, TableRef
+from dbsay.models import (
+    ColumnProfile,
+    DistinctValues,
+    Pii,
+    RawTable,
+    SqlDialect,
+    TableKind,
+    TableRef,
+)
 from dbsay.quoting import quote_identifier
 
 MAX_VALUE_LENGTH = 100
@@ -23,6 +31,10 @@ KNOWN_OTHER_TYPE = re.compile(
     r"|point|geometry|\w*range|oid|vector|medium|long)|.*\[\]$",
     re.IGNORECASE,
 )
+
+
+# A view on MongoDB has the same kind as one in SQL, so these are told apart by name.
+MONGODB_TYPES = {"objectId", "binData", "dbRef", "object", "array", "null", "regex", "int", "long"}
 
 
 class ValueReader(Protocol):
@@ -56,7 +68,7 @@ def profile_columns(
             "likely" if has_personal_name(table.ref.name, column.name, column.data_type) else "none"
         )
         distinct = None
-        if pii == "none" and _could_be_choice(column.data_type):
+        if pii == "none" and _could_be_choice(column.data_type, table.kind):
             first = reader.first_values(table.ref, column.name, SAMPLE_SIZE)
             if decided is None and has_personal_values(first):
                 pii = "likely"
@@ -66,8 +78,12 @@ def profile_columns(
     return profiles
 
 
-def _could_be_choice(data_type: str) -> bool:
+def _could_be_choice(data_type: str, kind: TableKind) -> bool:
     """Text and enums. A Postgres enum shows up under its own name, so unknown types count too."""
+    if data_type == "string":
+        return True
+    if kind in ("collection", "timeseries") or data_type in MONGODB_TYPES:
+        return False  # a field with two types has no one list of values to filter on
     return bool(CHOICE_TYPE.match(data_type)) or not KNOWN_OTHER_TYPE.match(data_type)
 
 

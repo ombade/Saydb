@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 SqlDialect = Literal["postgres", "mysql"]
 Dialect = Literal["postgres", "mysql", "mongodb"]
 Pii = Literal["none", "likely", "confirmed"]
+# On MongoDB a schema is a database, a table a collection, and a column a path like `items[].sku`.
+TableKind = Literal["table", "view", "materialized_view", "collection", "timeseries"]
 
 
 class Frozen(BaseModel):
@@ -28,6 +30,7 @@ class RawColumn(Frozen):
     nullable: bool
     default: str | None = None
     comment: str | None = None
+    presence: float | None = None  # MongoDB: the share of sampled documents that have the field
 
 
 class ForeignKey(Frozen):
@@ -46,7 +49,7 @@ class IndexRecord(Frozen):
 
 class RawTable(Frozen):
     ref: TableRef
-    kind: Literal["table", "view", "materialized_view"]
+    kind: TableKind
     columns: tuple[RawColumn, ...]  # in table order
     primary_key: tuple[str, ...] = ()
     foreign_keys: tuple[ForeignKey, ...] = ()
@@ -89,6 +92,7 @@ class ColumnRecord(Frozen):
     nullable: bool
     default: str | None = None
     comment: str | None = None
+    presence: float | None = None
     pii: Pii = "none"
     distinct_values: tuple[str, ...] | None = Field(default=None, repr=False)
     values_complete: bool = False
@@ -108,7 +112,7 @@ class ColumnProfile(Frozen):
 
 class TableRecord(Frozen):
     ref: TableRef
-    kind: Literal["table", "view", "materialized_view"]
+    kind: TableKind
     columns: tuple[ColumnRecord, ...]
     primary_key: tuple[str, ...] = ()
     comment: str | None = None
@@ -134,6 +138,7 @@ class TableRecord(Frozen):
                     nullable=column.nullable,
                     default=column.default,
                     comment=column.comment,
+                    presence=column.presence,
                 )
                 for column in self.columns
             ),

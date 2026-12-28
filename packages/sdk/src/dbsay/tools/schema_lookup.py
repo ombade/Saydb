@@ -1,6 +1,7 @@
 """lookup_schema: everything known about the tables the model names."""
 
 import difflib
+import json
 from collections.abc import Iterator, Mapping
 from typing import Protocol
 
@@ -156,15 +157,28 @@ def _column(
     parts = [f"{column.name} {column.data_type}"]
     if not column.nullable:
         parts.append("not null")
+    if column.presence is not None and column.presence < 1:
+        parts.append(f"in {_share(column.presence)} of documents")
     parts += [_target(link) for link in links if link.source_columns == (column.name,)]
     profile = details.profiles.get(column.name)
     if profile is not None and profile.pii != "none":
         parts.append("personal data, values not shown")
     elif profile is not None and profile.distinct is not None:
         label = "values" if profile.distinct.complete else "some of the values"
-        literals = (exp.Literal.string(value).sql(dialect) for value in profile.distinct.values)
+        literals = (_literal(value, dialect) for value in profile.distinct.values)
         parts.append(f"{label}: {', '.join(literals)}")
     return _with_comment(", ".join(parts), column.comment)
+
+
+def _literal(value: str, dialect: Dialect) -> str:
+    """The value as a query would write it. MongoDB pipelines are JSON."""
+    if dialect == "mongodb":
+        return json.dumps(value, ensure_ascii=False)
+    return exp.Literal.string(value).sql(dialect)
+
+
+def _share(presence: float) -> str:
+    return "under 1%" if presence < 0.01 else f"{min(round(presence * 100), 99)}%"
 
 
 def _target(link: Relationship) -> str:

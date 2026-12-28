@@ -112,6 +112,8 @@ src/dbsay/
 │   ├── registry.py        # connection string -> adapter, through the egress guard
 │   ├── mongodb/           # needs the mongodb extra (section 22)
 │   │   ├── adapter.py     # MongoDBAdapter
+│   │   ├── inference.py   # documents -> field paths, types and presence
+│   │   ├── introspect.py  # collections, indexes and values
 │   │   └── privileges.py  # reads connectionStatus
 │   └── sql/
 │       ├── common.py      # run_read for either driver
@@ -1311,6 +1313,8 @@ Demo mode (P4-01a). The API's settings all start with `DBSAY_API_`, so the flags
 Designed now so phase 2 interfaces don't need breaking changes later.
 
 - `DatabaseAdapter` is dialect-neutral already. Mongo implements it with `introspect` returning inferred collections (`RawTable` with `kind="collection"` and dotted field paths as columns, each with observed types and presence rate).
+- Inference (`adapters/mongodb/inference.py`): all documents of a collection with up to 1,000, otherwise a random 1,000; the first 1,000 of a view, because sampling one at random computes all of it. Array elements are written `items[]`, and an index or a value list uses the same path. A field with several types shows them all (`date | string`) and gets no value list. Limits: 8 levels deep, 500 paths. A `$jsonSchema` validator decides types and required fields only if the server enforces it (`strict`, `error`). Paths are sorted, `_id` first, and presence is left out of the structural hash, so another random sample of the same shape gives the same hash. A field so rare that one sample has it and the next doesn't still changes it.
+- A field under a personal sub-document is personal (`address.city`). Only strings get value lists.
 - `GuardedSQL` generalises to `GuardedQuery` with a `language` field (`sql` or `mongo_pipeline`). Do this rename in phase 2 (task P2-05) so phase 5 adds a value, not a refactor.
 - The guard is chosen by language: `guard/sql_guard.py` now, `guard/mongo_guard.py` in phase 5 (stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`, `$out`/`$merge`/JS blocked, unwind-then-group fan-out check).
 - Generation output for Mongo is a structured JSON object (`collection`, `pipeline`) validated with Pydantic before the guard sees it.

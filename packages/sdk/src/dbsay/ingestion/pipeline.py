@@ -261,6 +261,7 @@ def _record(
                 nullable=column.nullable,
                 default=column.default,
                 comment=column.comment,
+                presence=column.presence,
                 pii=profile.pii,
                 distinct_values=profile.distinct.values if profile.distinct else None,
                 values_complete=profile.distinct.complete if profile.distinct else False,
