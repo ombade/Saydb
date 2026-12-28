@@ -42,7 +42,7 @@ Rules for the SQL:
 {% endif %}
 - Group by the plain column for a category, so a click on it can filter the other charts.
 - A join repeats a row once for each match. If you sum, average or count a column of a table that another table repeats, aggregate in a subquery before joining.
-- Use a glossary definition for every term that has one.
+- Use a glossary definition for every term that has one. Without one, take sales and revenue from the table that records the money paid or charged, not from list prices.
 - format is "money" for amounts of money, "percent" for a share written as 0 to 100, otherwise "number".
 - Titles are short and say what is shown, like "Revenue by month". Don't state results.
 

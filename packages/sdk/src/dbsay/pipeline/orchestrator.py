@@ -31,6 +31,7 @@ from dbsay.models import (
     ColumnProfile,
     Dialect,
     DistinctValues,
+    GlossaryTerm,
     Relationship,
     TableRecord,
     TableRef,
@@ -334,7 +335,8 @@ class Pipeline:
         """
 
         def work(client: LLMClient, recorder: TraceRecorder, used: QuestionBudget) -> Planned:
-            known = self._known_for(describe(request, answers), allowed_tables, recorder)
+            texts = [request, describe(request, answers)] if answers else [request]
+            known = self._known_for(texts, allowed_tables, recorder)
             if not answers and not skip_questions:
                 with recorder.span("dashboard_form") as outputs:
                     form = ask_form(
@@ -370,7 +372,7 @@ class Pipeline:
 
         def work(client: LLMClient, recorder: TraceRecorder, used: QuestionBudget) -> Planned:
             titles = "\n".join(item.chart.title for item in current)
-            known = self._known_for(f"{request}\n{titles}", allowed_tables, recorder)
+            known = self._known_for([request, titles], allowed_tables, recorder)
             with recorder.span("dashboard_edit", charts=len(current)) as outputs:
                 edit = edit_charts(
                     client, request, current, known, calendar, used, self._config.model
@@ -415,19 +417,29 @@ class Pipeline:
         return planned.model_copy(update={"trace_id": trace.id})
 
     def _known_for(
-        self, text: str, allowed_tables: frozenset[TableRef] | None, recorder: TraceRecorder
+        self,
+        texts: Sequence[str],
+        allowed_tables: frozenset[TableRef] | None,
+        recorder: TraceRecorder,
     ) -> Known:
+        """Search once for each text and keep what any of them found, the first text's tables
+        first. Searching for all of it at once let the answers of a form crowd out the tables
+        the request itself is about."""
         context = replace(self._context, allowed_tables=allowed_tables, mode="read_only")
         with recorder.span("retrieve") as outputs:
-            found = self._knowledge.find(text, context)
-            tables = self._retriever.retrieve(text, allowed_tables, found.needed_tables)
-            outputs["seeds"] = [str(table.ref) for table in tables.seeds]
-            outputs["bridges"] = [str(table.ref) for table in tables.bridges]
-            outputs["glossary"] = [term.term for term in found.glossary]
-        details = (self._catalog.table_details(table.ref) for table in tables.tables)
+            tables: dict[TableRef, None] = {}
+            glossary: dict[str, GlossaryTerm] = {}
+            for text in filter(None, texts):
+                found = self._knowledge.find(text, context)
+                near = self._retriever.retrieve(text, allowed_tables, found.needed_tables)
+                tables.update(dict.fromkeys(table.ref for table in near.tables))
+                glossary.update({term.term: term for term in found.glossary})
+            outputs["tables"] = [str(table) for table in tables]
+            outputs["glossary"] = list(glossary)
+        details = (self._catalog.table_details(table) for table in tables)
         return Known(
             tables=tuple(item for item in details if item is not None),
-            glossary=tuple(found.glossary),
+            glossary=tuple(glossary.values()),
             context=context,
             max_context_tokens=self._config.max_context_tokens,
         )
