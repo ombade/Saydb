@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 11 | 2 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 3 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1361,6 +1361,14 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Steps:** `mongodb+srv` resolution through the egress guard (check every resolved host); privilege check via `connectionStatus` with `showPrivileges`.
 - **Done when:** tests for SRV records pointing to private addresses and for an over-privileged user.
 - **Notes:** 28 Dec 2026. `security/egress_mongodb.py` and `adapters/mongodb/`. The driver never gets the connection string: it discovers servers by itself, so each server is resolved and checked first and the driver gets one IP with discovery off (LLD 12.1). A test with a local TLS listener shows that the real host name is asked for and verified. The privilege check is an allowlist of actions, so an unknown one counts as unsafe. That found `performRawDataOperations`, which 9.0 puts in its own `read` role; raw inserts, updates and deletes by `dbsay_read` are refused on the local server, so it is allowed. Decided outside the LLD: the connection string has to name a database; logins other than SCRAM are refused. Not connected to `DbSay.connect()` yet: that comes with P5-08, when the adapter can also read. Never tried against a real Atlas cluster. 64 unit and 12 integration tests.
+
+### P5-02a · A finished job is sometimes reported as failed
+- **Status:** done
+- **Size:** S
+- **Depends on:** none
+- **Steps:** found by `make test-int`; it is the failure P4-01a's notes saw once without a cause.
+- **Done when:** a test that fails without the fix passes.
+- **Notes:** 28 Dec 2026. `InProcessJobRunner.status()` read the stored job first and then asked whether the job was still running. A job that ended in between looked like one whose process had died, so a successful ingestion was reported as "the process running it ended". It now asks first. This was in release 0.1.0.
 
 ### P5-03 · Schema inference
 - **Status:** doing
