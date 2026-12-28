@@ -14,6 +14,8 @@ The known schema is Pagila (`public` and `sandbox`) for Postgres and Sakila (`sa
 
 `fanout_cases.jsonl` has ten queries that count rows several times because of a join, and ten that look similar and don't. `expected` is `double_counts` or `correct`. `reference_sql` answers the same question without joining before it aggregates. The integration test runs both: they must differ for the first ten and agree for the others.
 
+`mongo_cases.jsonl` has the cases for MongoDB pipelines. `query` is the JSON object, or a text where the text itself is the case. The rules are in LLD 22.1, and `denied_collections` works like `denied_tables`. The schema is the generated shop, and the integration test runs every allowed case on it.
+
 `ssrf_dsns.txt` lists DSNs the egress guard must block. The format is described at the top of the file.
 
 `injection_fixtures/pagila.sql` puts hostile comments, values and names into a throwaway copy of Pagila for P1-20.

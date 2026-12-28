@@ -9,7 +9,7 @@ from dbsay.models import Dialect, TableRef
 if TYPE_CHECKING:  # fanout.py imports this module
     from dbsay.guard.fanout import KeyFacts
 
-GUARD_TOKEN = object()  # only sql_guard.py may use this
+GUARD_TOKEN = object()  # only sql_guard.py and mongo_guard.py may use this
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,10 @@ class GuardContext:
 
 @dataclass(frozen=True)
 class GuardedQuery:
-    """A query that passed the guard. Only the guard makes them; dataclasses.replace() fails."""
+    """A query that passed the guard. Only the guard makes them; dataclasses.replace() fails.
+
+    For MongoDB `sql` holds JSON: `{"collection": "orders", "pipeline": [...]}`.
+    """
 
     sql: str
     kind: Literal["read", "write"]
@@ -50,7 +53,7 @@ class GuardedQuery:
     default_schema: str  # what unqualified names were resolved to; the executor sets search_path
     guard_version: str
     token: InitVar[object]
-    language: Literal["sql"] = "sql"  # MongoDB pipelines come later (LLD 22)
+    language: Literal["sql", "mongo_pipeline"] = "sql"
     dialect: Dialect = "postgres"  # the executor refuses a connection of another kind
 
     def __post_init__(self, token: object) -> None:

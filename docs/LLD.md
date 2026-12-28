@@ -115,6 +115,7 @@ src/dbsay/
 │   │   ├── inference.py   # documents -> field paths, types and presence
 │   │   ├── introspect.py  # collections, indexes and values
 │   │   ├── overlaps.py    # checks a guessed reference inside the server
+│   │   ├── values.py      # Extended JSON -> what pymongo sends
 │   │   └── privileges.py  # reads connectionStatus
 │   └── sql/
 │       ├── common.py      # run_read for either driver
@@ -137,6 +138,7 @@ src/dbsay/
 │   ├── fanout.py          # join fan-out detector
 │   ├── join_graph.py      # keys and join equalities the detector reasons over
 │   ├── writes.py          # rules for INSERT, UPDATE, DELETE and their previews
+│   ├── mongo_*.py         # the guard for MongoDB pipelines (section 22.1)
 │   └── rewrite.py         # limit injection, write-to-select conversion
 ├── llm/
 │   ├── base.py            # LLMClient protocol, Message, ToolSpec, LLMResponse
@@ -790,6 +792,8 @@ The SQL that runs is written out from the checked syntax tree, without comments,
 
 Output `GuardDecision(ok, reasons, guarded: GuardedQuery | None, rewritten_sql, tables, kind)`.
 
+MongoDB has a guard of its own, section 22.1.
+
 MySQL differs in these points:
 - The text is checked before parsing for `/*! ... */` and `/*M! ... */` (the server runs the first, the parser drops it), `/*+ ... */` hints (they can lift the time limit), `@` variables and `INTO`.
 - Syntax that sqlglot and the server read differently is rejected: `!!a`, `interval 2.5 day`, `a <=> b < c`, `full join`, `QUALIFY` and a few more, listed in `guard/mysql.py`. They were found by running random expressions both ways.
@@ -1323,7 +1327,28 @@ Designed now so phase 2 interfaces don't need breaking changes later.
 - A field under a personal sub-document is personal (`address.city`). Only strings get value lists.
 - `GuardedSQL` generalises to `GuardedQuery` with a `language` field (`sql` or `mongo_pipeline`). Do this rename in phase 2 (task P2-05) so phase 5 adds a value, not a refactor.
 - The guard is chosen by language: `guard/sql_guard.py` now, `guard/mongo_guard.py` in phase 5 (stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`, `$out`/`$merge`/JS blocked, unwind-then-group fan-out check).
-- Generation output for Mongo is a structured JSON object (`collection`, `pipeline`) validated with Pydantic before the guard sees it.
+- Generation output for Mongo is a JSON object (`collection`, `pipeline`) validated with Pydantic before the guard sees it.
 - Relationships gain `kind="embedded"` for sub-document and array paths.
 - Result flattening: nested documents become dotted columns for the table view.
 - Writes: `update_many`, `delete_many`, `insert_many` only, inside a transaction (replica set required), comparing `_id` sets with the preview.
+
+### 22.1 Pipeline guard
+
+Entry: the same `guard.check()`, with `dialect="mongodb"`. The text is JSON, `{"collection": "orders", "pipeline": [...]}`. Modules: `mongo_guard.py` (stages), `mongo_expressions.py` (expressions and `$match`), `mongo_shape.py` (what the documents look like after each stage), `mongo_operators.py` (the allowlists), `mongo_values.py` (JSON and Extended JSON). Reasons in ADR 0009.
+
+| Rule | Refuses |
+| --- | --- |
+| `size` | over 20 KB, over 50 stages in all, pipelines nested more than 3 deep |
+| `parse` | text that isn't strict JSON, a key given twice, `NaN`, two stages in one object, unknown options |
+| `stage` | every stage that isn't listed, so `$out`, `$merge` and all administrative ones |
+| `operator` | every operator and `$$` variable that isn't listed, so `$where`, `$function` and `$accumulator` |
+| `table` | a collection the caller may not read, anywhere, another database, `system.*`. Missing and forbidden look the same |
+| `column` | a field that the documents don't have at that stage, with similar names |
+| `type` | a comparison or `$lookup` between types that never match |
+| `value` | a value of the wrong form: a limit of 0, a broken date, a whole object as a condition |
+| `array` | `$sum` or `$avg` over an array that wasn't unwound, which MongoDB counts as 0 |
+| `fan_out` | section 22.2 |
+
+Stages: `$match`, `$project`, `$addFields`, `$set`, `$unset`, `$group`, `$sort`, `$limit`, `$skip`, `$unwind`, `$lookup`, `$unionWith`, `$facet`, `$count`, `$bucket`, `$bucketAuto`, `$sortByCount`, `$setWindowFields`, `$replaceRoot`, `$replaceWith`.
+
+The pipeline is written out again from what was checked. It ends with `$limit: row_cap + 1`, and so does every pipeline in a `$facet`. Checking a checked query gives the same query.

@@ -1,0 +1,1015 @@
+[
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "customers"
+  },
+  "kind": "collection",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "objectId",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "address",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "address.city",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "address.country",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "address.street",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "created_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "email",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "last_login_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "loyalty",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "loyalty.points",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "loyalty.tier",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "name",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "name.first",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "name.last",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "phone",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "tags",
+    "data_type": "array",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "tags[]",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [
+   "_id"
+  ],
+  "foreign_keys": [],
+  "indexes": [
+   {
+    "name": "email_1",
+    "columns": [
+     "email"
+    ],
+    "unique": true
+   }
+  ],
+  "comment": null,
+  "row_estimate": 1200
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "open_tickets"
+  },
+  "kind": "view",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "objectId",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "customer",
+    "data_type": "dbRef",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages",
+    "data_type": "array",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[]",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[].from",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[].sent_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[].text",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "opened_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "order_id",
+    "data_type": "objectId",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "status",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "subject",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [],
+  "foreign_keys": [],
+  "indexes": [],
+  "comment": null,
+  "row_estimate": null
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "orders"
+  },
+  "kind": "collection",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "objectId",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "customer_id",
+    "data_type": "objectId",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items",
+    "data_type": "array",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[]",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[].discounts",
+    "data_type": "array",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[].discounts[]",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[].discounts[].amount",
+    "data_type": "decimal",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[].discounts[].code",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[].product_id",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[].quantity",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "items[].unit_price",
+    "data_type": "decimal",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "number",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "payment",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "payment.card_last4",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "payment.method",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "payment.transaction_id",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "placed_at",
+    "data_type": "date | string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping.address",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping.address.city",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping.address.country",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping.address.street",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping.carrier",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping.shipped_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "shipping.tracking_id",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "status",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "store_id",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "total",
+    "data_type": "decimal",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [
+   "_id"
+  ],
+  "foreign_keys": [],
+  "indexes": [
+   {
+    "name": "customer_id_1",
+    "columns": [
+     "customer_id"
+    ],
+    "unique": false
+   },
+   {
+    "name": "number_1",
+    "columns": [
+     "number"
+    ],
+    "unique": true
+   },
+   {
+    "name": "placed_at_1",
+    "columns": [
+     "placed_at"
+    ],
+    "unique": false
+   }
+  ],
+  "comment": null,
+  "row_estimate": 4000
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "page_views"
+  },
+  "kind": "timeseries",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "objectId",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "customer_id",
+    "data_type": "objectId",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "duration_ms",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "meta",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "meta.device",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "meta.product_id",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "session_id",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [],
+  "foreign_keys": [],
+  "indexes": [
+   {
+    "name": "meta_1_at_1",
+    "columns": [
+     "meta",
+     "at"
+    ],
+    "unique": false
+   }
+  ],
+  "comment": null,
+  "row_estimate": 5000
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "products"
+  },
+  "kind": "collection",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "string",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "attributes",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "attributes.material",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "attributes.size",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "attributes.voltage",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "attributes.washable",
+    "data_type": "bool",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "attributes.width_cm",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "attributes.wireless",
+    "data_type": "bool",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "category",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "discontinued_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "name",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "price",
+    "data_type": "decimal",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "supplier_id",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "variants",
+    "data_type": "array",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "variants[]",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "variants[].colour",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "variants[].sku",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "variants[].stock",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "weight",
+    "data_type": "int | string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [
+   "_id"
+  ],
+  "foreign_keys": [],
+  "indexes": [
+   {
+    "name": "category_1",
+    "columns": [
+     "category"
+    ],
+    "unique": false
+   },
+   {
+    "name": "variants.sku_1",
+    "columns": [
+     "variants[].sku"
+    ],
+    "unique": false
+   }
+  ],
+  "comment": null,
+  "row_estimate": 300
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "reviews"
+  },
+  "kind": "collection",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "objectId",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "campaign_id",
+    "data_type": "int",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "createdAt",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "productId",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "rating",
+    "data_type": "int | string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "text",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "userId",
+    "data_type": "objectId",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [
+   "_id"
+  ],
+  "foreign_keys": [],
+  "indexes": [],
+  "comment": null,
+  "row_estimate": 2500
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "stores"
+  },
+  "kind": "collection",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "string",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "city",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "location",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "location.coordinates",
+    "data_type": "array",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "location.coordinates[]",
+    "data_type": "double",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "location.type",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "name",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "opened_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [
+   "_id"
+  ],
+  "foreign_keys": [],
+  "indexes": [],
+  "comment": null,
+  "row_estimate": 12
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "suppliers"
+  },
+  "kind": "collection",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "int",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "active",
+    "data_type": "bool",
+    "nullable": false,
+    "default": null,
+    "comment": "False once we stop ordering from them"
+   },
+   {
+    "name": "contact",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "contact.email",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "contact.name",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "country",
+    "data_type": "string",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "name",
+    "data_type": "string",
+    "nullable": false,
+    "default": null,
+    "comment": "Trading name"
+   },
+   {
+    "name": "tax_id",
+    "data_type": "int",
+    "nullable": false,
+    "default": null,
+    "comment": "Issued by the supplier's tax office"
+   }
+  ],
+  "primary_key": [
+   "_id"
+  ],
+  "foreign_keys": [],
+  "indexes": [],
+  "comment": null,
+  "row_estimate": 25
+ },
+ {
+  "ref": {
+   "schema": "shop",
+   "name": "tickets"
+  },
+  "kind": "collection",
+  "columns": [
+   {
+    "name": "_id",
+    "data_type": "objectId",
+    "nullable": false,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "customer",
+    "data_type": "dbRef",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages",
+    "data_type": "array",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[]",
+    "data_type": "object",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[].from",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[].sent_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "messages[].text",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "opened_at",
+    "data_type": "date",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "order_id",
+    "data_type": "objectId",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "status",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   },
+   {
+    "name": "subject",
+    "data_type": "string",
+    "nullable": true,
+    "default": null,
+    "comment": null
+   }
+  ],
+  "primary_key": [
+   "_id"
+  ],
+  "foreign_keys": [],
+  "indexes": [],
+  "comment": null,
+  "row_estimate": 600
+ }
+]

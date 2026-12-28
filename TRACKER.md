@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 5 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 6 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1386,11 +1386,12 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 28 Dec 2026. Precision 10/10 and recall 10/10 on the shop, with none of its 5 lookalike fields (`tax_id`, `tracking_id`, `transaction_id`, `campaign_id`, `session_id`) taken for a reference. The sample is small and was written for this, so expect less on real data. One reference is found by values alone (`reviews.userId` to customers) and one is a DBRef. Embedded links are stored as the LLD asks, but nothing depends on them yet: join paths and chunks skip them.
 
 ### P5-05 · MongoDB guard
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** P5-03
 - **Steps:** stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`; block `$out`, `$merge`, `$where`, `$function`, `$accumulator`, admin stages; collection permissions; limit and `maxTimeMS`; safety cases file.
 - **Done when:** all MongoDB safety cases pass; coverage ≥ 90%.
+- **Notes:** 29 Dec 2026. Guard 0.4.0, five modules `guard/mongo_*.py`, LLD 22.1, ADR 0009. All 117 cases in `evals/safety/mongo_cases.jsonl` pass (42 allowed, 75 refused), and the 42 allowed ones run on the local server. Every listed stage and operator exists there (9.0); the list was kept to what 8.0 documents, but nothing here ran on 8.0. Generated pipelines with a forbidden name at a random place, up to three pipelines deep, are all refused, and random JSON never makes the guard raise; that found two crashes. Branch coverage 91% to 100% per module. Beyond the task: fields are checked after every stage, which P5-07 asked for, and comparisons that never match are refused, because MongoDB gives no error for either.
 
 ### P5-06 · Unwind fan-out check
 - **Status:** todo
