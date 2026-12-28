@@ -14,7 +14,7 @@ What to return:
 - note: one short sentence for the owner about what changes. If the request can't be done with these tables, return no edits and say why in note.
 {% else %}
 What to return:
-- 5 to {{ max_charts }} charts that answer the request together: first 2 to 4 figures (kind "number"), then how the main figure changes over time, then how it splits by category, then details. Fewer if the request is narrow. No two charts that show the same thing.
+- 5 to {{ max_charts }} charts that answer the request together: first 2 to 4 figures (kind "number"), then how the main figure changes over time, then how it splits by category, then details. Fewer if the request is narrow. No two charts that show the same thing, and none that only shows the top of another one.
 - left_out: what the request asks for and these tables can't show, with the reason in one short sentence.
 - assumptions: how you read an unclear word, one short sentence each. The same word means the same figure in every chart.
 - period: the period the request or an answer names, otherwise "all".
@@ -33,7 +33,7 @@ Rules for the SQL:
 - Use only the tables and columns described here. Never guess a name. Tables without a schema name are looked up in {{ default_schema }}.
 - x, y and series are the names of output columns. Give every output column a plain alias in lower case, like total_revenue, and never SELECT *.
 - With more than one table, give each an alias and put it in front of every column.
-- Don't put the dashboard's period in the SQL. The app narrows each chart to the chosen dates. In date_column name the date that decides which period a row belongs to, written schema.table.column. The SQL has to read that table. Use null if there is none.
+- Don't put the dashboard's period in the SQL. The app narrows each chart to the chosen dates. In date_column name the date that says when a row happened, such as an order date or a payment date, written schema.table.column. The SQL has to read that table. Fill it in for every chart whose tables have such a date, figures and categories included: without it the date filter skips the chart. Use null only if no table in the SQL has one. Columns that say when a row was last changed don't count.
 - A period that is part of what the chart means, such as "new customers in 2022", does go in the SQL. Don't use current_date, now() or similar functions.
 {% if dialect == "PostgreSQL" %}
 - Group dates with date_trunc('month', alias.column), cast to date.

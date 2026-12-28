@@ -68,7 +68,10 @@ STAFF = {
     "y": ["people"],
 }
 CHARTS = [TOTAL, MONTHLY, CATEGORIES, STAFF]
-PLANNED = [{key: value for key, value in chart.items() if key != "id"} for chart in CHARTS]
+PLANNED = [
+    {"date_column": None, **{key: value for key, value in chart.items() if key != "id"}}
+    for chart in CHARTS
+]
 ENTRIES = [
     Entry(
         question="Sales for the CEO",

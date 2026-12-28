@@ -86,7 +86,8 @@ class _Chart(BaseModel):
     x: str | None = None
     y: list[str] = Field(default_factory=list)
     series: str | None = None
-    date_column: str | None = None
+    # Without a default the model has to decide, instead of leaving it out unnoticed.
+    date_column: str | None = Field(description="schema.table.column, or null if there is none")
     format: str = "number"
 
 
@@ -160,7 +161,7 @@ def plan_charts(
     checked = _check_all(
         client, messages, reply.text, plan.charts[:MAX_PLANNED], known, budget, model
     )
-    charts = [chart for chart in checked if isinstance(chart, Chart)]
+    charts = _with_dates([chart for chart in checked if isinstance(chart, Chart)], known.context)
     failed = [item for item in checked if isinstance(item, LeftOut)]
     if not charts:
         raise GenerationFailed(
@@ -181,6 +182,30 @@ def plan_charts(
         assumptions=tuple(_cut(text, MAX_REASON) for text in plan.assumptions[:MAX_PLANNED]),
         period=plan.period,
     )
+
+
+def _with_dates(charts: Sequence[Chart], context: GuardContext) -> list[Chart]:
+    """Give a chart without a date the one another chart of the plan uses on the same table, so
+    the date range covers as many charts as it can."""
+    dates = list(dict.fromkeys(chart.date_column for chart in charts if chart.date_column))
+    return [
+        chart
+        if chart.date_column
+        else chart.model_copy(
+            update={
+                "date_column": next(
+                    (
+                        date
+                        for date in dates
+                        if check_chart(chart.model_copy(update={"date_column": date}), context)
+                        is None
+                    ),
+                    None,
+                )
+            }
+        )
+        for chart in charts
+    ]
 
 
 def edit_charts(

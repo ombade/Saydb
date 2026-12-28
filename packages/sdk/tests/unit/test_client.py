@@ -301,6 +301,7 @@ def test_a_dashboard_is_asked_about_then_planned_with_traces():
         "sql": "select status, count(*) as rentals from rental group by status",
         "x": "status",
         "y": ["rentals"],
+        "date_column": None,
     }
     replies = [
         json.dumps({"questions": [question]}),

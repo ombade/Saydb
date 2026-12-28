@@ -206,3 +206,11 @@ def test_good_charts_survive_when_the_correction_can_not_be_made():
 
     assert [chart.title for chart in planned.charts] == ["Total revenue"]
     assert [item.title for item in planned.left_out] == ["Pay"]
+
+
+def test_a_chart_without_a_date_takes_it_from_one_on_the_same_table():
+    undated = {**GOOD, "title": "Payments", "date_column": None}
+
+    planned, _ = plan({"title": "Sales", "charts": [undated, GOOD]})
+
+    assert {chart.date_column for chart in planned.charts} == {"public.payment.payment_date"}

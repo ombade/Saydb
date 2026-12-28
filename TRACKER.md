@@ -1303,7 +1303,7 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Done when:** tests that a sixth question is impossible, that filters are never pasted into SQL, and that a viewer sees only tables they may query.
 
 ### W-09 · Dashboards, first version
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** W-08, W-04
 - **Steps:** "Dashboards": question form, plan, build, hover, change type, move, resize, remove, save, date range, click to filter, rows behind a value, edits in words, sharing, add from Ask, PDF or image, full screen.

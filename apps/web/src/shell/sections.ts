@@ -1,4 +1,12 @@
-import { ChartColumn, Database, History, type LucideIcon, ShieldCheck, Users } from "lucide-react";
+import {
+  ChartColumn,
+  Database,
+  History,
+  LayoutDashboard,
+  type LucideIcon,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 
 export interface Section {
   to: string;
@@ -16,6 +24,12 @@ export const SECTIONS: Section[] = [
     label: "Connections",
     icon: Database,
     matches: (path) => path === "/" || path.startsWith("/connections") || path.startsWith("/c/"),
+  },
+  {
+    to: "/dashboards",
+    label: "Dashboards",
+    icon: LayoutDashboard,
+    matches: under("/dashboards"),
   },
   { to: "/approvals", label: "Approvals", icon: ShieldCheck, matches: under("/approvals") },
   { to: "/settings/members", label: "Members", icon: Users, matches: under("/settings/members") },

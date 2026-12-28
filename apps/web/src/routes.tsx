@@ -47,6 +47,19 @@ export const routes: RouteObject[] = [
               { path: "glossary", element: <GlossaryPage /> },
             ],
           },
+          // Loaded when opened, like the editor: the charts are a large part of the code.
+          {
+            path: "dashboards",
+            lazy: async () => ({
+              Component: (await import("@/pages/DashboardsPage")).DashboardsPage,
+            }),
+          },
+          {
+            path: "dashboards/:dashboardId",
+            lazy: async () => ({
+              Component: (await import("@/pages/DashboardPage")).DashboardPage,
+            }),
+          },
           { path: "traces/:traceId", element: <TracePage /> },
           { path: "approvals", element: <ApprovalsPage /> },
           { path: "settings/members", element: <MembersPage /> },
