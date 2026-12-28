@@ -4,7 +4,7 @@ from typing import Annotated
 
 from dbsay.embeddings.base import Embedder
 from dbsay.errors import ConfigError
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import Connection
 
@@ -63,6 +63,7 @@ from dbsay_api.connections.schema import (
     edit_table,
     view_schema,
 )
+from dbsay_api.connections.threads import MAX_TITLE, ThreadPage, list_threads
 from dbsay_api.databases import DatabaseOpener
 from dbsay_api.demo import refuse_own_database
 from dbsay_api.jobs import jobs_of
@@ -192,6 +193,24 @@ def connections_router() -> APIRouter:
             events,
             media_type="text/event-stream",
             headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
+        )
+
+    @router.get("/{connection_id}/conversations")
+    def conversations(
+        connection_id: str,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+        search: Annotated[
+            str | None, Query(max_length=MAX_TITLE, description="part of a title, case ignored")
+        ] = None,
+        cursor: Annotated[
+            str | None, Query(max_length=200, description="next_cursor of the previous page")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    ) -> ThreadPage:
+        """The caller's own threads on this connection, latest activity first."""
+        return list_threads(
+            connection, principal, connection_id, search=search, cursor=cursor, limit=limit
         )
 
     @router.get("/{connection_id}/permissions")
