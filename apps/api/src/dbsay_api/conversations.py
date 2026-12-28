@@ -1,30 +1,24 @@
-"""/v1/conversations: a person's own question history (LLD 15)."""
+"""/v1/conversations: read, rename and delete one of your own threads (LLD 15).
+
+The list is `GET /v1/connections/{id}/conversations`.
+"""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
 from sqlalchemy import Connection
 
-from dbsay_api.auth.dependencies import CurrentPrincipal, engine_of, tenant_connection
-from dbsay_api.connections.ask import owner_of
-from dbsay_api.services import Services, services
-from dbsay_api.store import PostgresStateStore
+from dbsay_api.auth.dependencies import CurrentPrincipal, tenant_connection
+from dbsay_api.connections.threads import (
+    ConversationOut,
+    Rename,
+    ThreadOut,
+    delete_thread,
+    read_thread,
+    rename_thread,
+)
 
-MAX_TURNS = 200
-
-
-class TurnOut(BaseModel):
-    """The standalone question and its SQL. Result rows are never kept."""
-
-    question: str
-    sql: str
-
-
-class ConversationOut(BaseModel):
-    id: str
-    connection_id: str
-    turns: list[TurnOut]
+TenantConnection = Annotated[Connection, Depends(tenant_connection)]
 
 
 def conversations_router() -> APIRouter:
@@ -32,19 +26,25 @@ def conversations_router() -> APIRouter:
 
     @router.get("/{conversation_id}")
     def show(
-        conversation_id: str,
-        principal: CurrentPrincipal,
-        connection: Annotated[Connection, Depends(tenant_connection)],
-        found: Annotated[Services, Depends(services)],
+        conversation_id: str, principal: CurrentPrincipal, connection: TenantConnection
     ) -> ConversationOut:
-        """Only the person who started it sees it."""
-        connection_id = owner_of(connection, principal, conversation_id)
-        store = PostgresStateStore(engine_of(found), principal.tenant_id)
-        turns = store.turns(connection_id, conversation_id, MAX_TURNS)
-        return ConversationOut(
-            id=conversation_id,
-            connection_id=connection_id,
-            turns=[TurnOut(question=turn.question, sql=turn.sql) for turn in turns],
-        )
+        """Every question in the thread and what came of it, without result rows."""
+        return read_thread(connection, principal, conversation_id)
+
+    @router.patch("/{conversation_id}")
+    def rename(
+        conversation_id: str,
+        change: Rename,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+    ) -> ThreadOut:
+        return rename_thread(connection, principal, conversation_id, change.title)
+
+    @router.delete("/{conversation_id}", status_code=204)
+    def remove(
+        conversation_id: str, principal: CurrentPrincipal, connection: TenantConnection
+    ) -> None:
+        """Remove the thread and its turns. Traces and write requests stay."""
+        delete_thread(connection, principal, conversation_id)
 
     return router

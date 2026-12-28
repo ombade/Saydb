@@ -18,7 +18,6 @@ import time
 import zoneinfo
 from collections.abc import Callable, Generator, Iterator, Mapping
 from typing import Any
-from uuid import UUID, uuid4
 
 from dbsay import DbSay, DbSayConfig
 from dbsay.adapters.base import ConnectionInfo
@@ -29,12 +28,13 @@ from dbsay.models import TableRef
 from dbsay.observability.trace import Span
 from dbsay.types import Answer, Clarification, Refusal, WriteProposal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from dbsay_api.auth.dependencies import Principal, engine_of
 from dbsay_api.connections.records import get_connection
 from dbsay_api.connections.schema import visible_tables
+from dbsay_api.connections.threads import TurnRecord, get_thread, record_turn, start_thread, turn_of
 from dbsay_api.credentials import load_sealed_connection
 from dbsay_api.limits import record_usage, reserve_question, utc_day
 from dbsay_api.platform_db import tenant_transaction
@@ -117,21 +117,45 @@ def prepare_question(
     reserve_question(engine, principal.tenant_id, found.settings, utc_day(found.clock()))
 
     def run(on_step: Callable[[Span], None]) -> Result:
+        standalone: str | None = None
+
+        def watch(span: Span) -> None:
+            nonlocal standalone
+            if span.name == "rewrite":
+                standalone = _text(span.outputs.get("standalone_question"))
+            on_step(span)
+
         try:
-            return client.ask(
+            result = client.ask(
                 request.question,
                 conversation_id=conversation,
                 timezone=request.timezone,
                 caller=principal.user_id,
                 allowed_tables=_refs(visible),
-                on_step=on_step,
+                on_step=watch,
                 trace_id=trace_id,
             )
+            # Before the last events go out, so a client that reads the thread on `done` finds it.
+            turn = turn_of(request.question, standalone, result, trace_id)
+            _keep_turn(engine, principal, conversation, turn)
+            return result
         finally:
             _count_usage(found, principal, store, trace_id)
 
     started = {"trace_id": trace_id, "conversation_id": conversation}
     return stream_events(run, started, on_close=adapter.close)
+
+
+def _keep_turn(engine: Engine, principal: Principal, conversation: str, turn: TurnRecord) -> None:
+    """Add the turn to the thread. Like the usage below, a failure is logged, not raised."""
+    try:
+        with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
+            record_turn(connection, principal.tenant_id, conversation, turn)
+    except SQLAlchemyError as error:
+        logger.warning(
+            "turn not recorded",
+            extra={"trace_id": turn.trace_id, "error": type(error).__name__},
+        )
 
 
 def _count_usage(
@@ -260,45 +284,11 @@ def _conversation(
     connection: Connection, principal: Principal, connection_id: str, request: AskRequest
 ) -> str:
     if request.conversation_id is None:
-        conversation = str(uuid4())
-        connection.execute(
-            text(
-                "insert into conversations (id, tenant_id, connection_id, user_id)"
-                " values (:id, :tenant, :connection, :user)"
-            ),
-            {
-                "id": conversation,
-                "tenant": principal.tenant_id,
-                "connection": connection_id,
-                "user": principal.user_id,
-            },
-        )
-        return conversation
-    owner_of(connection, principal, request.conversation_id, connection_id)
-    return request.conversation_id
-
-
-def owner_of(
-    connection: Connection,
-    principal: Principal,
-    conversation_id: str,
-    connection_id: str | None = None,
-) -> str:
-    """Return the conversation's connection id. Raises NotFound unless the caller started it."""
-    try:
-        UUID(conversation_id)
-    except ValueError:
-        raise NotFound("that conversation doesn't exist") from None
-    found = connection.execute(
-        text(
-            "select connection_id::text from conversations"
-            " where id = cast(:id as uuid) and user_id = cast(:user as uuid)"
-        ),
-        {"id": conversation_id, "user": principal.user_id},
-    ).scalar_one_or_none()
-    if found is None or (connection_id is not None and found != connection_id):
+        return start_thread(connection, principal, connection_id, request.question)
+    thread = get_thread(connection, principal, request.conversation_id)
+    if thread.connection_id != connection_id:
         raise NotFound("that conversation doesn't exist")
-    return str(found)
+    return thread.id
 
 
 def _refs(visible: frozenset[str] | None) -> frozenset[TableRef] | None:
@@ -309,6 +299,10 @@ def _refs(visible: frozenset[str] | None) -> frozenset[TableRef] | None:
         for name in visible
         if "." in name
     )
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 def _list(value: object) -> list[Any]:

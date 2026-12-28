@@ -210,6 +210,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connections/{connection_id}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversations
+         * @description The caller's own threads on this connection, latest activity first.
+         */
+        get: operations["conversations_v1_connections__connection_id__conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/connections/{connection_id}/glossary": {
         parameters: {
             query?: never;
@@ -391,15 +411,20 @@ export interface paths {
         };
         /**
          * Show
-         * @description Only the person who started it sees it.
+         * @description Every question in the thread and what came of it, without result rows.
          */
         get: operations["show_v1_conversations__conversation_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove
+         * @description Remove the thread and its turns. Traces and write requests stay.
+         */
+        delete: operations["remove_v1_conversations__conversation_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename */
+        patch: operations["rename_v1_conversations__conversation_id__patch"];
         trace?: never;
     };
     "/v1/demo/sample": {
@@ -923,12 +948,29 @@ export interface components {
             /** Writes Enabled */
             writes_enabled: boolean;
         };
-        /** ConversationOut */
+        /**
+         * ConversationOut
+         * @description The latest turns, oldest first. `truncated` says that older ones were left out.
+         */
         ConversationOut: {
             /** Connection Id */
             connection_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Id */
             id: string;
+            /**
+             * Last Active At
+             * Format: date-time
+             */
+            last_active_at: string;
+            /** Title */
+            title: string;
+            /** Truncated */
+            truncated: boolean;
             /** Turns */
             turns: components["schemas"]["TurnOut"][];
         };
@@ -1284,6 +1326,11 @@ export interface components {
             /** Target Columns */
             target_columns: string[];
         };
+        /** Rename */
+        Rename: {
+            /** Title */
+            title: string;
+        };
         /** RoleChange */
         RoleChange: {
             /**
@@ -1435,6 +1482,38 @@ export interface components {
             /** Term */
             term: string;
         };
+        /**
+         * ThreadOut
+         * @description `last_active_at` is when the latest turn was added. Renaming doesn't change it.
+         */
+        ThreadOut: {
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /**
+             * Last Active At
+             * Format: date-time
+             */
+            last_active_at: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ThreadPage
+         * @description Pass `next_cursor` as `cursor` for the next page. It is null on the last one.
+         */
+        ThreadPage: {
+            /** Conversations */
+            conversations: components["schemas"]["ThreadOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Trace */
         Trace: {
             /** Caller */
@@ -1483,15 +1562,36 @@ export interface components {
             /** Question */
             question: string;
         };
-        /**
-         * TurnOut
-         * @description The standalone question and its SQL. Result rows are never kept.
-         */
+        /** TurnOut */
         TurnOut: {
+            /** Clarifying Question */
+            clarifying_question?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Options */
+            options?: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "answer" | "clarification" | "refusal" | "write_proposal";
             /** Question */
             question: string;
+            /** Reason */
+            reason?: string | null;
             /** Sql */
-            sql: string;
+            sql?: string | null;
+            /** Standalone Question */
+            standalone_question: string;
+            /** Trace Id */
+            trace_id?: string | null;
+            /** Write Request Id */
+            write_request_id?: string | null;
         };
         /**
          * UsageOut
@@ -1926,6 +2026,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    conversations_v1_connections__connection_id__conversations_get: {
+        parameters: {
+            query?: {
+                /** @description part of a title, case ignored */
+                search?: string | null;
+                /** @description next_cursor of the previous page */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadPage"];
                 };
             };
             /** @description Validation Error */
@@ -2389,6 +2526,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_v1_conversations__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_v1_conversations__conversation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadOut"];
                 };
             };
             /** @description Validation Error */
