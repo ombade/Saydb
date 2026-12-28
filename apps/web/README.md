@@ -1,6 +1,6 @@
 # dbsay web: planned changes
 
-What to change in the dashboard, and in what order: the UI, the index page, and new features that also need API work. Nothing here is built yet.
+What to change in the dashboard, and in what order: the UI, the index page, and new features that also need API work. `TRACKER.md`, phase W, says what is built.
 
 ## Goal
 
@@ -24,6 +24,20 @@ What to take from it:
 - Loading is the word "Loading…" or nothing. Empty lists are one grey sentence.
 - Usage is four numbers and a table, with no chart.
 - There is no public index page. `/` is the Connections list, and a visitor who isn't signed in goes to a bare sign-in form. Nothing in the app mentions the SDK.
+
+## Playful, not only tidy
+
+Asked for on 28 Dec 2026: people should enjoy being in the app, not just get their answer.
+
+- [x] A mascot: a small database with a face. Its eyes follow the mouse, it wobbles while a question runs, and it stands in empty screens. Decoration only; what it reacts to is always said in words too.
+- [x] A home page that greets people and takes a question straight away.
+- [x] Each connection has its own colour. Cards lift and glow under the mouse.
+- [x] Changing theme spreads the new one from the switch. Marking an answer right sets off a small burst.
+- [ ] The mascot reacts to the result: happy with an answer, puzzled by a question it can't answer.
+- [ ] Numbers count up, charts draw themselves in, dashboard cards settle when dropped.
+- [ ] Small surprises for firsts: first database connected, first dashboard.
+
+Limits: no burst, joke or bounce near a write approval, a safety warning or an error that needs action. All movement stops under reduced motion. Nothing makes someone wait for an animation.
 
 ## Changes for every page
 
@@ -56,7 +70,7 @@ What to take from it:
 | Suggested question | Border takes the accent colour | Click asks it |
 | Foreign key column | Highlights the table it points to | Click goes to that table |
 
-- [ ] Hover changes take 100 to 150 ms; menus and dialogs 150 to 200 ms. Nothing loops except loading indicators.
+- [ ] Hover changes take 100 to 150 ms; menus and dialogs 150 to 200 ms. Nothing loops except loading indicators and the mascot, which breathes and blinks.
 - [ ] Turn movement off when the system asks for reduced motion.
 - [ ] Nothing is reachable by hover alone. Keyboard and touch users get the same actions.
 

@@ -27,7 +27,14 @@
   --border-strong: oklch(0.76 0.015 250);
   --input: oklch(0.85 0.008 250);
   --ring: oklch(0.6 0.15 250);
-  --radius: 0.5rem;
+  --radius: 0.625rem;
+  /* Decoration only: never the colour of text or of a state. */
+  --fun-pink: oklch(0.72 0.17 350);
+  --fun-yellow: oklch(0.82 0.16 85);
+  --fun-violet: oklch(0.65 0.19 295);
+  --mascot-top: oklch(0.68 0.14 240);
+  --mascot-face: oklch(0.27 0.05 260);
+  --mascot-line: white;
 }
 
 [data-theme="dark"] {
@@ -50,6 +57,9 @@
   --border-strong: oklch(0.45 0.015 260);
   --input: oklch(0.36 0.011 260);
   --ring: oklch(0.72 0.12 230);
+  --mascot-top: oklch(0.9 0.08 225);
+  --mascot-face: oklch(0.22 0.03 260);
+  --mascot-line: oklch(0.22 0.03 260);
 }
 
 @theme inline {
@@ -81,6 +91,134 @@
   from {
     opacity: 0;
     transform: translateY(4px);
+  }
+}
+
+@layer components {
+  .mascot-eyes {
+    transform: translate(var(--look-x, 0), var(--look-y, 0));
+    transform-origin: 50px 55px;
+    transition: transform 90ms ease-out;
+    animation: blink 5s infinite;
+  }
+  .mascot-body {
+    transform-origin: 50px 96px;
+    animation: breathe 4s ease-in-out infinite;
+  }
+  .mascot[data-mood="thinking"] .mascot-body {
+    animation: wobble 900ms ease-in-out infinite;
+  }
+  .mascot[data-mood="happy"] .mascot-body {
+    animation: hop 600ms ease-out 2;
+  }
+  .mascot[data-mood="puzzled"] .mascot-body {
+    transform: rotate(-6deg);
+    animation: none;
+  }
+
+  .spotlight {
+    position: relative;
+    overflow: hidden;
+    transition:
+      transform 160ms ease-out,
+      border-color 150ms,
+      box-shadow 160ms;
+  }
+  .spotlight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms;
+    background: radial-gradient(
+      260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      oklch(0.72 0.15 var(--hue, 230) / 0.16),
+      transparent 70%
+    );
+  }
+  .spotlight:hover {
+    transform: translateY(-3px);
+    border-color: oklch(0.72 0.15 var(--hue, 230) / 0.6);
+    box-shadow: 0 10px 30px -14px oklch(0.6 0.15 var(--hue, 230) / 0.5);
+  }
+  .spotlight:hover::before {
+    opacity: 1;
+  }
+
+  /* Soft colour behind the first thing on a page. */
+  .glow {
+    background:
+      radial-gradient(50% 90% at 15% 0%, oklch(0.72 0.15 230 / 0.16), transparent),
+      radial-gradient(45% 80% at 85% 10%, oklch(0.65 0.19 295 / 0.14), transparent),
+      radial-gradient(40% 60% at 55% 110%, oklch(0.72 0.17 350 / 0.1), transparent);
+  }
+
+  /* Children appear one after the other. */
+  .cascade > * {
+    animation: enter 280ms ease-out backwards;
+  }
+  .cascade > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+  .cascade > :nth-child(3) {
+    animation-delay: 100ms;
+  }
+  .cascade > :nth-child(4) {
+    animation-delay: 150ms;
+  }
+  .cascade > :nth-child(n + 5) {
+    animation-delay: 200ms;
+  }
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    scale: 1 1;
+  }
+  97% {
+    scale: 1 0.1;
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.02, 0.98);
+  }
+}
+@keyframes wobble {
+  25% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes hop {
+  30% {
+    transform: translateY(-12px) scale(0.97, 1.05);
+  }
+  60% {
+    transform: scale(1.05, 0.94);
+  }
+}
+
+/* Changing theme spreads the new one from the switch as a circle. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: reveal 420ms ease-in-out;
+}
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0));
+  }
+  to {
+    clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 0));
   }
 }
 
@@ -119,7 +257,9 @@
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
-  ::after {
+  ::after,
+  ::view-transition-new(root) {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

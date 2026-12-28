@@ -38,8 +38,8 @@ export function ConnectionLayout() {
             end={tab.end}
             className={({ isActive }) =>
               cn(
-                "-mb-px border-b-2 px-3 py-2 text-sm",
-                isActive ? "border-primary font-medium" : "border-transparent text-muted-foreground",
+                "-mb-px border-b-2 px-3 py-2 text-sm transition-colors duration-150",
+                isActive ? "border-primary font-medium" : "border-transparent text-muted-foreground hover:border-border-strong hover:text-foreground",
               )
             }
           >

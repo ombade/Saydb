@@ -12,11 +12,13 @@ const THEMES = ["dark", "light"] as const;
 async function violations(page: Page): Promise<string[]> {
   const found: string[] = [];
   for (const theme of THEMES) {
-    await page.evaluate((name) => {
-      document.documentElement.dataset.theme = name;
-    }, theme);
-    // Colours fade when the theme changes; axe has to see the final ones.
-    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    // As strings: these files are type-checked for Node, which has no `document`.
+    await page.evaluate(`document.documentElement.dataset.theme = "${theme}"`);
+    // Colours fade when the theme changes and axe has to see the final ones. Jump to the end
+    // rather than wait: one inside a closed <details> never gets there by itself.
+    await page.evaluate(`document.getAnimations()
+      .filter((animation) => animation.effect.getComputedTiming().iterations !== Infinity)
+      .forEach((animation) => animation.finish())`);
     found.push(...(await violationsNow(page)).map((problem) => `${theme}: ${problem}`));
   }
   return found;

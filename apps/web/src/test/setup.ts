@@ -11,3 +11,10 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+// jsdom has no matchMedia. Tests run as someone who asked for less motion, unless they stub it.
+Object.defineProperty(window, "matchMedia", {
+  configurable: true,
+  writable: true,
+  value: () => ({ matches: true }),
+});

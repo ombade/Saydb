@@ -1,4 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
+import { Check, ThumbsDown, ThumbsUp } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
@@ -6,8 +8,11 @@ import { ResultsTable } from "@/ask/ResultsTable";
 import type { Turn } from "@/ask/turns";
 import { useIsAdmin } from "@/auth/session";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Warning } from "@/components/ui/notice";
 import { useAddVerifiedQuery } from "@/connections/knowledge";
+import { Mascot } from "@/play/Mascot";
+import { celebrate } from "@/play/motion";
 
 /** One question with its steps and outcome. `onAnswer` asks a clarification's option. */
 export function TurnView({
@@ -20,8 +25,8 @@ export function TurnView({
   onAnswer: (text: string) => void;
 }) {
   return (
-    <article aria-label={turn.question} className="flex flex-col gap-3">
-      <p className="self-end rounded-md bg-muted px-3 py-2 text-sm">{turn.question}</p>
+    <article aria-label={turn.question} className="flex animate-enter flex-col gap-4">
+      <p className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">{turn.question}</p>
       <Steps turn={turn} />
       {turn.sql ? <SqlBlock sql={turn.sql} explanation={turn.explanation} /> : null}
       {turn.result ? <ResultsTable {...turn.result} /> : null}
@@ -99,13 +104,29 @@ export function TurnView({
 function Steps({ turn }: { turn: Turn }) {
   const asking = turn.status === "asking";
   return (
-    <ol aria-label="Steps" className="flex flex-col gap-1 text-xs text-muted-foreground">
-      {turn.standalone && turn.standalone !== turn.question ? (
-        <li>Understood as: {turn.standalone}</li>
-      ) : null}
-      {turn.tables.length > 0 ? <li>Tables: {turn.tables.join(", ")}</li> : null}
-      {asking ? <li aria-live="polite">{progressText(turn)}</li> : null}
-    </ol>
+    <div className="flex items-center gap-3">
+      {asking ? <Mascot mood="thinking" className="size-12" /> : null}
+      <ol aria-label="Steps" className="flex flex-col gap-1 text-xs text-muted-foreground">
+        {turn.standalone && turn.standalone !== turn.question ? (
+          <Step>Understood as: {turn.standalone}</Step>
+        ) : null}
+        {turn.tables.length > 0 ? <Step>Tables: {turn.tables.join(", ")}</Step> : null}
+        {asking ? (
+          <li aria-live="polite" className="text-sm text-foreground">
+            {progressText(turn)}
+          </li>
+        ) : null}
+      </ol>
+    </div>
+  );
+}
+
+function Step({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex animate-enter gap-1.5">
+      <Check aria-hidden className="mt-0.5 size-3 shrink-0 text-success" />
+      <span>{children}</span>
+    </li>
   );
 }
 
@@ -121,9 +142,12 @@ function progressText(turn: Turn): string {
 
 function SqlBlock({ sql, explanation }: { sql: string; explanation: string }) {
   return (
-    <details open className="rounded-md border border-border bg-card text-sm">
-      <summary className="cursor-pointer px-3 py-2">{explanation || "SQL"}</summary>
-      <pre className="overflow-x-auto border-t border-border bg-muted p-3 text-xs">{sql}</pre>
+    <details open className="overflow-hidden rounded-lg border border-border bg-card text-sm">
+      <summary className="px-4 py-3">{explanation || "SQL"}</summary>
+      <div className="relative border-t border-border bg-muted/50">
+        <pre className="overflow-x-auto p-4 pr-14 text-xs leading-relaxed">{sql}</pre>
+        <CopyButton text={sql} label="Copy the SQL" className="absolute top-2 right-2" />
+      </div>
     </details>
   );
 }
@@ -154,10 +178,16 @@ function Footer({
             size="sm"
             aria-pressed={given === true}
             disabled={feedback.isPending}
-            onClick={() => {
-              feedback.mutate(true);
+            onClick={(event) => {
+              const button = event.currentTarget;
+              feedback.mutate(true, {
+                onSuccess: () => {
+                  celebrate(button);
+                },
+              });
             }}
           >
+            <ThumbsUp aria-hidden />
             Yes
           </Button>
           <Button
@@ -169,6 +199,7 @@ function Footer({
               feedback.mutate(false);
             }}
           >
+            <ThumbsDown aria-hidden />
             No
           </Button>
         </>

@@ -1,69 +1,29 @@
-import { NavLink, Outlet, useNavigate } from "react-router";
+import { Outlet } from "react-router";
 
 import { DemoBanner } from "@/components/DemoBanner";
-import { Button } from "@/components/ui/button";
-import { useMe, useSignOut } from "@/auth/session";
-import { cn } from "@/lib/utils";
-import { ThemeSwitch } from "@/theme/ThemeSwitch";
+import { usePinned } from "@/shell/pinned";
+import { Sidebar } from "@/shell/Sidebar";
+import { TopBar } from "@/shell/TopBar";
 
-const SECTIONS = [
-  { to: "/", label: "Connections", end: true },
-  { to: "/approvals", label: "Approvals", end: false },
-  { to: "/settings/members", label: "Members", end: false },
-  { to: "/usage", label: "Usage", end: false },
-  { to: "/audit", label: "Audit", end: false },
-] as const;
-
+/** The frame around every signed-in page. Pages use the full width and narrow themselves. */
 export function AppShell() {
-  const me = useMe();
-  const signOut = useSignOut();
-  const navigate = useNavigate();
+  const [pinned, togglePin] = usePinned();
   return (
-    <div className="min-h-screen">
-      <DemoBanner />
-      <header className="border-b border-border">
-        <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3">
-          <span className="font-semibold">dbsay</span>
-          <nav aria-label="Main" className="flex gap-1">
-            {SECTIONS.map((section) => (
-              <NavLink
-                key={section.to}
-                to={section.to}
-                end={section.end}
-                className={({ isActive }) =>
-                  cn(
-                    "rounded-md px-3 py-1.5 text-sm",
-                    isActive ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted",
-                  )
-                }
-              >
-                {section.label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm text-muted-foreground">
-            {me.data ? <span>{me.data.role}</span> : null}
-            <ThemeSwitch />
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={signOut.isPending}
-              onClick={() => {
-                signOut.mutate(undefined, {
-                  onSuccess: () => {
-                    void navigate("/login");
-                  },
-                });
-              }}
-            >
-              Sign out
-            </Button>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">
-        <Outlet />
-      </main>
+    <div className="flex min-h-screen">
+      <a
+        href="#content"
+        className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Skip to the page
+      </a>
+      <Sidebar pinned={pinned} onTogglePin={togglePin} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <DemoBanner />
+        <TopBar />
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[110rem] flex-1 px-4 py-6 outline-none md:px-8 md:py-8">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

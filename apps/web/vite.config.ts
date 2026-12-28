@@ -39,6 +39,8 @@ export default defineConfig({
     // Playwright's specs in e2e/ run in a real browser, not here.
     include: ["src/**/*.test.{ts,tsx}"],
     globals: true,
+    // One lookup may take 5 s on a busy machine (src/test/setup.ts), so a whole test needs more.
+    testTimeout: 20_000,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
   },

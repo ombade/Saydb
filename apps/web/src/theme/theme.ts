@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { prefersStill } from "@/play/motion";
+
 export type Theme = "dark" | "light";
 
 // public/theme.js reads the same key before React starts.
@@ -25,6 +27,21 @@ export function setTheme(theme: Theme): void {
     // Storage is blocked in some private windows; the choice then lasts until a reload.
   }
   window.dispatchEvent(new Event(CHANGED));
+}
+
+/** Change the theme with the new one spreading out from `source`, where the browser can. */
+export function revealTheme(theme: Theme, source: Element): void {
+  if (prefersStill() || !("startViewTransition" in document)) {
+    setTheme(theme);
+    return;
+  }
+  const box = source.getBoundingClientRect();
+  const root = document.documentElement;
+  root.style.setProperty("--reveal-x", `${box.left + box.width / 2}px`);
+  root.style.setProperty("--reveal-y", `${box.top + box.height / 2}px`);
+  document.startViewTransition(() => {
+    setTheme(theme);
+  });
 }
 
 export function useTheme(): Theme {
