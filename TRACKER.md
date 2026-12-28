@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 7 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 8 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1401,11 +1401,12 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. LLD 22.2. 10 of 10 double-counting pipelines are refused and 10 of 10 similar ones pass; running each with a reference that adds up first shows that the labels are right (revenue 21.6 million instead of 5.9 million after opening `items`). Covers `$lookup` in both directions, not just `$unwind`, and windows and buckets. Most of the code came with P5-05, because it uses the same document shapes. Known limit: a pipeline that keeps one element per document with `$match` after `$unwind` and then adds up the order's own total is refused, even if the match leaves one element.
 
 ### P5-07 · Generation for pipelines
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P5-05
 - **Steps:** structured output schema, MongoDB dialect helper and patterns, field path validation before the guard.
 - **Done when:** pipeline tests with fakes pass.
+- **Notes:** 29 Dec 2026. LLD 22.3. Prompt `generate_pipeline.v1`, tools `submit_pipeline` and `validate_pipeline`, 23 dialect notes and 11 patterns. 34 examples run on a real server; that test found that `$rank` and `$documentNumber` take exactly one sort field, which the guard now says. The field check asked for here is part of the guard since P5-05. The result checks for pipelines are here too, because a question can't run from start to finish without them. No real model has seen the prompt yet: that is P5-10.
 
 ### P5-08 · Execution and flattening
 - **Status:** todo

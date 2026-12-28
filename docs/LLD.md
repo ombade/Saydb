@@ -1364,3 +1364,15 @@ The question is the one of section 10.1: can one value reach the same `$sum`, `$
 - Conditions on an element (`items.product_id` is one product) are not taken as proof that there is one per order.
 
 As in SQL, it does nothing where the shape or the keys aren't known. `evals/safety/mongo_fanout_cases.jsonl` has ten pipelines of each kind; the integration test shows on the data that the labels are right.
+
+### 22.3 Generation
+
+The loop of section 9.6 is shared. A `_Form` in `generate.py` holds what differs:
+
+- The prompt is `generate_pipeline.v1`, about collections, fields and arrays. The other prompts are shared.
+- The final tool is `submit_pipeline(collection, pipeline, explanation, assumptions)`, with the pipeline as real JSON and not as text inside a string. Without tools the model replies with the same fields.
+- `validate_pipeline` takes the place of `validate_sql`. `dialect_help` and `find_patterns` read `dialect_mongodb.yaml` (23 notes) and `patterns_mongodb.yaml` (11 patterns). An integration test runs each of them on small made-up collections.
+- `guard/mongo_query.py` writes the query as text, one stage per line. That text is what people see and what verified queries, traces and conversations store.
+- A glossary hint is any text for MongoDB, such as `orders: {"status": "paid"}`. The known collections it names decide who may see the term. A hint that names none is hidden from callers with limited access, as in SQL.
+
+Result checks (section 9.8) are in `pipeline/mongo_result_checks.py`. Two differ: too many rows are only suspicious after a `$lookup` that was unwound, because a collection's own arrays rightly give more rows than documents; and an empty total is 0 in MongoDB, so the check for empty results only finds averages, minimums and the like.

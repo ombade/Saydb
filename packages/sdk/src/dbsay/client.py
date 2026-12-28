@@ -33,6 +33,7 @@ from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import Curator, KnowledgeBase
 from dbsay.store.base import StateStore
 from dbsay.store.sqlite import SqliteStateStore
+from dbsay.tools import load_patterns
 from dbsay.types import Answer, Clarification, Refusal, WriteProposal
 from dbsay.writes.flow import WriteFlow
 from dbsay.writes.models import WriteLimits, WriteRequest
@@ -320,7 +321,7 @@ class DbSay:
 
     def _build(self) -> tuple[internal.Pipeline, Curator]:
         version = ready_version(self._store, self._connection_id)
-        knowledge = KnowledgeBase(self._embedder)
+        knowledge = KnowledgeBase(self._embedder, patterns=load_patterns(self._info.dialect))
         execution = self._config.execution
         flow = None
         if self._adapter.writes_enabled:

@@ -513,6 +513,7 @@ class Pipeline:
                     calendar,
                     budget,
                     config.small_model,
+                    config.dialect,
                 )
                 outputs["asks"] = verdict.asks
                 outputs["assumptions"] = list(verdict.assumptions)

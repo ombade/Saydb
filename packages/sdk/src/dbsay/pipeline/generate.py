@@ -10,6 +10,8 @@ Decisions the LLD doesn't cover:
 - Several calls in one reply. The final calls are looked at first. If one is accepted, the others
   don't run. If not, every call gets its result, because providers refuse a conversation in which
   a call has none.
+- MongoDB. The model fills in a collection and a list of stages instead of SQL, with a prompt and
+  a final tool of its own (`_Form`). The rest is the same.
 - Counting attempts. Rejected SQL, a read that uses no table, unreadable submit_sql arguments and
   a reply without any call each use up one of `max_generation_attempts`. Lookups don't.
 - Running out. submit_sql and cannot_answer are free; only lookups count as tool calls. When no
@@ -20,11 +22,13 @@ Decisions the LLD doesn't cover:
 import logging
 from dataclasses import dataclass
 from datetime import date
+from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
 from dbsay.errors import BudgetExceeded, GenerationFailed
 from dbsay.guard import GuardContext, GuardedQuery, check
+from dbsay.guard.mongo_query import write_query
 from dbsay.llm import LLMClient, LLMResponse, Message, QuestionBudget, ToolCall, ToolSpec
 from dbsay.models import Dialect, Frozen, GlossaryTerm, TableRef
 from dbsay.prompts import Prompt, load_prompt
@@ -41,7 +45,11 @@ logger = logging.getLogger(__name__)
 SYSTEM_PROMPT_VERSION = 1
 USER_PROMPT_VERSION = 1
 MAX_GENERATION_ATTEMPTS = 3
-DIALECT_NAMES: dict[Dialect, str] = {"postgres": "PostgreSQL", "mysql": "MySQL 8"}
+DIALECT_NAMES: dict[Dialect, str] = {
+    "postgres": "PostgreSQL",
+    "mysql": "MySQL 8",
+    "mongodb": "MongoDB",
+}
 NO_CALL = "That reply had no tool call, so it was lost. Call submit_sql or cannot_answer."
 LAST_CHANCE = "Nothing more can be looked up. Call submit_sql or cannot_answer now."
 
@@ -81,6 +89,8 @@ class Knowledge(Frozen):
 class Draft:
     """`sql` is what the model wrote, to show to people. Only `guarded` may be run.
 
+    On MongoDB it is the collection and the pipeline as JSON.
+
     `tables_used` is what the guard found in the query, not what the model says it used.
     """
 
@@ -108,6 +118,10 @@ class Submission(BaseModel):
         default_factory=list, description="Choices you made that the question left open"
     )
 
+    @property
+    def query(self) -> str:
+        return self.sql
+
 
 class CannotAnswer(BaseModel):
     reason: str = Field(
@@ -126,6 +140,47 @@ class DirectReply(BaseModel):
     cannot_answer: str = Field(
         default="", description="Only if the question can't be answered: what is missing"
     )
+
+    @property
+    def query(self) -> str:
+        return self.sql
+
+
+COLLECTION = "The collection to start from, without the database"
+STAGES = "The stages of the aggregation, in order"
+
+
+class PipelineSubmission(BaseModel):
+    collection: str = Field(min_length=1, description=COLLECTION)
+    pipeline: list[dict[str, Any]] = Field(description=STAGES)
+    explanation: str = Field(
+        description="One or two sentences for the user: how the query answers the question"
+    )
+    assumptions: list[str] = Field(
+        default_factory=list, description="Choices you made that the question left open"
+    )
+
+    @property
+    def query(self) -> str:
+        return write_query(self.collection, self.pipeline)
+
+
+class DirectPipelineReply(BaseModel):
+    """The whole reply when there are no tools, for MongoDB."""
+
+    collection: str = Field(default="", description=COLLECTION)
+    pipeline: list[dict[str, Any]] = Field(default_factory=list, description=STAGES)
+    explanation: str = Field(default="", description="How the query answers the question")
+    assumptions: list[str] = Field(
+        default_factory=list, description="Choices you made that the question left open"
+    )
+    cannot_answer: str = Field(
+        default="", description="Only if the question can't be answered: what is missing"
+    )
+
+    @property
+    def query(self) -> str:
+        return write_query(self.collection, self.pipeline) if self.collection.strip() else ""
 
 
 WRITE_SQL = "One complete SELECT, or one INSERT, UPDATE or DELETE if the user asks to change data"
@@ -153,9 +208,53 @@ CANNOT_ANSWER = ToolSpec(
     description="Give up, because this database doesn't hold the answer.",
     parameters=json_schema(CannotAnswer),
 )
-FINAL_TOOLS = (SUBMIT_SQL, CANNOT_ANSWER)
-WRITE_FINAL_TOOLS = (SUBMIT_WRITE, CANNOT_ANSWER)
-FINAL_NAMES = frozenset(tool.name for tool in FINAL_TOOLS)
+SUBMIT_PIPELINE = ToolSpec(
+    name="submit_pipeline",
+    description=SUBMIT_DESCRIPTION,
+    parameters=json_schema(PipelineSubmission),
+)
+
+
+class _Submitted(Protocol):
+    """What a submission and a direct reply have in common, in either form."""
+
+    explanation: str
+    assumptions: list[str]
+
+    @property
+    def query(self) -> str: ...
+
+
+@dataclass(frozen=True)
+class _Form:
+    """How the model gives its query: as SQL, or as a pipeline."""
+
+    prompt: str
+    submit: ToolSpec
+    submission: type[Submission] | type[PipelineSubmission]
+    direct: type[DirectReply] | type[DirectPipelineReply]
+    label: str  # in front of an example
+
+    @property
+    def final_tools(self) -> tuple[ToolSpec, ToolSpec]:
+        return self.submit, CANNOT_ANSWER
+
+    def say(self, text: str) -> str:
+        """The messages to the model name submit_sql. Name this form's tool instead."""
+        return text.replace(SUBMIT_SQL.name, self.submit.name)
+
+
+READ_SQL_FORM = _Form("generate_system", SUBMIT_SQL, Submission, DirectReply, "SQL")
+WRITE_SQL_FORM = _Form("generate_system", SUBMIT_WRITE, WriteSubmission, DirectWriteReply, "SQL")
+PIPELINE_FORM = _Form(
+    "generate_pipeline", SUBMIT_PIPELINE, PipelineSubmission, DirectPipelineReply, "Pipeline"
+)
+
+
+def _form(context: GuardContext) -> _Form:
+    if context.dialect == "mongodb":
+        return PIPELINE_FORM
+    return WRITE_SQL_FORM if _writes(context) else READ_SQL_FORM
 
 
 def _writes(context: GuardContext) -> bool:
@@ -193,11 +292,10 @@ def generate(
         ),
     ]
     attempts = _Attempts(context, max_attempts)
+    form = _form(context)
     if toolbox is None:
-        schema = DirectWriteReply if _writes(context) else DirectReply
-        return _ask_directly(client, messages, attempts, budget, model, schema)
-    final = WRITE_FINAL_TOOLS if _writes(context) else FINAL_TOOLS
-    return _ToolLoop(client, messages, attempts, budget, toolbox, model, final).run()
+        return _ask_directly(client, messages, attempts, budget, model, form)
+    return _ToolLoop(client, messages, attempts, budget, toolbox, model, form).run()
 
 
 def _system_message(knowledge: Knowledge, context: GuardContext, *, with_tools: bool) -> Message:
@@ -206,12 +304,13 @@ def _system_message(knowledge: Knowledge, context: GuardContext, *, with_tools: 
     if left_out:
         tables.append(f"Also found, look them up if needed: {', '.join(left_out)}")
     # An example the guard refuses is out of date, or uses a table this caller may not see.
+    form = _form(context)
     examples = [
-        f"Question: {example.question}\nSQL: {example.sql}"
+        f"Question: {example.question}\n{form.label}: {example.sql}"
         for example in knowledge.examples
         if check(example.sql, context).ok
     ]
-    prompt: Prompt = load_prompt("generate_system", SYSTEM_PROMPT_VERSION)
+    prompt: Prompt = load_prompt(form.prompt, SYSTEM_PROMPT_VERSION)
     return prompt.message(
         "system",
         dialect=DIALECT_NAMES[context.dialect],
@@ -219,7 +318,7 @@ def _system_message(knowledge: Knowledge, context: GuardContext, *, with_tools: 
         tools=with_tools,
         writes=_writes(context),
         tables=wrap_untrusted("\n\n".join(tables)) if tables else "(none found)",
-        glossary=_wrapped([describe_term(term) for term in knowledge.glossary]),
+        glossary=_wrapped([describe_term(term, context.dialect) for term in knowledge.glossary]),
         examples=_wrapped(examples),
         patterns="\n\n".join(map(describe_pattern, knowledge.patterns)),
     )
@@ -245,8 +344,9 @@ class _Attempts:
         self._limit = limit
         self._failed = 0
 
-    def submit(self, sql: str, explanation: str, assumptions: list[str]) -> Draft | str:
+    def submit(self, submitted: _Submitted) -> Draft | str:
         """Return the draft, or what to tell the model."""
+        sql = submitted.query
         decision = check(sql, self._context)
         if decision.guarded is None:
             return self.fail(describe_rejection(decision), f"guard rule {decision.rule}")
@@ -254,8 +354,8 @@ class _Attempts:
             return self.fail(TYPED_IN, "the query reads no table")
         return Draft(
             sql=sql.strip(),
-            explanation=explanation.strip(),
-            assumptions=tuple(assumptions),
+            explanation=submitted.explanation.strip(),
+            assumptions=tuple(submitted.assumptions),
             tables_used=tuple(sorted(decision.guarded.tables, key=str)),
             guarded=decision.guarded,
         )
@@ -284,7 +384,7 @@ class _ToolLoop:
         budget: QuestionBudget,
         toolbox: Toolbox,
         model: str | None,
-        final_tools: tuple[ToolSpec, ToolSpec] = FINAL_TOOLS,
+        form: _Form,
     ) -> None:
         self._client = client
         self._messages = messages
@@ -292,8 +392,8 @@ class _ToolLoop:
         self._budget = budget
         self._toolbox = toolbox
         self._model = model
-        self._final_tools = final_tools
-        self._tools = [*toolbox.specs, *final_tools]
+        self._form = form
+        self._tools = [*toolbox.specs, *form.final_tools]
 
     def run(self) -> Draft | Refusal:
         # Each round makes a model call, and the budget allows only so many.
@@ -304,7 +404,7 @@ class _ToolLoop:
             )
             self._messages.append(_assistant_message(reply))
             if not reply.tool_calls:
-                feedback = self._attempts.fail(NO_CALL, "no tool call")
+                feedback = self._attempts.fail(self._form.say(NO_CALL), "no tool call")
                 self._messages.append(Message(role="user", content=feedback))
                 continue
             outcome = self._answer_calls(reply.tool_calls)
@@ -312,17 +412,18 @@ class _ToolLoop:
                 return outcome
 
     def _close_if_running_out(self) -> None:
-        if len(self._tools) == len(FINAL_TOOLS):
+        if len(self._tools) == len(self._form.final_tools):
             return
         if self._budget.tool_calls_left == 0 or self._budget.llm_calls_left <= 1:
-            self._tools = list(self._final_tools)
-            self._messages.append(Message(role="user", content=LAST_CHANCE))
+            self._tools = list(self._form.final_tools)
+            self._messages.append(Message(role="user", content=self._form.say(LAST_CHANCE)))
 
     def _answer_calls(self, calls: tuple[ToolCall, ...]) -> Draft | Refusal | None:
         """Return the outcome if a final call was accepted. Otherwise add a result for each call."""
         results: dict[int, str] = {}
+        final_names = {tool.name for tool in self._form.final_tools}
         for position, call in enumerate(calls):
-            if call.name in FINAL_NAMES:
+            if call.name in final_names:
                 outcome = self._finish(call)
                 if not isinstance(outcome, str):
                     return outcome
@@ -342,10 +443,10 @@ class _ToolLoop:
             if isinstance(refusal, str):
                 return self._attempts.fail(refusal, "bad cannot_answer arguments")
             return Refusal(reason=refusal.reason)
-        submission = parse_arguments(Submission, call.arguments)
+        submission = parse_arguments(self._form.submission, call.arguments)
         if isinstance(submission, str):
-            return self._attempts.fail(submission, "bad submit_sql arguments")
-        return self._attempts.submit(submission.sql, submission.explanation, submission.assumptions)
+            return self._attempts.fail(submission, f"bad {self._form.submit.name} arguments")
+        return self._attempts.submit(submission)
 
     def _look_up(self, call: ToolCall) -> str:
         try:
@@ -361,10 +462,10 @@ def _ask_directly(
     attempts: _Attempts,
     budget: QuestionBudget,
     model: str | None,
-    schema: type[DirectReply] = DirectReply,
+    form: _Form,
 ) -> Draft | Refusal:
     while True:
-        reply = client.complete(messages, budget=budget, response_schema=schema, model=model)
+        reply = client.complete(messages, budget=budget, response_schema=form.direct, model=model)
         outcome = _read_direct(reply, attempts)
         if not isinstance(outcome, str):
             return outcome
@@ -373,13 +474,15 @@ def _ask_directly(
 
 def _read_direct(reply: LLMResponse, attempts: _Attempts) -> Draft | Refusal | str:
     answer = reply.parsed
-    if not isinstance(answer, DirectReply):  # it tried to call a tool, and there are none
+    # It tried to call a tool, and there are none.
+    if not isinstance(answer, DirectReply | DirectPipelineReply):
         return attempts.fail("Reply with the JSON object, not a tool call.", "a tool call")
     if answer.cannot_answer.strip():
         return Refusal(reason=answer.cannot_answer.strip())
-    if not answer.sql.strip():
-        return attempts.fail("Fill in sql or cannot_answer.", "an empty reply")
-    return attempts.submit(answer.sql, answer.explanation, answer.assumptions)
+    if not answer.query.strip():
+        fields = "sql" if isinstance(answer, DirectReply) else "collection and pipeline"
+        return attempts.fail(f"Fill in {fields} or cannot_answer.", "an empty reply")
+    return attempts.submit(answer)
 
 
 def _assistant_message(reply: LLMResponse) -> Message:

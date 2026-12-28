@@ -5,7 +5,7 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel, Field
 
-from dbsay.models import GlossaryTerm
+from dbsay.models import Dialect, GlossaryTerm
 from dbsay.security.untrusted import one_line, wrap_untrusted
 from dbsay.tools.base import Tool, echo
 
@@ -16,7 +16,9 @@ class GlossaryArguments(BaseModel):
     term: str = Field(description="One business term, like 'active customer'")
 
 
-def lookup_glossary(terms: Iterable[GlossaryTerm]) -> Tool[GlossaryArguments]:
+def lookup_glossary(
+    terms: Iterable[GlossaryTerm], dialect: Dialect = "postgres"
+) -> Tool[GlossaryArguments]:
     """`terms` has to be limited to what this caller may see. Nothing is filtered here."""
     by_name: dict[str, list[GlossaryTerm]] = {}
     for term in terms:
@@ -26,13 +28,13 @@ def lookup_glossary(terms: Iterable[GlossaryTerm]) -> Tool[GlossaryArguments]:
     def answer(arguments: GlossaryArguments) -> str:
         wanted = _fold(arguments.term)
         if wanted in by_name:
-            return _wrapped(by_name[wanted])
+            return _wrapped(by_name[wanted], dialect)
         close = difflib.get_close_matches(wanted, by_name, n=MAX_CLOSE_TERMS, cutoff=0.75)
         message = f"the glossary has no term {echo(arguments.term)!r}"
         if not close:
             return message
         similar = dict.fromkeys(term for name in close for term in by_name[name])
-        return f"{message}. The closest ones:\n{_wrapped(similar)}"
+        return f"{message}. The closest ones:\n{_wrapped(similar, dialect)}"
 
     return Tool(
         name="lookup_glossary",
@@ -42,17 +44,18 @@ def lookup_glossary(terms: Iterable[GlossaryTerm]) -> Tool[GlossaryArguments]:
     )
 
 
-def describe_term(term: GlossaryTerm) -> str:
+def describe_term(term: GlossaryTerm, dialect: Dialect = "postgres") -> str:
     """Write a term out as text, without the untrusted wrapper."""
     names = term.term + (f" (also: {', '.join(term.synonyms)})" if term.synonyms else "")
     lines = [one_line(f"{names}: {term.definition}")]
     if term.sql_hint:
-        lines.append(f"  in SQL: {one_line(term.sql_hint)}")
+        label = "in a pipeline" if dialect == "mongodb" else "in SQL"
+        lines.append(f"  {label}: {one_line(term.sql_hint)}")
     return "\n".join(lines)
 
 
-def _wrapped(terms: Iterable[GlossaryTerm]) -> str:
-    return wrap_untrusted("\n".join(map(describe_term, terms)))
+def _wrapped(terms: Iterable[GlossaryTerm], dialect: Dialect) -> str:
+    return wrap_untrusted("\n".join(describe_term(term, dialect) for term in terms))
 
 
 def _fold(name: str) -> str:

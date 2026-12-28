@@ -102,6 +102,8 @@ def test_a_missing_and_a_forbidden_collection_look_the_same():
         ({"$out": "x"}, "questions can only read"),
         ({"$explode": {}}, "$setWindowFields"),  # names the stages there are
         ({"$project": {"status": 1, "total": 0}}, "not both"),
+        ({"$setWindowFields": {"output": {"n": {"$rank": {}}}}}, "exactly one field"),
+        ({"$setWindowFields": {"output": {"n": {"$locf": "$total"}}}}, "needs a sortBy"),
     ],
 )
 def test_reasons_help_the_model(stage: dict[str, Any], expected: str):

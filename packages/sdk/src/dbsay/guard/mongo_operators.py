@@ -109,6 +109,7 @@ ACCUMULATORS = ADDING | _names(
     " $median $mergeObjects $min $minN $percentile $push $top $topN"
 )
 RANKS = frozenset({"$rank", "$denseRank", "$documentNumber"})
+ORDERED = _names("$derivative $expMovingAvg $integral $linearFill $locf $shift")
 WINDOW = (
     ACCUMULATORS
     | RANKS

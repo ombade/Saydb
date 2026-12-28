@@ -10,7 +10,7 @@ from dbsay.tools.glossary_lookup import lookup_glossary
 from dbsay.tools.pattern_library import Pattern, find_patterns, load_patterns
 from dbsay.tools.schema_lookup import SchemaCatalog, TableDetails, lookup_schema
 from dbsay.tools.search import Ranker, keyword_rank
-from dbsay.tools.validate_tool import validate_sql
+from dbsay.tools.validate_tool import validate_pipeline, validate_sql
 
 __all__ = [
     "GlossaryTerm",
@@ -27,6 +27,7 @@ __all__ = [
     "load_patterns",
     "lookup_glossary",
     "lookup_schema",
+    "validate_pipeline",
     "validate_sql",
 ]
 
@@ -39,12 +40,13 @@ def build_toolbox(
     rank_patterns: Ranker = keyword_rank,
 ) -> Toolbox:
     """All five tools for one caller. `glossary` has to be limited to what the caller may see."""
+    is_mongodb = context.dialect == "mongodb"
     return Toolbox(
         [
-            validate_sql(context),
+            validate_pipeline(context) if is_mongodb else validate_sql(context),
             lookup_schema(context, catalog),
-            lookup_glossary(glossary),
+            lookup_glossary(glossary, context.dialect),
             dialect_help(context.dialect),
-            find_patterns(rank=rank_patterns),
+            find_patterns(rank=rank_patterns, dialect=context.dialect),
         ]
     )

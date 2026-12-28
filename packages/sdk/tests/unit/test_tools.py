@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterator, Mapping
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -34,6 +35,7 @@ from dbsay.tools import (
     validate_sql,
 )
 from dbsay.tools.dialect_helper import load_dialect_help
+from mongo_examples import example_context
 
 pytestmark = pytest.mark.unit
 
@@ -388,6 +390,65 @@ def test_every_example_passes_the_guard_on_the_made_up_tables(dialect: Dialect, 
     """Here the keys are the ones the examples assume, so the double counting check has a say."""
     decision = check(sql, shop(dialect))
     assert decision.ok, decision.reasons
+
+
+MONGO_EXAMPLES = {
+    **{entry.topic: entry.sql for entry in load_dialect_help("mongodb")},
+    **{f"pattern-{pattern.name}": pattern.sql for pattern in load_patterns("mongodb")},
+}
+
+
+@pytest.mark.parametrize("name", MONGO_EXAMPLES)
+def test_every_mongodb_example_passes_the_guard(name: str):
+    decision = check(MONGO_EXAMPLES[name], example_context())
+    assert decision.ok, decision.reasons
+
+
+@pytest.mark.parametrize(
+    ("asked", "topic"),
+    [
+        ("group by month", "date truncation"),
+        ("join two collections", "join by reference"),
+        ("unwind array", "arrays: one document per element"),
+        ("elemMatch", "arrays: several conditions on one element"),
+        ("median", "percentiles"),
+        ("ILIKE", "case-insensitive match"),
+        ("left join", "keep documents without a match"),
+        ("null or missing", "missing and null"),
+    ],
+)
+def test_mongodb_topics_are_found(asked: str, topic: str):
+    result = dialect_help("mongodb").run(json.dumps({"topic": asked}))
+    assert f"\n\n{topic}:" in result
+    assert "made-up collections" in result
+
+
+OPEN_ORDER = GlossaryTerm(
+    term="open order", definition="not shipped yet", sql_hint='{"status": "open"}'
+)
+
+
+def test_the_mongodb_toolbox():
+    context = example_context()
+    toolbox = build_toolbox(context, SimpleNamespace(table_details=lambda _: None), [OPEN_ORDER])
+    assert [spec.name for spec in toolbox.specs] == [
+        "validate_pipeline",
+        "lookup_schema",
+        "lookup_glossary",
+        "dialect_help",
+        "find_patterns",
+    ]
+
+    def call(name: str, **arguments: Any) -> str:
+        return toolbox.run(ToolCall(id="1", name=name, arguments=json.dumps(arguments)))
+
+    count = [{"$count": "n"}]
+    assert call("validate_pipeline", collection="orders", pipeline=count).startswith("ok:")
+    wrong = call("validate_pipeline", collection="orders", pipeline=[{"$sort": {"fee": 1}}])
+    assert wrong.startswith("rejected by rule column")
+    assert "send a json object with" in call("validate_pipeline", collection="orders").lower()
+    assert 'in a pipeline: {"status": "open"}' in call("lookup_glossary", term="open order")
+    assert "$topN" in call("find_patterns", need="top 3 per category")
 
 
 def test_the_made_up_tables_can_catch_double_counting():

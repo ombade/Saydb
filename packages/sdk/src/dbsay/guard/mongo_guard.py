@@ -27,6 +27,7 @@ from dbsay.guard.mongo_operators import (
     ACCUMULATOR_ARGUMENTS,
     ACCUMULATORS,
     ADDING,
+    ORDERED,
     RANKS,
     WINDOW,
     WRITING,
@@ -284,6 +285,7 @@ class _Walker:
         for path, value in as_object(checked["output"], "output").items():
             operators = dict(as_object(value, "a window field"))
             _window_bounds(operators.pop("window", None))
+            _needs_order(operators, checked.get("sortBy", {}))
             found = _accumulated(operators, scope, WINDOW)
             shape = change(shape, _new_path(path), lambda _, found=found: found)  # type: ignore[misc]
         return given, shape
@@ -511,6 +513,15 @@ def _adds_once(name: str, value: object, found: Shape) -> None:
             " Group by the document's _id first and keep the value with $first,"
             " or add it up before that stage",
         )
+
+
+def _needs_order(operators: Mapping[str, Any], order: Mapping[str, Any]) -> None:
+    """The server refuses these too, but its error wouldn't reach the model."""
+    for name in operators:
+        if name in RANKS and len(order) != 1:
+            raise Rejected("value", f"{name} needs a sortBy with exactly one field")
+        if name in ORDERED and not order:
+            raise Rejected("value", f"{name} needs a sortBy")
 
 
 def _known_unit(options: Mapping[str, Any]) -> None:
