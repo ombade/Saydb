@@ -1,7 +1,8 @@
 """The guard for MongoDB pipelines (LLD 22, PRD 11.1).
 
-A query is JSON: `{"collection": "orders", "pipeline": [...]}`. Every stage, operator, collection
-and field in it has to be known, in sub-pipelines too. Anything else is refused.
+A query is JSON: `{"collection": "orders", "pipeline": [...]}`; mongo_writes.py has changes.
+Every stage, operator, collection and field in it has to be known, in sub-pipelines too. Anything
+else is refused.
 """
 
 import json
@@ -46,7 +47,7 @@ from dbsay.guard.mongo_shape import (
     typed,
     without,
 )
-from dbsay.guard.mongo_values import Json, is_wrapped, literal_type, parse
+from dbsay.guard.mongo_values import Json, is_wrapped, literal_type
 from dbsay.models import TableRef
 
 MAX_BYTES = 20 * 1024
@@ -58,10 +59,10 @@ UNITS = {"year", "quarter", "month", "week", "day", "hour", "minute", "second", 
 Stage = tuple[Json, Shape]  # the stage as it will run, and the documents it gives
 
 
-def check_pipeline(text: str, context: GuardContext, version: str) -> GuardedQuery:
+def check_pipeline(given: Json, context: GuardContext, version: str) -> GuardedQuery:
     """Raises Rejected. The query in the result is written out again from what was checked."""
     names = ("collection", "pipeline")
-    query = arguments(parse(text, MAX_BYTES), "the query", names, names)
+    query = arguments(given, "the query", names, names)
     walker = _Walker(context)
     source = walker.collection(query["collection"])
     pipeline, _ = walker.pipeline(query["pipeline"], Scope(walker.shape(source)))
@@ -75,6 +76,13 @@ def check_pipeline(text: str, context: GuardContext, version: str) -> GuardedQue
         language="mongo_pipeline",
         dialect="mongodb",
     )
+
+
+def known_collection(name: object, context: GuardContext) -> tuple[TableRef, Shape]:
+    """The collection and its documents. Raises Rejected if the caller may not use it."""
+    walker = _Walker(context)
+    found = walker.collection(name)
+    return found, walker.shape(found)
 
 
 def write_out(query: Mapping[str, Any]) -> str:

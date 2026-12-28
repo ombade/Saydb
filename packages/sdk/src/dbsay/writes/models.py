@@ -64,7 +64,7 @@ class WriteOutcome(Frozen):
 
     `transaction_id` is stored before COMMIT. For a request stuck in `executing`,
     `select txid_status(<transaction_id>)` on the database says whether it was committed. With no
-    transaction id it never reached COMMIT.
+    transaction id it never reached COMMIT. On MongoDB it is the id of the session (LLD 22.5).
     """
 
     affected_rows: int | None = None

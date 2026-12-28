@@ -19,6 +19,7 @@ from dbsay.guard import GuardedQuery
 
 if TYPE_CHECKING:
     from pymongo import MongoClient
+    from pymongo.synchronous.client_session import ClientSession
 
     Client = MongoClient[dict[str, Any]]
 
@@ -37,24 +38,8 @@ def check_is_read(guarded: GuardedQuery) -> None:
 
 def run_pipeline(client: "Client", guarded: GuardedQuery, limits: ReadLimits) -> ReadResult:
     """Raises QueryTimeout, or QueryFailed with the kind of error and none of the server's text."""
-    check_is_read(guarded)
-    query = json.loads(guarded.sql)
     started = time.monotonic()
-    found: list[dict[str, Any]] | DbSayError
-    try:
-        # One limit for the whole read. The driver sends what is left of it as maxTimeMS and stops
-        # waiting when it is over, also when the server doesn't answer any more.
-        with (
-            pymongo.timeout(limits.statement_timeout_ms / 1000),
-            client[guarded.default_schema][query["collection"]].aggregate(
-                decode(query["pipeline"]), allowDiskUse=False
-            ) as cursor,
-        ):
-            found = list(islice(cursor, limits.row_cap + 1))
-    except (PyMongoError, BSONError) as error:
-        found = _translate(error, limits)
-    if isinstance(found, DbSayError):
-        raise found  # not in the except block, which would attach the server's own text
+    found = fetch(client, guarded, limits)
     columns, rows = flatten(found[: limits.row_cap])
     return ReadResult(
         columns=columns,
@@ -62,6 +47,33 @@ def run_pipeline(client: "Client", guarded: GuardedQuery, limits: ReadLimits) ->
         truncated=len(found) > limits.row_cap,
         elapsed_ms=(time.monotonic() - started) * 1000,
     )
+
+
+def fetch(
+    client: "Client",
+    guarded: GuardedQuery,
+    limits: ReadLimits,
+    session: "ClientSession | None" = None,
+) -> list[dict[str, Any]]:
+    """The documents as the driver gives them, one more than the row cap if there are more."""
+    check_is_read(guarded)
+    query = json.loads(guarded.sql)
+    found: list[dict[str, Any]] | DbSayError
+    try:
+        # One limit for the whole read. The driver sends what is left of it as maxTimeMS and stops
+        # waiting when it is over, also when the server doesn't answer any more.
+        with (
+            pymongo.timeout(limits.statement_timeout_ms / 1000),
+            client[guarded.default_schema][query["collection"]].aggregate(
+                decode(query["pipeline"]), session=session, allowDiskUse=False
+            ) as cursor,
+        ):
+            found = list(islice(cursor, limits.row_cap + 1))
+    except (PyMongoError, BSONError) as error:
+        found = _translate(error, limits)
+    if isinstance(found, DbSayError):
+        raise found  # not in the except block, which would attach the server's own text
+    return found
 
 
 def explain_pipeline(client: "Client", guarded: GuardedQuery, limits: ReadLimits) -> ExplainResult:

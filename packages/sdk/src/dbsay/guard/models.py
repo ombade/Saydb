@@ -44,7 +44,8 @@ class GuardContext:
 class GuardedQuery:
     """A query that passed the guard. Only the guard makes them; dataclasses.replace() fails.
 
-    For MongoDB `sql` holds JSON: `{"collection": "orders", "pipeline": [...]}`.
+    For MongoDB `sql` holds JSON: `{"collection": "orders", "pipeline": [...]}`, or a change with
+    `update_many`, `delete_many` or `insert_many` in place of the pipeline.
     """
 
     sql: str

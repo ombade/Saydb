@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 9 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 10 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1416,10 +1416,11 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. `adapters/mongodb/read.py` and `flatten.py`, and `DbSay.connect()` now takes `mongodb://` and `mongodb+srv://`. A test goes from connect through ingestion to an answer on the shop, with a scripted model. The time limit is a deadline on the client as well as on the server: a server that accepts the connection and then says nothing is given up on. Found while testing: a guarded pipeline can still fail on the server when a field has several types. `$year` on `orders.placed_at`, which is text in some orders, only gives `Location5157904`, so such errors now carry a hint. They are not sent back to the model for another try. Decided outside the LLD (now section 22.4): arrays stay one value; over 500 columns sub-documents stay whole. Not done: PRD 11.1 wants the validate tool to run explain and warn when a `$lookup` has no index on the joined field. That tool doesn't run explain for SQL either. Writes answer "not supported yet" until P5-09. 12 new unit and 14 new integration tests.
 
 ### P5-09 · Writes in transactions
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P5-08
 - **Done when:** race and double-execute tests pass on MongoDB.
+- **Notes:** 29 Dec 2026. `guard/mongo_writes.py` and `adapters/mongodb/writes.py`; the model proposes changes through `submit_pipeline` only when the connection has a write credential. The flow, the states and the store are unchanged. Race tests: documents that leave, join, swap, are deleted or get another type of id between preview and execution; a change by another session after the comparison; a document held by another transaction. Six threads executing one request change the document once. A commit whose answer is lost leaves the request in `executing`, and running it again does nothing. The stored id is that of the session, because MongoDB has no `txid_status` (LLD 22.5 says how to look it up). Decided outside the LLD: only fields and types the collection already has; no fields inside arrays, so "mark item 2 as sent" is answered with cannot_answer for now. 65 safety cases, all as labelled; 97% branch coverage of the guard module, 92% of the adapter module. 93 new unit and 23 new integration tests. The write prompt has not been seen by a real model.
 
 ### P5-10 · MongoDB evals
 - **Status:** todo

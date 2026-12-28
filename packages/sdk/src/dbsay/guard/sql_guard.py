@@ -6,7 +6,7 @@ from sqlglot.errors import UnsupportedError
 from dbsay.guard import mysql, rules
 from dbsay.guard.fanout import find_fanout
 from dbsay.guard.models import GUARD_TOKEN, GuardContext, GuardDecision, GuardedQuery, Rejected
-from dbsay.guard.mongo_guard import check_pipeline
+from dbsay.guard.mongo_writes import check_query
 from dbsay.guard.rewrite import cap_rows
 from dbsay.guard.writes import check_write
 from dbsay.models import Dialect
@@ -17,7 +17,7 @@ GUARD_VERSION = "0.4.0"
 def check(sql: str, context: GuardContext) -> GuardDecision:
     """Check one statement. Never raises for bad SQL; the decision says what's wrong.
 
-    On MongoDB `sql` is a pipeline, written as JSON (mongo_guard.py).
+    On MongoDB `sql` is a pipeline or a change, written as JSON (mongo_writes.py).
 
     The SQL in the result is written out again from the checked syntax tree, without comments.
     The database therefore runs what was checked, even where it would read the original text
@@ -25,7 +25,7 @@ def check(sql: str, context: GuardContext) -> GuardDecision:
     """
     try:
         if context.dialect == "mongodb":
-            guarded = check_pipeline(sql, context, GUARD_VERSION)
+            guarded = check_query(sql, context, GUARD_VERSION)
         else:
             guarded = _check(sql, context)
         return GuardDecision(ok=True, guarded=guarded)

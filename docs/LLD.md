@@ -879,7 +879,7 @@ The idempotency key is checked by the compare-and-set on `approved -> executing`
 
 ### 11.4 Unknown outcomes and limits
 
-If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved. No stored id means it never got to COMMIT.
+If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved; for MongoDB see 22.5. No stored id means it never got to COMMIT.
 
 Known limits:
 - Ids are compared, not values. `set amount = amount * 2` uses the amount at execution time.
@@ -1396,3 +1396,38 @@ flatten the first row_cap
 - No type of the driver leaves the adapter: an ObjectId becomes text, a Decimal128 a Decimal.
 - `explain` returns the plan without the parts that name the server. MongoDB gives no row estimate or cost.
 - `open_adapter` checks MongoDB strings with the guard of section 12.1. A connection id leaves out the password, the options and the order of the servers.
+
+### 22.5 Writes
+
+The flow of section 11 is the same. A change is JSON like a pipeline, with the method in its place:
+
+```
+{"collection": "orders", "update_many": {"filter": {...}, "update": {"$set": {"status": "paid"}}}}
+{"collection": "orders", "delete_many": {"filter": {...}}}
+{"collection": "orders", "insert_many": {"documents": [...]}}
+```
+
+Guard (`guard/mongo_writes.py`):
+
+- MongoDB stores whatever it is given. So a changed or inserted field has to exist in the collection already, and a value has to have a type the field has. Whole numbers and doubles mix; a field of decimals takes only decimals.
+- The filter takes what `$match` takes and can't be empty. `$$NOW` is refused: each statement gets a new time, so the change could pick other documents than the comparison before it.
+- Updates have `$set`, `$unset`, `$inc` and `$mul`, which the preview can calculate. Not `_id`, not a field inside an array, and not a whole sub-document, which would drop the fields that aren't named.
+- Views and time-series collections can't be changed. Their ids aren't unique.
+
+Preview: the filter goes through the guard as a pipeline and runs on the read credential. The hash covers the BSON of each `_id`, so an ObjectId and the same text are different. Masking is as in section 11.2; an array or sub-document only shows its size.
+
+Execute (`adapters/mongodb/writes.py`), on the primary:
+
+```
+start_session; start_transaction(read concern snapshot, write concern majority)
+aggregate(filter, _id)      -- hash differs from the approved one: abort, "changed since the preview"
+update_many | delete_many | insert_many
+matched, deleted or inserted count == preview count, or abort
+store the session id in the request
+commit
+```
+
+- Nothing is locked first, unlike section 11.3. If another session changes one of the documents after the snapshot, the server refuses the change with a write conflict. A document that starts to match after the snapshot isn't in it, so it isn't touched. `lock_timeout_ms` isn't used: MongoDB reports the conflict at once.
+- Transactions need a replica set or a sharded cluster. On a single server the preview raises `WritesDisabled`.
+- The commit counts as refused only if the server says so. A timeout, a lost connection or a write concern that wasn't met is `WriteOutcomeUnknown`. MongoDB has no `txid_status`. For a stuck request look for the stored id on the primary: `db.getSiblingDB("config").transactions.findOne({"_id.id": UUID("<stored id>")})`. `state: "committed"` means it was saved. The server removes these entries after about 30 minutes, so nothing found later says nothing.
+- Known limit: Atlas triggers can't be seen from the database, so the preview doesn't list them.

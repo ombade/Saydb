@@ -160,12 +160,12 @@ def test_the_registry_checks_every_mongodb_connection_string():
             open_adapter(read, write, LOCAL)
 
 
-def test_writes_are_not_there_yet():
-    adapter = open_adapter(dsn(), dsn("write"), LOCAL)
+def test_writes_need_a_write_credential(adapter: DatabaseAdapter):
     assert not adapter.writes_enabled
     context = GuardContext(tables={}, dialect="mongodb")
-    with pytest.raises(WritesDisabled, match="not supported"):
+    with pytest.raises(WritesDisabled, match="no write credential"):
         adapter.preview_write(guarded("orders", {"$limit": 1}), context, WriteLimits())
+    assert open_adapter(dsn(), dsn("write"), LOCAL).writes_enabled
 
 
 def test_a_connection_id_ignores_the_password_and_the_order_of_servers():

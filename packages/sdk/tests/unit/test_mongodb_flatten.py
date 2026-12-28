@@ -24,7 +24,10 @@ def test_nested_fields_become_dotted_columns():
 
 
 def test_a_missing_field_is_none_and_its_column_stays_with_its_siblings():
-    documents = [{"customer": {"name": "Asha"}, "total": 5}, {"customer": {"email": "x"}}]
+    documents: list[dict[str, Any]] = [
+        {"customer": {"name": "Asha"}, "total": 5},
+        {"customer": {"email": "x"}},
+    ]
     assert flatten(documents) == (
         ("customer.name", "customer.email", "total"),
         [("Asha", None, 5), (None, "x", None)],
@@ -32,14 +35,16 @@ def test_a_missing_field_is_none_and_its_column_stays_with_its_siblings():
 
 
 def test_a_null_sub_document_adds_no_column():
-    assert flatten([{"address": None}, {"address": {"city": "Pune"}}]) == (
+    documents: list[dict[str, Any]] = [{"address": None}, {"address": {"city": "Pune"}}]
+    assert flatten(documents) == (
         ("address.city",),
         [(None,), ("Pune",)],
     )
 
 
 def test_a_field_that_is_a_value_here_and_a_document_there_keeps_both():
-    assert flatten([{"address": "Pune"}, {"address": {"city": "Pune"}}]) == (
+    documents: list[dict[str, Any]] = [{"address": "Pune"}, {"address": {"city": "Pune"}}]
+    assert flatten(documents) == (
         ("address", "address.city"),
         [("Pune", None), (None, "Pune")],
     )

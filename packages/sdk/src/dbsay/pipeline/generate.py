@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from dbsay.errors import BudgetExceeded, GenerationFailed
 from dbsay.guard import GuardContext, GuardedQuery, check
-from dbsay.guard.mongo_query import write_query
+from dbsay.guard.mongo_query import write_change, write_query
 from dbsay.llm import LLMClient, LLMResponse, Message, QuestionBudget, ToolCall, ToolSpec
 from dbsay.models import Dialect, Frozen, GlossaryTerm, TableRef
 from dbsay.prompts import Prompt, load_prompt
@@ -183,6 +183,64 @@ class DirectPipelineReply(BaseModel):
         return write_query(self.collection, self.pipeline) if self.collection.strip() else ""
 
 
+class _Filtered(BaseModel):
+    filter: dict[str, Any] = Field(description="Which documents, as in $match")
+
+
+class _Update(_Filtered):
+    update: dict[str, Any] = Field(description="$set, $unset, $inc or $mul with fields and values")
+
+
+class _Insert(BaseModel):
+    documents: list[dict[str, Any]] = Field(description="The new documents")
+
+
+class _Changes(BaseModel):
+    """What MongoDB submissions have besides a pipeline if writes are on."""
+
+    update_many: _Update | None = Field(
+        default=None, description="Only if the user asks to change documents"
+    )
+    delete_many: _Filtered | None = Field(
+        default=None, description="Only if the user asks to remove documents"
+    )
+    insert_many: _Insert | None = Field(
+        default=None, description="Only if the user asks to add documents"
+    )
+
+    def text(self, collection: str, pipeline: list[dict[str, Any]]) -> str:
+        """The query. With both a pipeline and a change the guard says to choose."""
+        given: dict[str, Any] = {
+            name: value.model_dump()
+            for name in ("update_many", "delete_many", "insert_many")
+            if (value := getattr(self, name)) is not None
+        }
+        if not given:
+            return write_query(collection, pipeline)
+        if pipeline:
+            given["pipeline"] = pipeline
+        return write_change(collection, given)
+
+
+STAGES_OR_CHANGE = f"{STAGES}. Leave it empty if you fill in a change"
+
+
+class ChangeSubmission(PipelineSubmission, _Changes):
+    pipeline: list[dict[str, Any]] = Field(default_factory=list, description=STAGES_OR_CHANGE)
+
+    @property
+    def query(self) -> str:
+        return self.text(self.collection, self.pipeline)
+
+
+class DirectChangeReply(DirectPipelineReply, _Changes):
+    pipeline: list[dict[str, Any]] = Field(default_factory=list, description=STAGES_OR_CHANGE)
+
+    @property
+    def query(self) -> str:
+        return self.text(self.collection, self.pipeline) if self.collection.strip() else ""
+
+
 WRITE_SQL = "One complete SELECT, or one INSERT, UPDATE or DELETE if the user asks to change data"
 
 
@@ -212,6 +270,11 @@ SUBMIT_PIPELINE = ToolSpec(
     name="submit_pipeline",
     description=SUBMIT_DESCRIPTION,
     parameters=json_schema(PipelineSubmission),
+)
+SUBMIT_CHANGE = ToolSpec(
+    name="submit_pipeline",
+    description=SUBMIT_DESCRIPTION,
+    parameters=json_schema(ChangeSubmission),
 )
 
 
@@ -249,11 +312,14 @@ WRITE_SQL_FORM = _Form("generate_system", SUBMIT_WRITE, WriteSubmission, DirectW
 PIPELINE_FORM = _Form(
     "generate_pipeline", SUBMIT_PIPELINE, PipelineSubmission, DirectPipelineReply, "Pipeline"
 )
+CHANGE_FORM = _Form(
+    "generate_pipeline", SUBMIT_CHANGE, ChangeSubmission, DirectChangeReply, "Pipeline"
+)
 
 
 def _form(context: GuardContext) -> _Form:
     if context.dialect == "mongodb":
-        return PIPELINE_FORM
+        return CHANGE_FORM if _writes(context) else PIPELINE_FORM
     return WRITE_SQL_FORM if _writes(context) else READ_SQL_FORM
 
 

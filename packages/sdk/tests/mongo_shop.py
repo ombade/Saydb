@@ -3,7 +3,7 @@
 import json
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from dbsay.guard import GuardContext, GuardDecision, check
 from dbsay.guard.fanout import KeyFacts
@@ -19,7 +19,11 @@ def shop_tables() -> tuple[RawTable, ...]:
 
 
 @cache
-def shop_context(denied: tuple[str, ...] = (), row_cap: int = 1_000) -> GuardContext:
+def shop_context(
+    denied: tuple[str, ...] = (),
+    row_cap: int = 1_000,
+    mode: Literal["read_only", "read_write"] = "read_only",
+) -> GuardContext:
     tables = shop_tables()
     return GuardContext(
         tables={
@@ -30,6 +34,8 @@ def shop_context(denied: tuple[str, ...] = (), row_cap: int = 1_000) -> GuardCon
         default_schema="shop",
         row_cap=row_cap,
         dialect="mongodb",
+        mode=mode,
+        primary_keys={table.ref: table.primary_key for table in tables},
         key_facts=KeyFacts.from_tables(tables),
     )
 
@@ -46,4 +52,5 @@ def read_cases(file: str = "mongo_cases.jsonl") -> list[dict[str, Any]]:
 def check_case(case: dict[str, Any]) -> GuardDecision:
     query = case["query"]
     text = query if isinstance(query, str) else json.dumps(query)
-    return check(text, shop_context(tuple(case.get("denied_collections", ()))))
+    denied = tuple(case.get("denied_collections", ()))
+    return check(text, shop_context(denied, mode=case.get("mode", "read_only")))

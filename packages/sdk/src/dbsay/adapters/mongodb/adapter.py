@@ -11,6 +11,7 @@ from dbsay.adapters.mongodb.introspect import MongoValueReader, introspect_mongo
 from dbsay.adapters.mongodb.overlaps import MongoOverlapReader
 from dbsay.adapters.mongodb.privileges import SYSTEM_DATABASES, check_mongodb
 from dbsay.adapters.mongodb.read import check_is_read, explain_pipeline, run_pipeline
+from dbsay.adapters.mongodb.writes import check_is_change, preview_change, run_change
 from dbsay.adapters.sql.privileges import PrivilegeReport
 from dbsay.errors import ConfigError, QueryFailed, WritesDisabled
 from dbsay.guard import GuardContext, GuardedQuery
@@ -23,8 +24,6 @@ if TYPE_CHECKING:
     Client = MongoClient[dict[str, Any]]
 
 Connect = Callable[[], "Client"]
-
-NO_WRITES = "writes on MongoDB are not supported yet"
 
 
 class MongoDBSource:
@@ -59,7 +58,7 @@ class MongoDBAdapter:
 
     @property
     def writes_enabled(self) -> bool:
-        return False
+        return self._write is not None
 
     def check_connection(self) -> ConnectionInfo:
         with closing(self._read()) as client:
@@ -93,7 +92,10 @@ class MongoDBAdapter:
     def preview_write(
         self, guarded: GuardedQuery, context: GuardContext, limits: WriteLimits
     ) -> tuple[WritePreview, str]:
-        raise WritesDisabled(NO_WRITES)
+        self._write_credential()
+        check_is_change(guarded)
+        with closing(self._read()) as client:
+            return preview_change(client, guarded, context, limits)
 
     def run_write(
         self,
@@ -105,10 +107,29 @@ class MongoDBAdapter:
         limits: WriteLimits,
         before_commit: Callable[[str], None],
     ) -> str:
-        raise WritesDisabled(NO_WRITES)
+        connect = self._write_credential()
+        check_is_change(guarded)
+        with closing(connect()) as client:
+            return run_change(
+                client,
+                guarded,
+                context,
+                expected_rows=expected_rows,
+                expected_ids=expected_ids,
+                limits=limits,
+                before_commit=before_commit,
+            )
 
     def close(self) -> None:
         """Nothing is kept open between calls."""
+
+    def _write_credential(self) -> Connect:
+        if self._write is None:
+            raise WritesDisabled(
+                "writes are turned off, because this connection has no write credential",
+                hint="Set a write DSN that uses its own database user.",
+            )
+        return self._write
 
 
 def _command(client: "Client", name: Literal["connectionStatus", "buildInfo"]) -> dict[str, Any]:

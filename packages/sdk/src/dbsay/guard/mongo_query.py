@@ -12,6 +12,12 @@ def write_query(collection: str, pipeline: Sequence[Mapping[str, Any]]) -> str:
     return f'{{"collection": {_text(collection)}, "pipeline": {listed}}}'
 
 
+def write_change(collection: str, changes: Mapping[str, Any]) -> str:
+    """One change, such as `{"delete_many": {"filter": {...}}}`. The guard refuses several."""
+    parts = "".join(f',\n  "{method}": {_text(given)}' for method, given in changes.items())
+    return f'{{"collection": {_text(collection)}{parts}}}'
+
+
 def _text(value: object) -> str:
     # The order of keys stays: $sort reads it.
     return json.dumps(value, ensure_ascii=False)
