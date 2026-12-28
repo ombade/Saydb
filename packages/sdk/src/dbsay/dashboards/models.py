@@ -14,6 +14,7 @@ Period = Literal[
     "all", "last_7_days", "last_30_days", "last_90_days", "last_12_months", "this_month",
     "this_year", "last_year",
 ]  # fmt: skip
+ColumnName = Annotated[str, StringConstraints(max_length=200)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
 
@@ -51,7 +52,7 @@ class Chart(Strict):
     kind: ChartKind
     sql: str = Field(min_length=1, max_length=8_000)
     x: str | None = Field(default=None, max_length=200)
-    y: tuple[str, ...] = Field(default=(), max_length=6)
+    y: tuple[ColumnName, ...] = Field(default=(), max_length=6)
     series: str | None = Field(default=None, max_length=200)
     date_column: str | None = Field(default=None, max_length=300)
     format: Format = "number"

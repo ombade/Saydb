@@ -6,7 +6,7 @@ and the time, never the SQL: typed statements hold values, and admins read the a
 """
 
 import math
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from dbsay.adapters.base import ConnectionInfo, ReadLimits, ReadResult
@@ -26,7 +26,8 @@ from dbsay_api.connections.ask import stored_info, table_refs
 from dbsay_api.connections.records import get_connection
 from dbsay_api.connections.schema import visible_tables
 from dbsay_api.connections.sql_library import Run, add_to_history
-from dbsay_api.credentials import load_sealed_connection
+from dbsay_api.credentials import SealedConnection, load_sealed_connection
+from dbsay_api.databases import DatabaseOpener
 from dbsay_api.platform_db import tenant_transaction
 from dbsay_api.services import Services, databases_of
 from dbsay_api.store import PostgresStateStore
@@ -88,12 +89,20 @@ class SqlOut(BaseModel):
     warnings: list[ResultWarning]
 
 
-def run_sql(found: Services, principal: Principal, connection_id: str, sql: str) -> SqlOut:
-    """Check the statement and run it with the read credential.
+@dataclass(frozen=True)
+class Editor:
+    """One caller's read access to one connection: what a statement is checked against, and
+    what it runs with."""
 
-    Raises NotFound, IngestionIncomplete before the schema is read, SqlRefused, and what a read
-    raises: QueryFailed, QueryTimeout, ConnectionFailed, all with scrubbed messages.
-    """
+    connection_id: str
+    databases: DatabaseOpener
+    sealed: SealedConnection
+    catalog: Catalog
+    context: GuardContext
+
+
+def open_editor(found: Services, principal: Principal, connection_id: str) -> Editor:
+    """Raises NotFound, and IngestionIncomplete before the schema is read."""
     databases = databases_of(found)
     engine = engine_of(found)
     with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
@@ -105,37 +114,56 @@ def run_sql(found: Services, principal: Principal, connection_id: str, sql: str)
     version = ready_version(store, connection_id)
     catalog = Catalog(store.tables(version), store.relationships(version))
     context = editor_context(catalog, info, visible)
+    return Editor(connection_id, databases, sealed, catalog, context)
 
-    decision = check(sql, context)
+
+def run_guarded(editor: Editor, guarded: GuardedQuery) -> ReadResult:
+    """Run a checked statement with the read credential, the row cap and the time limit."""
+    limits = ReadLimits(ExecutionConfig().statement_timeout_ms, editor.context.row_cap)
+    try:
+        # The executor checks again with this same context, so the caller's tables hold there too.
+        adapter = editor.databases.open(editor.sealed, lambda: editor.context)
+        try:
+            return adapter.run_read(guarded, limits)
+        finally:
+            adapter.close()
+    except DbSayError as error:
+        raise _with_hint(error) from None
+
+
+def run_sql(found: Services, principal: Principal, connection_id: str, sql: str) -> SqlOut:
+    """Check the statement and run it with the read credential.
+
+    Raises NotFound, IngestionIncomplete before the schema is read, SqlRefused, and what a read
+    raises: QueryFailed, QueryTimeout, ConnectionFailed, all with scrubbed messages.
+    """
+    editor = open_editor(found, principal, connection_id)
+    decision = check(sql, editor.context)
     if decision.guarded is None:
         refused = SqlRefused(decision)
         details = {"outcome": "refused", "rule": refused.rule}
-        with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
-            record_audit(connection, principal, SQL_RUN, connection_id, details)
+        with tenant_transaction(
+            engine_of(found), principal.tenant_id, principal.user_id
+        ) as connection:
+            record_audit(connection, principal, SQL_RUN, editor.connection_id, details)
         raise refused
 
-    limits = ReadLimits(ExecutionConfig().statement_timeout_ms, context.row_cap)
     outcome, result = "internal_error", None
     try:
-        # The executor checks again with this same context, so the caller's tables hold there too.
-        adapter = databases.open(sealed, lambda: context)
-        try:
-            result = adapter.run_read(decision.guarded, limits)
-        finally:
-            adapter.close()
+        result = run_guarded(editor, decision.guarded)
         outcome = "ok"
     except DbSayError as error:
         outcome = error.code
-        raise _with_hint(error) from None
+        raise
     finally:
-        _record(found, principal, connection_id, sql, decision.guarded, outcome, result)
+        _record(found, principal, editor.connection_id, sql, decision.guarded, outcome, result)
     return SqlOut(
         columns=list(result.columns),
         rows=[[cell(value) for value in row] for row in result.rows],
         truncated=result.truncated,
         sql=decision.guarded.sql,
         elapsed_ms=round(result.elapsed_ms),
-        warnings=_warnings(decision.guarded, result, catalog),
+        warnings=result_warnings(decision.guarded, result, editor.catalog),
     )
 
 
@@ -174,22 +202,26 @@ def _record(
     """The audit entry, then the caller's history entry. If one can't be saved the request
     fails, so no result is shown without its audit entry. The audit entry has a transaction of
     its own, because the history entry can't be added once the connection has been removed."""
-    rows = len(result.rows) if result else None
-    elapsed_ms = round(result.elapsed_ms) if result else None
-    details = {
-        "outcome": outcome,
-        "tables": sorted(str(table) for table in guarded.tables),
-        "rows": rows,
-        "truncated": result.truncated if result else None,
-        "elapsed_ms": elapsed_ms,
-        "guard_version": guarded.guard_version,
-    }
+    details = run_details(guarded, outcome, result)
+    rows, elapsed_ms = details["rows"], details["elapsed_ms"]
     run = Run(sql=sql, outcome=outcome, row_count=rows, elapsed_ms=elapsed_ms)
     engine = engine_of(found)
     with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
         record_audit(connection, principal, SQL_RUN, connection_id, details)
     with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
         add_to_history(connection, principal, connection_id, run)
+
+
+def run_details(guarded: GuardedQuery, outcome: str, result: ReadResult | None) -> dict[str, Any]:
+    """What the audit log says about a run: never the SQL, which holds values."""
+    return {
+        "outcome": outcome,
+        "tables": sorted(str(table) for table in guarded.tables),
+        "rows": len(result.rows) if result else None,
+        "truncated": result.truncated if result else None,
+        "elapsed_ms": round(result.elapsed_ms) if result else None,
+        "guard_version": guarded.guard_version,
+    }
 
 
 def _with_hint(error: DbSayError) -> DbSayError:
@@ -200,7 +232,10 @@ def _with_hint(error: DbSayError) -> DbSayError:
     return error
 
 
-def _warnings(guarded: GuardedQuery, result: ReadResult, catalog: Catalog) -> list[ResultWarning]:
+def result_warnings(
+    guarded: GuardedQuery, result: ReadResult, catalog: Catalog
+) -> list[ResultWarning]:
+    """The result checks of LLD 9.8, as advice."""
     try:
         return check_result(
             guarded,

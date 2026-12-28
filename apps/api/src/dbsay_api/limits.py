@@ -11,7 +11,8 @@ Two checks run before a question:
   model calls are added from the trace when it finishes, so the question that crosses the token
   limit still completes and the next one is refused.
 
-Typed SQL has token buckets of its own and no daily budget, since it makes no model call.
+Typed SQL and the charts of dashboards have token buckets of their own and no daily budget,
+since they make no model call.
 
 The address is hashed before it becomes a Redis key. Behind a proxy, run uvicorn with
 `--proxy-headers` and `--forwarded-allow-ips` so the address is the client's, not the proxy's.
@@ -126,6 +127,22 @@ def check_sql_rate(
     if settings.demo:
         check_daily_address(
             buckets, "sql", address, settings.demo_sql_per_day_address, "SQL queries"
+        )
+
+
+def check_chart_rate(
+    buckets: TokenBuckets, settings: ApiSettings, user_id: str, address: str
+) -> None:
+    """The same for the charts of dashboards, which run several at a time."""
+    _check_minute(
+        buckets,
+        (f"chart-user:{user_id}", settings.charts_per_minute_user),
+        (f"chart-address:{_hashed(address)}", settings.charts_per_minute_address),
+        what="charts",
+    )
+    if settings.demo:
+        check_daily_address(
+            buckets, "chart", address, settings.demo_charts_per_day_address, "charts"
         )
 
 

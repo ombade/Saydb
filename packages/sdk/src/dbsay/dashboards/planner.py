@@ -27,7 +27,7 @@ from dbsay.dashboards.models import (
     Period,
 )
 from dbsay.dashboards.narrow import DATES
-from dbsay.errors import BudgetExceeded, GenerationFailed
+from dbsay.errors import BudgetExceeded, GenerationFailed, LLMUnavailable
 from dbsay.guard import GuardContext, check
 from dbsay.guard.rules import parse_single_statement
 from dbsay.llm import LLMClient, Message, QuestionBudget
@@ -75,7 +75,7 @@ class _Question(BaseModel):
     term: str | None = None
 
 
-class _Questions(BaseModel):
+class QuestionsReply(BaseModel):
     questions: list[_Question] = Field(description=f"0 to {MAX_QUESTIONS} questions")
 
 
@@ -95,7 +95,7 @@ class _LeftOut(BaseModel):
     reason: str
 
 
-class _Plan(BaseModel):
+class PlanReply(BaseModel):
     title: str
     charts: list[_Chart]
     left_out: list[_LeftOut] = Field(default_factory=list)
@@ -109,12 +109,12 @@ class _Edit(BaseModel):
     chart: _Chart | None = None
 
 
-class _Edits(BaseModel):
+class EditsReply(BaseModel):
     edits: list[_Edit]
     note: str = ""
 
 
-class _Repaired(BaseModel):
+class RepairReply(BaseModel):
     charts: list[_Chart] = Field(description="the corrected charts, in the order they were listed")
 
 
@@ -135,8 +135,8 @@ def ask_form(
         tables=_tables(known),
         glossary=_glossary(known),
     )
-    reply = client.complete([message], budget=budget, response_schema=_Questions, model=model)
-    assert isinstance(reply.parsed, _Questions)  # noqa: S101 - the client checked it
+    reply = client.complete([message], budget=budget, response_schema=QuestionsReply, model=model)
+    assert isinstance(reply.parsed, QuestionsReply)  # noqa: S101 - the client checked it
     questions = [
         question for item in reply.parsed.questions if (question := _question(item)) is not None
     ]
@@ -154,9 +154,9 @@ def plan_charts(
 ) -> DashboardPlan:
     """Raises GenerationFailed if no chart is left after the checks."""
     messages = [_system(known, calendar), Message(role="user", content=describe(request, answers))]
-    reply = client.complete(messages, budget=budget, response_schema=_Plan, model=model)
+    reply = client.complete(messages, budget=budget, response_schema=PlanReply, model=model)
     plan = reply.parsed
-    assert isinstance(plan, _Plan)  # noqa: S101 - the client checked it
+    assert isinstance(plan, PlanReply)  # noqa: S101 - the client checked it
     checked = _check_all(
         client, messages, reply.text, plan.charts[:MAX_PLANNED], known, budget, model
     )
@@ -194,8 +194,8 @@ def edit_charts(
 ) -> DashboardEdit:
     """Changes to the charts of a dashboard. Edits that name no chart of it are dropped."""
     messages = [_system(known, calendar, current), Message(role="user", content=request)]
-    reply = client.complete(messages, budget=budget, response_schema=_Edits, model=model)
-    assert isinstance(reply.parsed, _Edits)  # noqa: S101 - the client checked it
+    reply = client.complete(messages, budget=budget, response_schema=EditsReply, model=model)
+    assert isinstance(reply.parsed, EditsReply)  # noqa: S101 - the client checked it
     ids = {item.id for item in current}
     wanted = [
         item
@@ -313,10 +313,10 @@ def _check_all(
         ),
     ]
     try:
-        again = client.complete(repair, budget=budget, response_schema=_Repaired, model=model)
-    except (BudgetExceeded, GenerationFailed):
+        again = client.complete(repair, budget=budget, response_schema=RepairReply, model=model)
+    except (BudgetExceeded, GenerationFailed, LLMUnavailable):
         return results  # the charts that passed are still worth showing
-    assert isinstance(again.parsed, _Repaired)  # noqa: S101 - the client checked it
+    assert isinstance(again.parsed, RepairReply)  # noqa: S101 - the client checked it
     for index, draft in zip(broken, again.parsed.charts, strict=False):
         results[index] = _checked(draft, known.context)
     return results

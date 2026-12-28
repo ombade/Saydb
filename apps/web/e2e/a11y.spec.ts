@@ -8,6 +8,10 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 const THEMES = ["dark", "light"] as const;
 
+// Parts that arrive late fade in, and one caught halfway has too little contrast. The colours
+// they end on are the same without the fade.
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
 /** Problems in both themes, since a colour can pass in one and fail in the other. */
 async function violations(page: Page): Promise<string[]> {
   const found: string[] = [];

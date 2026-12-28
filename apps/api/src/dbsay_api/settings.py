@@ -25,6 +25,7 @@ class ApiSettings(BaseModel):
     Limits on questions: a token bucket per member and per client address (`questions_per_minute_*`,
     which is also the burst), and a daily budget per workspace (`daily_*`, reset at midnight UTC).
     Typed SQL (`sql_per_minute_*`) has buckets of its own and spends no question.
+    So do charts (`charts_per_minute_*`): opening one dashboard runs eight or more.
 
     `mode="demo"` is the public demo: jobs and database access run in this process (no Redis),
     a workspace connects only to the sample database unless `allow_byodb`, model replies are
@@ -59,6 +60,8 @@ class ApiSettings(BaseModel):
     questions_per_minute_address: int = Field(default=60, ge=1)
     sql_per_minute_user: int = Field(default=30, ge=1)
     sql_per_minute_address: int = Field(default=90, ge=1)
+    charts_per_minute_user: int = Field(default=120, ge=1)
+    charts_per_minute_address: int = Field(default=360, ge=1)
     daily_questions: int = Field(default=1_000, ge=1)
     daily_tokens: int = Field(default=5_000_000, ge=1)
     # Demo mode (LLD 21.3): one process, the sample database only, limits per address.
@@ -80,6 +83,7 @@ class ApiSettings(BaseModel):
     )
     demo_questions_per_day_address: int = Field(default=50, ge=1)
     demo_sql_per_day_address: int = Field(default=200, ge=1)
+    demo_charts_per_day_address: int = Field(default=1_000, ge=1)
     demo_samples_per_day_address: int = Field(default=5, ge=1)
     llm_cache_entries: int = Field(default=2_000, ge=1)
 

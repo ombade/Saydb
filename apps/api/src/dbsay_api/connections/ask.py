@@ -17,6 +17,7 @@ import threading
 import time
 import zoneinfo
 from collections.abc import Callable, Generator, Iterator, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from dbsay import DbSay, DbSayConfig
@@ -35,10 +36,10 @@ from dbsay_api.auth.dependencies import Principal, engine_of
 from dbsay_api.connections.records import get_connection
 from dbsay_api.connections.schema import visible_tables
 from dbsay_api.connections.threads import TurnRecord, get_thread, record_turn, start_thread, turn_of
-from dbsay_api.credentials import load_sealed_connection
+from dbsay_api.credentials import SealedConnection, load_sealed_connection
 from dbsay_api.limits import record_usage, reserve_question, utc_day
 from dbsay_api.platform_db import tenant_transaction
-from dbsay_api.services import Services
+from dbsay_api.services import Services, databases_of
 from dbsay_api.store import PostgresStateStore
 from dbsay_api.worker.remote import schema_read_context
 from dbsay_api.worker.wire import plain
@@ -54,13 +55,11 @@ Result = Answer | Clarification | Refusal | WriteProposal
 Event = tuple[str, Any]
 
 
-class AskRequest(BaseModel):
-    """Without `conversation_id` a new conversation starts; its id comes in `started`."""
+class Timezoned(BaseModel):
+    """A request that counts days in the caller's time zone."""
 
     model_config = ConfigDict(extra="forbid")
 
-    question: str = Field(min_length=1, max_length=2_000)
-    conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
     timezone: str = Field(default="UTC", max_length=64)
 
     @field_validator("timezone")
@@ -76,13 +75,36 @@ class AskRequest(BaseModel):
         return value
 
 
-def prepare_question(
-    found: Services, principal: Principal, connection_id: str, request: AskRequest
-) -> Iterator[str]:
-    """Check everything a question needs, then return its event stream.
+class AskRequest(Timezoned):
+    """Without `conversation_id` a new conversation starts; its id comes in `started`."""
 
-    Raises NotFound, IngestionIncomplete and ConfigError before the stream starts.
-    """
+    question: str = Field(min_length=1, max_length=2_000)
+    conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+@dataclass(frozen=True)
+class Access:
+    """What a caller may ask one connection."""
+
+    connection_id: str
+    sealed: SealedConnection
+    info: ConnectionInfo
+    visible: frozenset[str] | None
+
+
+@dataclass(frozen=True)
+class Asking:
+    """An SDK client for one request. `close` lets go of the customer database."""
+
+    client: DbSay
+    store: PostgresStateStore
+    close: Callable[[], None]
+
+
+def question_access(
+    found: Services, connection: Connection, principal: Principal, connection_id: str
+) -> Access:
+    """Raises ConfigError without a model, and NotFound."""
     if found.llm is None or found.llm_config is None or found.embedder is None:
         raise ConfigError(
             "the API has no model for questions",
@@ -90,29 +112,51 @@ def prepare_question(
         )
     if found.databases is None:
         raise ConfigError("the API can't reach customer databases", hint="Set DBSAY_MASTER_KEY.")
-    engine = engine_of(found)
-    with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
-        connection_row = get_connection(connection, connection_id)
-        sealed = load_sealed_connection(connection, principal.tenant_id, connection_row.id)
-        info = stored_info(connection, connection_row.id)
-        visible = visible_tables(connection, principal, connection_row.id)
-        conversation = _conversation(connection, principal, connection_row.id, request)
-    store = PostgresStateStore(engine, principal.tenant_id)
-    ready_version(store, connection_row.id)
+    found_id = get_connection(connection, connection_id).id
+    return Access(
+        connection_id=found_id,
+        sealed=load_sealed_connection(connection, principal.tenant_id, found_id),
+        info=stored_info(connection, found_id),
+        visible=visible_tables(connection, principal, found_id),
+    )
+
+
+def open_client(found: Services, principal: Principal, access: Access) -> Asking:
+    """Raises IngestionIncomplete before the schema is read. `question_access` came first, so
+    the model and the databases are there."""
+    assert found.llm_config is not None  # noqa: S101 - question_access checked it
+    store = PostgresStateStore(engine_of(found), principal.tenant_id)
+    ready_version(store, access.connection_id)
     config = DbSayConfig(read_dsn=NO_DSN, llm=found.llm_config)
-    adapter = found.databases.open(
-        sealed,
-        schema_read_context(store, connection_row.id, info, config.execution.row_cap),
+    adapter = databases_of(found).open(
+        access.sealed,
+        schema_read_context(store, access.connection_id, access.info, config.execution.row_cap),
     )
     client = DbSay(
         config,
         adapter,
-        info,
+        access.info,
         llm=found.llm,
         embedder=found.embedder,
         store=store,
-        connection_name=connection_row.id,
+        connection_name=access.connection_id,
     )
+    return Asking(client, store, adapter.close)
+
+
+def prepare_question(
+    found: Services, principal: Principal, connection_id: str, request: AskRequest
+) -> Iterator[str]:
+    """Check everything a question needs, then return its event stream.
+
+    Raises NotFound, IngestionIncomplete and ConfigError before the stream starts.
+    """
+    engine = engine_of(found)
+    with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
+        access = question_access(found, connection, principal, connection_id)
+        conversation = _conversation(connection, principal, access.connection_id, request)
+    asking = open_client(found, principal, access)
+    client, store = asking.client, asking.store
     trace_id = new_id()
     reserve_question(engine, principal.tenant_id, found.settings, utc_day(found.clock()))
 
@@ -131,7 +175,7 @@ def prepare_question(
                 conversation_id=conversation,
                 timezone=request.timezone,
                 caller=principal.user_id,
-                allowed_tables=table_refs(visible),
+                allowed_tables=table_refs(access.visible),
                 on_step=watch,
                 trace_id=trace_id,
             )
@@ -140,10 +184,10 @@ def prepare_question(
             _keep_turn(engine, principal, conversation, turn)
             return result
         finally:
-            _count_usage(found, principal, store, trace_id)
+            count_usage(found, principal, store, trace_id)
 
     started = {"trace_id": trace_id, "conversation_id": conversation}
-    return stream_events(run, started, on_close=adapter.close)
+    return stream_events(run, started, on_close=asking.close)
 
 
 def _keep_turn(engine: Engine, principal: Principal, conversation: str, turn: TurnRecord) -> None:
@@ -158,7 +202,7 @@ def _keep_turn(engine: Engine, principal: Principal, conversation: str, turn: Tu
         )
 
 
-def _count_usage(
+def count_usage(
     found: Services, principal: Principal, store: PostgresStateStore, trace_id: str
 ) -> None:
     """Add the question's tokens to today's budget. A failure here must not turn an answer into

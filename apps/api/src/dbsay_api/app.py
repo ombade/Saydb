@@ -20,6 +20,7 @@ from dbsay_api.auth.github import HttpGitHub
 from dbsay_api.auth.routes import auth_router, me_router
 from dbsay_api.connections.routes import connections_router
 from dbsay_api.conversations import conversations_router
+from dbsay_api.dashboards.routes import dashboards_router
 from dbsay_api.databases import DatabaseOpener, LocalOpener, RemoteOpener
 from dbsay_api.demo import MemoryCachedLLM, demo_router
 from dbsay_api.errors import install_error_handlers
@@ -183,6 +184,7 @@ def create_app(
     app.include_router(connections_router())
     app.include_router(jobs_router())
     app.include_router(conversations_router())
+    app.include_router(dashboards_router())
     app.include_router(writes_router())
     app.include_router(feedback_router())
     app.include_router(traces_router())

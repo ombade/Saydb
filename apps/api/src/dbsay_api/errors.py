@@ -39,6 +39,7 @@ STATUS_BY_CODE: dict[str, HTTPStatus] = {
     "sign_in_failed": HTTPStatus.BAD_REQUEST,
     "invalid_request": HTTPStatus.UNPROCESSABLE_ENTITY,
     "already_exists": HTTPStatus.CONFLICT,
+    "conflict": HTTPStatus.CONFLICT,
     "rate_limited": HTTPStatus.TOO_MANY_REQUESTS,
 }
 

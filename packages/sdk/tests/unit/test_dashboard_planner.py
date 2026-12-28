@@ -14,7 +14,7 @@ from dbsay.dashboards.planner import (
     edit_charts,
     plan_charts,
 )
-from dbsay.errors import GenerationFailed
+from dbsay.errors import GenerationFailed, LLMUnavailable
 from dbsay.guard import GuardContext
 from dbsay.llm import FakeLLMClient, QuestionBudget
 from dbsay.models import GlossaryTerm, RawColumn, RawTable, TableRef
@@ -195,3 +195,14 @@ def test_a_change_to_an_unknown_chart_is_dropped():
 
     assert changed.edits == ()
     assert changed.note == "Done."
+
+
+def test_good_charts_survive_when_the_correction_can_not_be_made():
+    bad = {**GOOD, "title": "Pay", "y": ["nothing"]}
+    first = json.dumps({"title": "Sales", "charts": [GOOD, bad]})
+    client = FakeLLMClient([first, LLMUnavailable("down")])
+
+    planned = plan_charts(client, "Sales", (), KNOWN, TODAY, QuestionBudget())
+
+    assert [chart.title for chart in planned.charts] == ["Total revenue"]
+    assert [item.title for item in planned.left_out] == ["Pay"]
