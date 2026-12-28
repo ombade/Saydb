@@ -127,10 +127,7 @@ def resolve_and_check_mongodb(
     is_srv = scheme.lower() == "mongodb+srv"
     if not is_mongodb(dsn):
         raise EgressBlocked("the connection string must start with mongodb:// or mongodb+srv://")
-    rest, _, query = rest.partition("?")
-    authority, _, database = rest.partition("/")
-    login, _, hosts = authority.rpartition("@")
-    user, _, password = login.partition(":")
+    user, password, hosts, database, query = _split(rest)
     given = _options(query)
 
     if is_srv:
@@ -161,6 +158,26 @@ def resolve_and_check_mongodb(
         auth_source=given.get("authsource") or database or "admin",
         tls=config.require_tls or asked_for_tls.lower() == "true",
     )
+
+
+def describe_mongodb(dsn: str) -> str:
+    """Where the connection string points and who logs in, without the password.
+
+    The order of the servers doesn't matter, so the text is the same for the same replica set.
+    """
+    scheme, _, rest = dsn.partition("://")
+    user, _, hosts, database, _ = _split(rest)
+    servers = ",".join(sorted(hosts.lower().split(",")))
+    return f"{scheme.lower()}|{servers}|{database}|{user}"
+
+
+def _split(rest: str) -> tuple[str, str, str, str, str]:
+    """User, password, hosts, database and options of the part after `://`, still encoded."""
+    rest, _, query = rest.partition("?")
+    authority, _, database = rest.partition("/")
+    login, _, hosts = authority.rpartition("@")
+    user, _, password = login.partition(":")
+    return user, password, hosts, database, query
 
 
 def _options(query: str) -> dict[str, str]:

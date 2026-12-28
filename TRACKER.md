@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 8 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 9 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1409,10 +1409,11 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. LLD 22.3. Prompt `generate_pipeline.v1`, tools `submit_pipeline` and `validate_pipeline`, 23 dialect notes and 11 patterns. 34 examples run on a real server; that test found that `$rank` and `$documentNumber` take exactly one sort field, which the guard now says. The field check asked for here is part of the guard since P5-05. The result checks for pipelines are here too, because a question can't run from start to finish without them. No real model has seen the prompt yet: that is P5-10.
 
 ### P5-08 · Execution and flattening
-- **Status:** doing
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-07
 - **Done when:** nested results render as dotted columns; row cap and time limit enforced.
+- **Notes:** 29 Dec 2026. `adapters/mongodb/read.py` and `flatten.py`, and `DbSay.connect()` now takes `mongodb://` and `mongodb+srv://`. A test goes from connect through ingestion to an answer on the shop, with a scripted model. The time limit is a deadline on the client as well as on the server: a server that accepts the connection and then says nothing is given up on. Found while testing: a guarded pipeline can still fail on the server when a field has several types. `$year` on `orders.placed_at`, which is text in some orders, only gives `Location5157904`, so such errors now carry a hint. They are not sent back to the model for another try. Decided outside the LLD (now section 22.4): arrays stay one value; over 500 columns sub-documents stay whole. Not done: PRD 11.1 wants the validate tool to run explain and warn when a `$lookup` has no index on the joined field. That tool doesn't run explain for SQL either. Writes answer "not supported yet" until P5-09. 12 new unit and 14 new integration tests.
 
 ### P5-09 · Writes in transactions
 - **Status:** todo

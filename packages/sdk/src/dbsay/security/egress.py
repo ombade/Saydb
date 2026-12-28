@@ -73,7 +73,9 @@ def resolve_and_check(dsn: str, config: EgressConfig, resolver: Resolver = resol
         raise EgressBlocked("the connection string has an invalid host or port") from None
     dialect = DIALECTS.get(parts.scheme)
     if dialect is None:
-        raise EgressBlocked("the connection string must start with postgresql:// or mysql://")
+        raise EgressBlocked(
+            "the connection string must start with postgresql://, mysql:// or mongodb://"
+        )
     if not (":" in host or HOST_NAME.fullmatch(host)):
         raise EgressBlocked("the connection string must name exactly one host")
     parameters = {name for name, _ in parse_qsl(parts.query, keep_blank_values=True)}

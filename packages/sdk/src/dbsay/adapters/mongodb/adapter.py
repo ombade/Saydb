@@ -6,13 +6,16 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pymongo.errors import PyMongoError
 
-from dbsay.adapters.base import ConnectionInfo
+from dbsay.adapters.base import ConnectionInfo, ExplainResult, ReadLimits, ReadResult
 from dbsay.adapters.mongodb.introspect import MongoValueReader, introspect_mongodb
 from dbsay.adapters.mongodb.overlaps import MongoOverlapReader
 from dbsay.adapters.mongodb.privileges import SYSTEM_DATABASES, check_mongodb
+from dbsay.adapters.mongodb.read import check_is_read, explain_pipeline, run_pipeline
 from dbsay.adapters.sql.privileges import PrivilegeReport
-from dbsay.errors import ConfigError, QueryFailed
+from dbsay.errors import ConfigError, QueryFailed, WritesDisabled
+from dbsay.guard import GuardContext, GuardedQuery
 from dbsay.models import Dialect, RawTable
+from dbsay.writes.models import WriteLimits, WritePreview
 
 if TYPE_CHECKING:
     from pymongo import MongoClient
@@ -20,6 +23,8 @@ if TYPE_CHECKING:
     Client = MongoClient[dict[str, Any]]
 
 Connect = Callable[[], "Client"]
+
+NO_WRITES = "writes on MongoDB are not supported yet"
 
 
 class MongoDBSource:
@@ -54,7 +59,7 @@ class MongoDBAdapter:
 
     @property
     def writes_enabled(self) -> bool:
-        return self._write is not None
+        return False
 
     def check_connection(self) -> ConnectionInfo:
         with closing(self._read()) as client:
@@ -74,6 +79,33 @@ class MongoDBAdapter:
         """`schemas` are databases; by default only the one in the connection string is read."""
         with closing(self._read()) as client:
             yield MongoDBSource(client, schemas or [self._database])
+
+    def run_read(self, guarded: GuardedQuery, limits: ReadLimits | None = None) -> ReadResult:
+        check_is_read(guarded)
+        with closing(self._read()) as client:
+            return run_pipeline(client, guarded, limits or ReadLimits())
+
+    def explain(self, guarded: GuardedQuery, limits: ReadLimits | None = None) -> ExplainResult:
+        check_is_read(guarded)
+        with closing(self._read()) as client:
+            return explain_pipeline(client, guarded, limits or ReadLimits())
+
+    def preview_write(
+        self, guarded: GuardedQuery, context: GuardContext, limits: WriteLimits
+    ) -> tuple[WritePreview, str]:
+        raise WritesDisabled(NO_WRITES)
+
+    def run_write(
+        self,
+        guarded: GuardedQuery,
+        context: GuardContext,
+        *,
+        expected_rows: int,
+        expected_ids: str,
+        limits: WriteLimits,
+        before_commit: Callable[[str], None],
+    ) -> str:
+        raise WritesDisabled(NO_WRITES)
 
     def close(self) -> None:
         """Nothing is kept open between calls."""

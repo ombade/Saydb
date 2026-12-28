@@ -1376,3 +1376,23 @@ The loop of section 9.6 is shared. A `_Form` in `generate.py` holds what differs
 - A glossary hint is any text for MongoDB, such as `orders: {"status": "paid"}`. The known collections it names decide who may see the term. A hint that names none is hidden from callers with limited access, as in SQL.
 
 Result checks (section 9.8) are in `pipeline/mongo_result_checks.py`. Two differ: too many rows are only suspicious after a `$lookup` that was unwound, because a collection's own arrays rightly give more rows than documents; and an empty total is 0 in MongoDB, so the check for empty results only finds averages, minimums and the like.
+
+### 22.4 Execution
+
+`adapters/mongodb/read.py`, with the interface of section 6.1:
+
+```
+client = one checked server, a secondary if the string names one      (section 12.1)
+with a deadline of statement_timeout_ms for the whole read:           -- pymongo.timeout
+    aggregate(decode(pipeline), allowDiskUse=False)                   -- maxTimeMS is what is left
+    fetch row_cap + 1 documents
+flatten the first row_cap
+```
+
+- The deadline also holds on the client, so a server that stops answering doesn't hold the question. Without disk use, a sort or group over 100 MB fails with a hint to narrow it.
+- An error keeps its name (`ConversionFailure`) and none of the server's text, which can quote a value. Type errors get a hint, because a date stored as text in a few orders only shows up here.
+- `flatten.py`: `{"customer": {"city": "Pune"}}` becomes the column `customer.city`, up to 8 levels. An array stays one value: opening it would add rows the query didn't return. A field missing from a document is None. Columns come in the order the fields first appear, with siblings together.
+- Documents used as maps have other fields in each row. Over 500 columns, sub-documents stay whole; if that isn't enough, each row is one column, `document`.
+- No type of the driver leaves the adapter: an ObjectId becomes text, a Decimal128 a Decimal.
+- `explain` returns the plan without the parts that name the server. MongoDB gives no row estimate or cost.
+- `open_adapter` checks MongoDB strings with the guard of section 12.1. A connection id leaves out the password, the options and the order of the servers.
