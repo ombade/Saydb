@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 10 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 12 | 11 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1423,11 +1423,12 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. `guard/mongo_writes.py` and `adapters/mongodb/writes.py`; the model proposes changes through `submit_pipeline` only when the connection has a write credential. The flow, the states and the store are unchanged. Race tests: documents that leave, join, swap, are deleted or get another type of id between preview and execution; a change by another session after the comparison; a document held by another transaction. Six threads executing one request change the document once. A commit whose answer is lost leaves the request in `executing`, and running it again does nothing. The stored id is that of the session, because MongoDB has no `txid_status` (LLD 22.5 says how to look it up). Decided outside the LLD: only fields and types the collection already has; no fields inside arrays, so "mark item 2 as sent" is answered with cannot_answer for now. 65 safety cases, all as labelled; 97% branch coverage of the guard module, 92% of the adapter module. 93 new unit and 23 new integration tests. The write prompt has not been seen by a real model.
 
 ### P5-10 · MongoDB evals
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P5-08
 - **Steps:** 40 questions with gold pipelines; normalised document comparison; report.
 - **Done when:** report in `docs/reports/phase-5.md`.
+- **Notes:** 29 Dec 2026. Commit 42cdd7f. 40 questions, 4 verified queries and 3 glossary terms in `evals/datasets/shop/`, scored by the same runner. Accuracy is not measured: evals are paused, so no real model has seen a question. A full run needs at least 77 requests and 156,000 prompt tokens. All 37 gold pipelines give the answer that `test_evals_on_shop.py` computes in Python from the generated files. With a scripted model that gives the gold pipelines the whole path scores 40/40. Search finds every collection for 37 of 37 questions, out of 9. Documents are now compared by key, with the rules for numbers and dates applied inside them. No perturbed copies yet, so K=0. 2,258 unit and 1,093 integration tests pass; coverage of guard 97.4%, security 97.3%, writes 98.3%. Mistake on the way: a unit test that expected "shop" to be unknown started a real ingestion and made one call to `gpt-oss-20b` on the free plan (1,276 tokens in, 1,550 out) while evals were paused. It can't reach a model now.
 
 ### P5-11 · API, UI and demo
 - **Status:** todo
