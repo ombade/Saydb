@@ -63,6 +63,6 @@ test("five eval questions are answered through the dashboard", async ({ page }) 
 
   await first.getByRole("link", { name: "Show trace" }).click();
   await expect(page.getByRole("heading", { name: "Trace" })).toBeVisible();
-  await expect(page.getByText("right", { exact: true })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "generate", exact: true })).toBeVisible();
+  await expect(page.getByText("Marked right", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Stages" }).getByText("Write the query")).toBeVisible();
 });
