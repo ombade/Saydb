@@ -45,7 +45,7 @@ def admin() -> Iterator[psycopg.Connection]:
         connection.rollback()
 
 
-@pytest.mark.parametrize("name", ["pagila", "sakila", "scale", "writes"])
+@pytest.mark.parametrize("name", ["pagila", "sakila", "scale", "shop", "writes"])
 def test_dataset_passes(
     check_gold: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
