@@ -5,7 +5,7 @@ description = "Ask a database questions in plain English and get checked SQL and
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
-keywords = ["text-to-sql", "postgres", "mysql", "llm"]
+keywords = ["text-to-sql", "postgres", "mysql", "mongodb", "llm"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",

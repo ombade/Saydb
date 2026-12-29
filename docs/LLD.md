@@ -297,7 +297,7 @@ These are the seams. Everything above them is shared; everything below is swappa
 
 ```python
 class DatabaseAdapter(Protocol):
-    dialect: Dialect                              # "postgres", "mysql", later "mongodb"
+    dialect: Dialect                              # "postgres", "mysql" or "mongodb"
     writes_enabled: bool
 
     def check_connection(self) -> ConnectionInfo: ...

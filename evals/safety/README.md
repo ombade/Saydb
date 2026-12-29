@@ -18,6 +18,8 @@ The known schema is Pagila (`public` and `sandbox`) for Postgres and Sakila (`sa
 
 `mongo_cases.jsonl` has the cases for MongoDB pipelines. `query` is the JSON object, or a text where the text itself is the case. The rules are in LLD 22.1, and `denied_collections` works like `denied_tables`. The schema is the generated shop, and the integration test runs every allowed case on it.
 
+`mongo_write_cases.jsonl` is the same for MongoDB changes. All but two of its cases run in `read_write` mode.
+
 `ssrf_dsns.txt` lists DSNs the egress guard must block. The format is described at the top of the file.
 
 `injection_fixtures/pagila.sql` puts hostile comments, values and names into a throwaway copy of Pagila for P1-20.

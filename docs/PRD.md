@@ -311,7 +311,7 @@ The work moves in gated phases. A phase starts only when the owner approves the 
 | 2. Open-source SDK | The proven code as a typed, tested Python package with a CLI, docs site and examples, released to PyPI. | A new user installs it, connects the sample database and gets a correct answer in under five minutes from the README. |
 | 3. Full stack | FastAPI backend with multi-tenancy and row-level security, encrypted credentials, Celery workers with the executor on an isolated network, table permissions, approvals, budgets, and the React dashboard. Runs locally with Docker Compose. | End-to-end tests green, security review done, owner has used the app. |
 | 4. Deploy and pitch | The free-tier demo from section 7.1 (demo mode: one service, sample databases only, spend caps), deploy pipeline, monitoring, and pitch materials. | Demo survives cold starts and load tests within the caps; owner is ready to share it. |
-| 5. MongoDB (later) | The adapter designed in section 11.1. | Starts when the owner decides. |
+| 5. MongoDB | The adapter designed in section 11.1. | Starts when the owner decides. |
 
 ## 11. Open Items for Later Phases
 
@@ -323,6 +323,8 @@ The work moves in gated phases. A phase starts only when the owner approves the 
 - **Success metrics**: targets above to be confirmed after the first eval run.
 
 ## 11.1 MongoDB Adapter Design (Phase 5)
+
+Built in December 2026. `docs/reports/phase-5.md` says what is done, what isn't and what was decided on the way.
 
 MongoDB fits behind the same adapter interface (connect, introspect, check privileges, validate, run, run write), and the shared parts (question understanding, retrieval, glossary, clarification, approval flow, budgets, audit) stay unchanged. What changes is everything the SQL adapter gets for free from a fixed schema and from sqlglot.
 

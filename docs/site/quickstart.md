@@ -7,13 +7,14 @@ This takes about five minutes with a database you can already reach.
 ```bash
 pip install "dbsay[cli]"          # PostgreSQL
 pip install "dbsay[cli,mysql]"    # and MySQL
+pip install "dbsay[cli,mongodb]"  # and MongoDB, from the release after 0.1.0
 ```
 
 dbsay needs Python 3.12 or later. The first `ingest()` downloads a small embedding model (about 70 MB, `BAAI/bge-small-en-v1.5`) and caches it.
 
 ## 2. Make a select-only role
 
-dbsay refuses to start with a role that can change data, unless you set `allow_insecure_read_credentials = true`. On PostgreSQL:
+dbsay refuses to start with a role that can change data, unless you set `allow_insecure_read_credentials = true`. For MongoDB see [its own page](mongodb.md#connect). On PostgreSQL:
 
 ```sql
 CREATE ROLE dbsay_read LOGIN PASSWORD '...';
