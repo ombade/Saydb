@@ -6,6 +6,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from dbsay.dashboards import FormAnswer
 from dbsay.models import Dialect, TableRef
 
 
@@ -77,6 +78,31 @@ class WriteCase(Frozen):
 class WriteDataset(Frozen):
     header: DatasetHeader
     cases: tuple[WriteCase, ...]
+
+
+class Figure(Frozen):
+    """A figure a dashboard should show, and the query that gives it. A label comes with it, such
+    as the month of a monthly revenue."""
+
+    name: str
+    sql: str
+
+
+class DashboardCase(Frozen):
+    """A request for a dashboard. `asks` is whether questions should come first. `answers` are
+    given then; without them the planner has to manage with the request alone."""
+
+    id: str
+    db: Literal["pagila"]
+    request: str
+    asks: bool
+    answers: tuple[FormAnswer, ...] = ()
+    figures: tuple[Figure, ...] = Field(min_length=1)
+
+
+class DashboardDataset(Frozen):
+    header: DatasetHeader
+    cases: tuple[DashboardCase, ...]
 
 
 class GlossaryEntry(Frozen):
