@@ -2,9 +2,9 @@
 
 import pytest
 from dbsay.guard import GuardContext
-from dbsay.models import RawColumn, RawTable, TableRef
+from dbsay.models import ColumnProfile, DistinctValues, RawColumn, RawTable, TableRef
 from dbsay.retrieval.context import estimate_tokens, schema_context
-from dbsay.tools.schema_lookup import TableDetails
+from dbsay.tools.schema_lookup import TableDetails, describe_table
 
 pytestmark = pytest.mark.unit
 
@@ -58,3 +58,21 @@ def test_the_best_table_is_described_even_if_it_is_too_long():
 def test_a_hidden_table_is_neither_described_nor_named():
     described, left_out = schema_context(TABLES, CONTEXT, 1)
     assert "secret" not in "\n".join(described + left_out)
+
+
+def test_mongodb_fields_show_their_values_as_json_and_how_often_they_occur():
+    ref = TableRef(schema="shop", name="orders")
+    column = RawColumn(name="items[].size", data_type="string", nullable=True, presence=0.35)
+    values = DistinctValues(values=("men's", 'the "big" one'), complete=True)
+    text = describe_table(
+        TableDetails(
+            table=RawTable(ref=ref, kind="collection", columns=(column,)),
+            profiles={"items[].size": ColumnProfile(pii="none", distinct=values)},
+        ),
+        GuardContext(tables={ref: {}}, dialect="mongodb"),
+    )
+    assert text.splitlines()[0] == "collection shop.orders"
+    assert text.splitlines()[-1] == (
+        "  items[].size string, in 35% of documents, "
+        r'''values: "men's", "the \"big\" one"'''
+    )

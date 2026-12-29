@@ -20,12 +20,14 @@ const EXAMPLES = [
 ];
 
 const isRead = (connection: Connection) => Boolean(connection.active_version);
+/** Filters are written into a chart's SQL, and MongoDB has none. */
+const isSql = (connection: Connection) => connection.dialect !== "mongodb";
 
 /** Where a dashboard starts: a request in plain words and the database it is about. */
 export function RequestStep({ build }: { build: BuildState }) {
   const connections = useConnections();
   const all = connections.data ?? [];
-  const readable = all.filter(isRead);
+  const readable = all.filter((connection) => isRead(connection) && isSql(connection));
   const target = readable.find(({ id }) => id === build.connectionId) ?? readable[0];
   return (
     <>
@@ -95,9 +97,9 @@ function RequestForm({
             className="h-9 min-w-0 flex-1 rounded-md border border-border bg-muted px-2 text-sm sm:max-w-64 sm:flex-none"
           >
             {connections.map((connection) => (
-              <option key={connection.id} value={connection.id} disabled={!isRead(connection)}>
+              <option key={connection.id} value={connection.id} disabled={!isRead(connection) || !isSql(connection)}>
                 {connection.name}
-                {isRead(connection) ? "" : " (tables not read yet)"}
+                {whyNot(connection)}
               </option>
             ))}
           </select>
@@ -134,6 +136,13 @@ function RequestForm({
   );
 }
 
+function whyNot(connection: Connection): string {
+  if (!isSql(connection)) {
+    return " (no dashboards on MongoDB yet)";
+  }
+  return isRead(connection) ? "" : " (tables not read yet)";
+}
+
 function StartEmpty({ connectionId }: { connectionId: string }) {
   const create = useCreateDashboard();
   const navigate = useNavigate();
@@ -161,7 +170,7 @@ function StartEmpty({ connectionId }: { connectionId: string }) {
 /** No database at all, or none whose tables have been read. */
 function NothingToRead({ connections }: { connections: Connection[] }) {
   const admin = useIsAdmin();
-  const [unread] = connections;
+  const unread = connections.find(isSql);
   if (unread) {
     return (
       <div className="flex flex-col items-start gap-3">
@@ -175,7 +184,7 @@ function NothingToRead({ connections }: { connections: Connection[] }) {
   return (
     <div className="flex flex-col items-start gap-3">
       <p>
-        A dashboard needs a database, and none is connected yet.
+        A dashboard needs a SQL database, and none is connected yet.
         {admin ? "" : " An admin of this workspace can connect one."}
       </p>
       {admin ? (

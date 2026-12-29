@@ -12,7 +12,7 @@ A missing or wrong setting raises `ConfigError` with the setting's name, never i
 
 | Setting | Default | |
 | --- | --- | --- |
-| `read_dsn` | required | connection string of a select-only role |
+| `read_dsn` | required | connection string of a select-only role: `postgresql://`, `mysql://`, `mongodb://` or `mongodb+srv://` |
 | `write_dsn` | none | connection string of the write role; none means writes are off |
 | `embedding_model` | `BAAI/bge-small-en-v1.5` | runs locally with fastembed |
 | `state_path` | `~/.dbsay` | holds `state.sqlite`: schema, descriptions, traces, write requests. No passwords. |
@@ -58,7 +58,7 @@ A missing or wrong setting raises `ConfigError` with the setting's name, never i
 | `describe_batch_tables` | 20 | tables per description call |
 | `sample_distinct_values` | true | sample values of short text columns; never personal columns |
 | `max_distinct_values` | 25 | |
-| `include_schemas` | all | for example `["public", "sales"]` |
+| `include_schemas` | all; on MongoDB the one in `read_dsn` | for example `["public", "sales"]`; on MongoDB these are databases |
 | `exclude_schemas` | system schemas | |
 
 ## `[retrieval]`

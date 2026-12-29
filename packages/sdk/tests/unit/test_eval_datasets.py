@@ -85,6 +85,33 @@ def test_scale_mix():
         assert expected[question.tags[0]], question.id
 
 
+def test_shop_mix():
+    questions = load_dataset("shop").questions
+    assert Counter(question.tags[0] for question in questions) == {
+        "single_collection": 9,
+        "array": 8,
+        "lookup": 7,
+        "aggregate": 6,
+        "window": 2,
+        "glossary": 3,
+        "tricky": 2,
+        "incomplete": 3,
+    }
+    assert {question.dialect for question in questions} == {"mongodb"}
+    for question in questions:
+        if question.gold_sql:
+            joined = '"$lookup"' in question.gold_sql
+            assert joined == (len(question.expected_tables) > 1), question.id
+
+
+def test_shop_glossary_gives_valid_json():
+    """Its hints name the collection first, which must not end up in the pipeline."""
+    for term in load_glossary("shop"):
+        query = json.loads(term.example_sql())
+        assert term.sql_hint.startswith(f"{query['collection']}: ")
+        assert query["pipeline"][0]["$match"] == json.loads(term.sql_hint.partition(": ")[2])
+
+
 def test_write_cases_cover_every_kind():
     cases = load_write_cases().cases
     assert len(cases) == 12
@@ -117,24 +144,31 @@ def test_missing_write_cases(tmp_path: Path):
         load_write_cases("small", tmp_path)
 
 
-def test_glossary_has_every_term_the_questions_use():
-    terms = load_glossary("pagila")
-    assert 8 <= len(terms) <= 12
+@pytest.mark.parametrize(("name", "fewest"), [("pagila", 8), ("shop", 3)])
+def test_glossary_has_every_term_the_questions_use(name: str, fewest: int):
+    terms = load_glossary(name)
+    assert fewest <= len(terms) <= 12
     names = [name.lower() for term in terms for name in (term.term, *term.synonyms)]
     assert len(names) == len(set(names))
-    used = {term for question in load_dataset("pagila").questions for term in question.glossary}
+    used = {term for question in load_dataset(name).questions for term in question.glossary}
     assert used <= {term.term for term in terms}
 
 
-def test_verified_queries_are_not_eval_questions():
+@pytest.mark.parametrize(
+    ("seeded", "count", "datasets"),
+    [("pagila", 10, ("pagila", "sakila", "scale")), ("shop", 4, ("shop",))],
+)
+def test_verified_queries_are_not_eval_questions(
+    seeded: str, count: int, datasets: tuple[str, ...]
+):
     """Compares words only. P1-15 compares the embeddings."""
 
     def words(text: str) -> set[str]:
         return set(re.findall(r"[a-z0-9]+", text.lower()))
 
-    queries = load_verified_queries("pagila")
-    assert len(queries) == 10
-    for name in ("pagila", "sakila", "scale"):
+    queries = load_verified_queries(seeded)
+    assert len(queries) == count
+    for name in datasets:
         for question in load_dataset(name).questions:
             for query in queries:
                 ours, theirs = words(query.question), words(question.question)

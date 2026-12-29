@@ -44,7 +44,7 @@ export function ConnectionLayout() {
               )
             }
           >
-            {tab.label}
+            {tab.to === "sql" && connection.data.dialect === "mongodb" ? "Query" : tab.label}
           </NavLink>
         ))}
       </nav>

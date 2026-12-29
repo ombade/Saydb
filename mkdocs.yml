@@ -16,8 +16,9 @@ nav:
   - Quickstart: quickstart.md
   - Concepts:
       - How a question is answered: concepts/pipeline.md
-      - The SQL guard: concepts/guard.md
+      - The guard: concepts/guard.md
       - Writes: concepts/writes.md
+  - MongoDB: mongodb.md
   - Configuration: configuration.md
   - Command line: cli.md
   - Security model: security.md

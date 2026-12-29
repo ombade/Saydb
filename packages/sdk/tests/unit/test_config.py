@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -8,8 +9,9 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch):
-    for name in ("READ_PASSWORD", "WRITE_PASSWORD", "ADMIN_PASSWORD", "PAGILA_PORT"):
-        monkeypatch.delenv(f"DBSAY_{name}", raising=False)
+    # All of them: a machine with other databases can have any port set.
+    for name in [name for name in os.environ if name.startswith("DBSAY_")]:
+        monkeypatch.delenv(name)
 
 
 def write_env(folder: Path, *lines: str) -> Path:
@@ -28,7 +30,7 @@ def test_reads_env_file_and_hides_passwords(tmp_path: Path):
     )
     settings = load_settings(path)
     assert settings.passwords["read"] == "hunter-read"
-    assert settings.ports == {"pagila": 6000, "scale": 55433, "sakila": 53306}
+    assert settings.ports == {"pagila": 6000, "scale": 55433, "sakila": 53306, "mongo": 57017}
     assert "hunter" not in repr(settings)
 
 

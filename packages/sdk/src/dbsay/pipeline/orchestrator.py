@@ -332,7 +332,7 @@ class Pipeline:
         """Return the questions to ask first, or the planned charts (LLD 15.3).
 
         With `answers` or `skip_questions` it is always a plan. Runs no query. Raises
-        BudgetExceeded, GenerationFailed, LLMUnavailable.
+        BudgetExceeded, ConfigError on MongoDB, GenerationFailed, LLMUnavailable.
         """
 
         def work(client: LLMClient, recorder: TraceRecorder, used: QuestionBudget) -> Planned:
@@ -395,6 +395,9 @@ class Pipeline:
         trace_id: str | None,
     ) -> Planned:
         """Run a planning step with a trace, which is saved also when it raises."""
+        if self._config.dialect == "mongodb":
+            # Filters are written into a chart's SQL (ADR 0010), and a pipeline has none.
+            raise ConfigError("dashboards don't work on MongoDB yet")
         used = budget or QuestionBudget()
         recorder = TraceRecorder(used)
         trace = Trace(
@@ -663,6 +666,7 @@ class Pipeline:
                     calendar,
                     budget,
                     config.small_model,
+                    config.dialect,
                 )
                 outputs["asks"] = verdict.asks
                 outputs["assumptions"] = list(verdict.assumptions)

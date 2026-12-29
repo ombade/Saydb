@@ -11,6 +11,7 @@ from dbsay.adapters.sql.privileges import PrivilegeReport
 from dbsay.errors import EgressBlocked, InsecureCredentials, NotFound
 from dbsay.security.crypto import KeyProvider
 from dbsay.security.egress import DIALECTS
+from dbsay.security.egress_mongodb import is_mongodb
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import Connection, Engine, RowMapping, text
 
@@ -204,9 +205,14 @@ def _seal(
 
 
 def _dialect(dsn: str) -> str:
+    if is_mongodb(dsn):
+        return "mongodb"
     dialect = DIALECTS.get(urlsplit(dsn).scheme)
     if dialect is None:
-        raise EgressBlocked("the connection string must start with postgresql:// or mysql://")
+        raise EgressBlocked(
+            "the connection string must start with postgresql://, mysql://, mongodb://"
+            " or mongodb+srv://"
+        )
     return dialect
 
 

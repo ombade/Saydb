@@ -91,7 +91,7 @@ A public page that explains dbsay before asking anyone to sign in. Sections, in 
 - [ ] Features as cards that respond to hover: follow-up questions, clarifying questions, glossary and verified queries, writes with preview and approval, roles and table permissions, audit log and traces.
 - [ ] Dashboards get their own section here, with a live sample to hover over, once they work.
 - [ ] Safety: select-only role, every query checked by the guard, rows never sent to the model, personal data never sampled, writes only after approval.
-- [ ] Supported databases: PostgreSQL and MySQL. MongoDB is not listed until it works.
+- [ ] Supported databases: PostgreSQL, MySQL and MongoDB. Dashboards need one of the first two.
 - [ ] Last section, the Python SDK: open source under Apache-2.0, `pip install "dbsay[cli]"` with a copy button, the short example from the root README in Python and shell tabs, and links to the quickstart and GitHub. Say that 0.1.0 is an alpha and needs Python 3.12 or later.
 - [ ] Footer: docs, GitHub, security policy, licence.
 
@@ -177,7 +177,7 @@ Today: the Schema tab lists tables and links as text. A question about the struc
 
 Someone types "Build a dashboard for the CEO with an overview of sales". The app asks a few questions, then builds an interactive dashboard from their database that they can edit, in the spirit of Power BI.
 
-The PRD has them in scope since 28 Dec 2026 (ADR 0008). The design is in `docs/LLD.md`, section 15.3.
+The PRD has them in scope since 28 Dec 2026 (ADR 0010). The design is in `docs/LLD.md`, section 15.3.
 
 Agreed with the owner on 28 Dec 2026, by interview. Where the lists below say otherwise, this wins:
 

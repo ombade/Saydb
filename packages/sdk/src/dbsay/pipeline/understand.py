@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from dbsay.llm import LLMClient, QuestionBudget
-from dbsay.models import Frozen, GlossaryTerm, TableRecord, Turn
+from dbsay.models import Dialect, Frozen, GlossaryTerm, TableRecord, Turn
 from dbsay.prompts import load_prompt
 from dbsay.security.untrusted import one_line, wrap_untrusted
 from dbsay.tools.glossary_lookup import describe_term
@@ -71,9 +71,10 @@ def check_completeness(
     calendar: Calendar,
     budget: QuestionBudget,
     model: str | None = None,
+    dialect: Dialect = "postgres",
 ) -> Verdict:
     """Ask a model whether the question is clear. `tables` are those search found for it."""
-    terms = "\n".join(map(describe_term, glossary))
+    terms = "\n".join(describe_term(term, dialect) for term in glossary)
     message = load_prompt("completeness", COMPLETENESS_VERSION).message(
         "user",
         question=question,

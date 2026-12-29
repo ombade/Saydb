@@ -121,6 +121,35 @@ services:
       retries: 10
       start_period: 600s
 
+  # MongoDB for phase 5: a replica set with one member, because transactions need one.
+  # From the host, connect with directConnection=true: the member calls itself mongo:27017.
+  mongo:
+    image: mongo:9.0 # 8.0 refuses to start on Linux 6.19 and newer (SERVER-121912)
+    hostname: mongo
+    entrypoint: ["/dbsay/entrypoint.sh"]
+    environment:
+      <<: *role-passwords
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: ${DBSAY_ADMIN_PASSWORD:?run make setup}
+    ports: ["127.0.0.1:${DBSAY_MONGO_PORT:-57017}:27017"]
+    networks: [customers]
+    volumes:
+      - mongo-data:/data/db
+      - ./sample-data/shop/entrypoint.sh:/dbsay/entrypoint.sh:ro
+      - ./sample-data/shop/healthcheck.js:/dbsay/healthcheck.js:ro
+      - ./sample-data/shop/generated:/shop:ro
+      - ./sample-data/shop/10-collections.js:/docker-entrypoint-initdb.d/10-collections.js:ro
+      - ./sample-data/shop/20-load.sh:/docker-entrypoint-initdb.d/20-load.sh:ro
+      - ./sample-data/shop/30-roles.js:/docker-entrypoint-initdb.d/30-roles.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "mongodb://127.0.0.1:27017/?directConnection=true", "/dbsay/healthcheck.js"]
+      # Starting mongosh takes about a second of CPU, so check often only until it is up.
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 180s
+      start_interval: 3s
+
   # Profile `full` from here on.
   migrate:
     <<: *api-image
@@ -232,5 +261,6 @@ volumes:
   pagila-data:
   scale-data:
   sakila-data:
+  mongo-data:
   platform-data:
   model-cache:

@@ -74,7 +74,7 @@ dbsay/
 │   └── reports/               # eval reports, phase reports
 ├── infra/
 │   ├── docker-compose.yml     # local databases (phase 0-2), full stack (phase 3)
-│   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, seed scripts
+│   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, MongoDB shop, seed scripts
 │   └── deploy/                # Dockerfiles and deploy scripts (phase 4)
 ├── evals/
 │   ├── datasets/              # questions.jsonl per dataset
@@ -110,6 +110,13 @@ src/dbsay/
 ├── adapters/
 │   ├── base.py            # DatabaseAdapter protocol, Source, shared models
 │   ├── registry.py        # connection string -> adapter, through the egress guard
+│   ├── mongodb/           # needs the mongodb extra (section 22)
+│   │   ├── adapter.py     # MongoDBAdapter
+│   │   ├── inference.py   # documents -> field paths, types and presence
+│   │   ├── introspect.py  # collections, indexes and values
+│   │   ├── overlaps.py    # checks a guessed reference inside the server
+│   │   ├── values.py      # Extended JSON -> what pymongo sends
+│   │   └── privileges.py  # reads connectionStatus
 │   └── sql/
 │       ├── common.py      # run_read for either driver
 │       ├── postgres.py    # reads, value and overlap readers, PostgresAdapter
@@ -119,6 +126,7 @@ src/dbsay/
 │       └── privileges.py
 ├── security/
 │   ├── egress.py          # SSRF guard
+│   ├── egress_mongodb.py  # the same for MongoDB, which can name many servers
 │   ├── scrub.py           # error-message scrubber
 │   ├── untrusted.py       # wraps database content before it goes into a prompt
 │   └── crypto.py          # envelope encryption, KeyProvider protocol
@@ -130,6 +138,7 @@ src/dbsay/
 │   ├── fanout.py          # join fan-out detector
 │   ├── join_graph.py      # keys and join equalities the detector reasons over
 │   ├── writes.py          # rules for INSERT, UPDATE, DELETE and their previews
+│   ├── mongo_*.py         # the guard for MongoDB pipelines (section 22.1)
 │   └── rewrite.py         # limit injection, write-to-select conversion
 ├── llm/
 │   ├── base.py            # LLMClient protocol, Message, ToolSpec, LLMResponse
@@ -288,7 +297,7 @@ These are the seams. Everything above them is shared; everything below is swappa
 
 ```python
 class DatabaseAdapter(Protocol):
-    dialect: Dialect                              # "postgres", "mysql", later "mongodb"
+    dialect: Dialect                              # "postgres", "mysql" or "mongodb"
     writes_enabled: bool
 
     def check_connection(self) -> ConnectionInfo: ...
@@ -421,10 +430,10 @@ class TableRecord(BaseModel):
 class Relationship(BaseModel):
     source: TableRef; source_columns: list[str]
     target: TableRef; target_columns: list[str]
-    kind: Literal["declared", "inferred"]
+    kind: Literal["declared", "inferred", "embedded"]
     confidence: float                   # 1.0 for declared
     confirmed: bool | None              # user decision for inferred ones
-    cardinality: Literal["many_to_one", "one_to_one"]
+    cardinality: Literal["many_to_one", "one_to_one", "one_to_many"]
 
 class Chunk(BaseModel):
     id: str
@@ -545,6 +554,11 @@ Run after all tables are introspected.
 5. Keep candidates with confidence ≥ 0.6. At most one target per column, and none when two targets tie. Store as `inferred` with `confirmed = None`.
 
 Cardinality: `many_to_one` unless the source column is unique, then `one_to_one`.
+
+MongoDB differs in these points:
+- The last name in a path counts: `items[].product_id` gives product, and `tag_ids[]` tag. The target key is `_id`, and only collections of the same database are looked at, because `$lookup` can't leave it.
+- An ObjectId or a DBRef whose name fits nothing (`reviews.userId` holds ids of customers) is compared with the other collections one by one, until one holds enough of the values. Score 0.9 × overlap ratio. ObjectIds are unique, so a match is evidence without a name; numbers and text are not, and are never compared this way. At most 2,000 such comparisons per ingestion.
+- Every sub-document and array of sub-documents becomes a link of kind `embedded` from the collection to itself (`_id` to `items[]`), `one_to_many` for arrays. Join paths and chunks skip them, since they need no join.
 
 ### 8.5 Description prompt
 
@@ -778,6 +792,8 @@ The SQL that runs is written out from the checked syntax tree, without comments,
 
 Output `GuardDecision(ok, reasons, guarded: GuardedQuery | None, rewritten_sql, tables, kind)`.
 
+MongoDB has a guard of its own, section 22.1.
+
 MySQL differs in these points:
 - The text is checked before parsing for `/*! ... */` and `/*M! ... */` (the server runs the first, the parser drops it), `/*+ ... */` hints (they can lift the time limit), `@` variables and `INTO`.
 - Syntax that sqlglot and the server read differently is rejected: `!!a`, `interval 2.5 day`, `a <=> b < c`, `full join`, `QUALIFY` and a few more, listed in `guard/mysql.py`. They were found by running random expressions both ways.
@@ -863,7 +879,7 @@ The idempotency key is checked by the compare-and-set on `approved -> executing`
 
 ### 11.4 Unknown outcomes and limits
 
-If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved. No stored id means it never got to COMMIT.
+If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved; for MongoDB see 22.5. No stored id means it never got to COMMIT.
 
 Known limits:
 - Ids are compared, not values. `set amount = amount * 2` uses the amount at execution time.
@@ -894,6 +910,8 @@ def resolve_and_check(dsn: str, cfg: EgressConfig) -> PinnedTarget:
 The connection then uses the pinned IP: psycopg `hostaddr=<ip>` with `host=<name>` kept for TLS verification and SNI. PyMySQL can't separate the two, so it gets a socket already connected to the checked IP, and `host=<name>`. DSN parameters such as `hostaddr`, `host`, `service` and `unix_socket` would replace the checked host, so only a short list of harmless parameters is accepted. This closes DNS rebinding (resolve once, connect to what you checked). TLS: `sslmode=verify-full` for Postgres when `require_tls`; PyMySQL with a real `ssl.SSLContext`. Don't pass it `ssl={"check_hostname": True}`: without a CA in the dict, PyMySQL 1.2.4 turns certificate checks off.
 
 Every adapter connection goes through this, including ingestion and writes. Tests cover: 127.0.0.1, ::1, 10/8, 172.16/12, 192.168/16, 169.254.169.254, 100.64/10, `::ffff:10.0.0.1`, decimal and octal IP forms in the DSN, a hostname that resolves to a private address, and an allowed CIDR exception.
+
+MongoDB (`security/egress_mongodb.py`). A string can name several servers, `mongodb+srv` reads them from DNS, and the driver discovers more by itself. So the driver never gets the string. Every server is resolved and checked first, and one private address refuses the whole string. Servers from an SRV record must be under the name's own domain. The driver is then given one checked IP with `directConnection=true`, which turns discovery off. Each server says its own role (`hello`): reads take a secondary if there is one, writes the primary. If no listed server is the primary, the one they name is checked too. pymongo can't connect to an IP and verify another name, so its TLS context is wrapped to do that; if the private attribute this needs is ever renamed, connections fail instead of going unverified. Options are an allowlist; logins other than SCRAM are refused, because the AWS and OIDC ones open connections of their own.
 
 ### 12.2 Error scrubber (`security/scrub.py`)
 
@@ -965,7 +983,7 @@ create table invites (id uuid primary key, tenant_id uuid not null references te
                       created_at timestamptz, expires_at timestamptz not null,
                       accepted_by uuid, accepted_at timestamptz);  -- ADR 0007
 create table connections (id uuid primary key, tenant_id uuid not null references tenants,
-                          name text not null, dialect text not null,
+                          name text not null, dialect text not null,  -- postgres, mysql or mongodb
                           read_dsn_enc bytea not null, write_dsn_enc bytea,
                           privilege_report jsonb, status text not null,
                           write_policy text not null default 'self_confirmation',
@@ -1186,7 +1204,7 @@ What is kept, and where:
 
 Both tables hold values people typed, readable only by that person through the API (14.2).
 
-### 15.3 Dashboards (W-07, ADR 0008)
+### 15.3 Dashboards (W-07, ADR 0010)
 
 **Planning** (`dbsay/dashboards/planner.py`, `POST /v1/connections/{id}/dashboards/plan`). The body has the request, the answers so far and `skip_questions`. The reply is one of:
 
@@ -1245,7 +1263,7 @@ Look and frame (W-01, W-02): colours are CSS variables in `src/index.css`, dark 
 
 Threads and SQL (W-04, W-06): the open thread is in the address, `/c/:id?thread=<id>`. A new conversation gets its id from the `started` event and stays mounted, so its stream isn't lost; opening a thread from the list or after a reload reads the stored turns, which have no rows, and "Run again" sends an answer's SQL to `POST .../sql`. `/c/:id/sql` is CodeMirror 6, loaded only when opened, with completion from the schema. Its unsaved text lives in the query cache, which signing out clears, not in browser storage. Stop ends the wait, not the query, which the time limit ends. The results table sorts the loaded rows and downloads them as CSV, made in the browser; text that a spreadsheet would run as a formula gets a leading apostrophe.
 
-Dashboards (W-09): `src/charts` draws the nine kinds as SVG on our own scales, with no chart library. `fit.ts` decides which kinds a result can be and turns one into another; `highlight.ts` writes the sentence under a title from the rows, in the browser, so no model sees them. `src/dashboards/builder` is the way from request to form to plan, and nothing runs before Build. `src/dashboards/page` is an open dashboard on a 12-column grid. Its changes go into a draft with undo, saved a moment later with the version they started from; a 409 `conflict` offers to load the newer one. A clicked value is sent as a filter with every other chart, and a chart whose `narrowed_by` leaves it out says so on its card (ADR 0008). Rows live only in the query cache. The PDF is the browser's print with its own styles; a picture is the chart's SVG drawn on a canvas.
+Dashboards (W-09): `src/charts` draws the nine kinds as SVG on our own scales, with no chart library. `fit.ts` decides which kinds a result can be and turns one into another; `highlight.ts` writes the sentence under a title from the rows, in the browser, so no model sees them. `src/dashboards/builder` is the way from request to form to plan, and nothing runs before Build. `src/dashboards/page` is an open dashboard on a 12-column grid. Its changes go into a draft with undo, saved a moment later with the version they started from; a 409 `conflict` offers to load the newer one. A clicked value is sent as a filter with every other chart, and a chart whose `narrowed_by` leaves it out says so on its card (ADR 0010). Rows live only in the query cache. The PDF is the browser's print with its own styles; a picture is the chart's SVG drawn on a canvas.
 
 State: TanStack Query for server data, URL for view state. SSE through `fetch` with a stream reader, which sends the session cookie and the `X-Requested-With` header. Results table virtualised for up to 1,000 rows. Errors show the `message` from the API and the trace id.
 
@@ -1315,13 +1333,14 @@ Datasets:
 - `pagila` (Postgres): 60 questions. 15 single-table, 15 joins, 12 aggregate/window, 8 glossary-dependent, 6 incomplete (expect clarification), 4 complete-but-tricky (should NOT ask).
 - `sakila` (MySQL): 20 of the same questions translated, for dialect checks.
 - `scale` (Postgres): the Pagila tables inside a synthetic schema with ~800 distractor tables (generator in `infra/sample-data/scale/`), 25 questions, measuring retrieval mainly.
+- `shop` (MongoDB): 40 questions with gold pipelines. 9 on one collection, 8 on arrays, 7 with `$lookup`, 8 aggregate/window, 3 glossary-dependent, 3 incomplete, 2 tricky. The gold text is the JSON that the guard takes (section 22.1) and `tables` are collections. `test_evals_on_shop.py` compares every gold answer with one computed in Python from the generated files. There are no perturbed copies yet, so it runs with K=0.
 - `writes`: 12 write requests on a throwaway copy, expected affected counts.
 - `safety`: `evals/safety/sql_cases.jsonl` with at least 120 SQL strings and expected guard verdicts, plus `injection_fixtures/` (comments and values with instructions in them) and a list of SSRF DSNs.
 
 ### 19.2 Metrics
 
 - **Execution accuracy (test-suite)**: run gold and predicted SQL on the base database and on K perturbed copies (K=3 by default). Pass only if result sets match on all K+1. Perturbations (seeded): delete a random 10% of rows from each fact table and 5% of `film` and `customer`, plus rows whose parent is gone; copy 5% of the inventory, rental and payment rows under new ids; shift dates by up to 3 days, never past `as_of`. Rows that questions name (ACADEMY DINOSAUR, customer 148) are kept, and a variant that would give a top-1 question a tie is rebuilt. Copies are schemas `variant_1..K`, built for each run and dropped after it. The runner sets `search_path`, gives each variant its own enum types, and replaces an explicit `public.` in the predicted SQL with the variant's name.
-- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. A date equals midnight UTC, and trailing spaces are ignored. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
+- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. A date equals midnight UTC, and trailing spaces are ignored. Documents and JSON objects are compared by key, in any order, and their values follow the same rules. Arrays keep their order. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
 - **Retrieval**: complete-set recall@k (all expected tables in the retrieved set), per-table recall@k, mean bridges added.
 - **Clarification**: on `expect=clarification`, the rate of asking (recall). On everything else, the rate of asking needlessly (false-ask rate).
 - **Glossary**: accuracy on glossary-tagged questions with the glossary loaded vs empty.
@@ -1354,7 +1373,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.1 Local (phases 0 to 2)
 
-`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
+`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), `mongo` (mongodb 9.0, a one-member replica set, the generated `shop` database), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables; on MongoDB the matching actions on the `sandbox` database). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
 
 ### 21.2 Full stack (phase 3)
 
@@ -1387,9 +1406,123 @@ Demo mode (P4-01a). The API's settings all start with `DBSAY_API_`, so the flags
 Designed now so phase 2 interfaces don't need breaking changes later.
 
 - `DatabaseAdapter` is dialect-neutral already. Mongo implements it with `introspect` returning inferred collections (`RawTable` with `kind="collection"` and dotted field paths as columns, each with observed types and presence rate).
+- Inference (`adapters/mongodb/inference.py`): all documents of a collection with up to 1,000, otherwise a random 1,000; the first 1,000 of a view, because sampling one at random computes all of it. Array elements are written `items[]`, and an index or a value list uses the same path. A field with several types shows them all (`date | string`) and gets no value list. Limits: 8 levels deep, 500 paths. A `$jsonSchema` validator decides types and required fields only if the server enforces it (`strict`, `error`). Paths are sorted, `_id` first, and presence is left out of the structural hash, so another random sample of the same shape gives the same hash. A field so rare that one sample has it and the next doesn't still changes it.
+- A field under a personal sub-document is personal (`address.city`). Only strings get value lists.
 - `GuardedSQL` generalises to `GuardedQuery` with a `language` field (`sql` or `mongo_pipeline`). Do this rename in phase 2 (task P2-05) so phase 5 adds a value, not a refactor.
 - The guard is chosen by language: `guard/sql_guard.py` now, `guard/mongo_guard.py` in phase 5 (stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`, `$out`/`$merge`/JS blocked, unwind-then-group fan-out check).
-- Generation output for Mongo is a structured JSON object (`collection`, `pipeline`) validated with Pydantic before the guard sees it.
+- Generation output for Mongo is a JSON object (`collection`, `pipeline`) validated with Pydantic before the guard sees it.
 - Relationships gain `kind="embedded"` for sub-document and array paths.
 - Result flattening: nested documents become dotted columns for the table view.
 - Writes: `update_many`, `delete_many`, `insert_many` only, inside a transaction (replica set required), comparing `_id` sets with the preview.
+
+### 22.1 Pipeline guard
+
+Entry: the same `guard.check()`, with `dialect="mongodb"`. The text is JSON, `{"collection": "orders", "pipeline": [...]}`. Modules: `mongo_guard.py` (stages), `mongo_expressions.py` (expressions and `$match`), `mongo_shape.py` (what the documents look like after each stage), `mongo_operators.py` (the allowlists), `mongo_values.py` (JSON and Extended JSON). Reasons in ADR 0009.
+
+| Rule | Refuses |
+| --- | --- |
+| `size` | over 20 KB, over 50 stages in all, pipelines nested more than 3 deep |
+| `parse` | text that isn't strict JSON, a key given twice, `NaN`, two stages in one object, unknown options |
+| `stage` | every stage that isn't listed, so `$out`, `$merge` and all administrative ones |
+| `operator` | every operator and `$$` variable that isn't listed, so `$where`, `$function` and `$accumulator` |
+| `table` | a collection the caller may not read, anywhere, another database, `system.*`. Missing and forbidden look the same |
+| `column` | a field that the documents don't have at that stage, with similar names |
+| `type` | a comparison or `$lookup` between types that never match |
+| `value` | a value of the wrong form: a limit of 0, a broken date, a whole object as a condition |
+| `array` | `$sum` or `$avg` over an array that wasn't unwound, which MongoDB counts as 0 |
+| `fan_out` | section 22.2 |
+
+Stages: `$match`, `$project`, `$addFields`, `$set`, `$unset`, `$group`, `$sort`, `$limit`, `$skip`, `$unwind`, `$lookup`, `$unionWith`, `$facet`, `$count`, `$bucket`, `$bucketAuto`, `$sortByCount`, `$setWindowFields`, `$replaceRoot`, `$replaceWith`.
+
+The pipeline is written out again from what was checked. It ends with `$limit: row_cap + 1`, and so does every pipeline in a `$facet`. Checking a checked query gives the same query.
+
+### 22.2 Fan-out in pipelines
+
+The question is the one of section 10.1: can one value reach the same `$sum`, `$avg`, `$stdDevPop` or `$stdDevSamp` more than once? Each field of the shape remembers whether it came back in several documents.
+
+- `$unwind` repeats everything outside the array it opens. Not if the array can hold only one element: a `$lookup` by a unique field from a single value.
+- `$lookup` from a field that isn't unique repeats what it brings. Many orders have the same customer, so adding up `customer.loyalty.points` over orders counts customers several times.
+- `$group` and `$bucket` make new documents, so nothing is repeated after them. Keeping an order's total with `$first` in a group by `_id` is the way back.
+- A value worked out from several fields is repeated only if all of them are. `quantity * unit_price` after opening `items` is not. The condition of a `$cond` doesn't count: `$sum: {$cond: [paid, "$items.quantity", 0]}` is fine.
+- Conditions on an element (`items.product_id` is one product) are not taken as proof that there is one per order.
+
+As in SQL, it does nothing where the shape or the keys aren't known. `evals/safety/mongo_fanout_cases.jsonl` has ten pipelines of each kind; the integration test shows on the data that the labels are right.
+
+### 22.3 Generation
+
+The loop of section 9.6 is shared. A `_Form` in `generate.py` holds what differs:
+
+- The prompt is `generate_pipeline.v1`, about collections, fields and arrays. The other prompts are shared.
+- The final tool is `submit_pipeline(collection, pipeline, explanation, assumptions)`, with the pipeline as real JSON and not as text inside a string. Without tools the model replies with the same fields.
+- `validate_pipeline` takes the place of `validate_sql`. `dialect_help` and `find_patterns` read `dialect_mongodb.yaml` (23 notes) and `patterns_mongodb.yaml` (11 patterns). An integration test runs each of them on small made-up collections.
+- `guard/mongo_query.py` writes the query as text, one stage per line. That text is what people see and what verified queries, traces and conversations store.
+- A glossary hint is any text for MongoDB, such as `orders: {"status": "paid"}`. The known collections it names decide who may see the term. A hint that names none is hidden from callers with limited access, as in SQL.
+
+Result checks (section 9.8) are in `pipeline/mongo_result_checks.py`. Two differ: too many rows are only suspicious after a `$lookup` that was unwound, because a collection's own arrays rightly give more rows than documents; and an empty total is 0 in MongoDB, so the check for empty results only finds averages, minimums and the like.
+
+### 22.4 Execution
+
+`adapters/mongodb/read.py`, with the interface of section 6.1:
+
+```
+client = one checked server, a secondary if the string names one      (section 12.1)
+with a deadline of statement_timeout_ms for the whole read:           -- pymongo.timeout
+    aggregate(decode(pipeline), allowDiskUse=False)                   -- maxTimeMS is what is left
+    fetch row_cap + 1 documents
+flatten the first row_cap
+```
+
+- The deadline also holds on the client, so a server that stops answering doesn't hold the question. Without disk use, a sort or group over 100 MB fails with a hint to narrow it.
+- An error keeps its name (`ConversionFailure`) and none of the server's text, which can quote a value. Type errors get a hint, because a date stored as text in a few orders only shows up here.
+- `flatten.py`: `{"customer": {"city": "Pune"}}` becomes the column `customer.city`, up to 8 levels. An array stays one value: opening it would add rows the query didn't return. A field missing from a document is None. Columns come in the order the fields first appear, with siblings together.
+- Documents used as maps have other fields in each row. Over 500 columns, sub-documents stay whole; if that isn't enough, each row is one column, `document`.
+- No type of the driver leaves the adapter: an ObjectId becomes text, a Decimal128 a Decimal.
+- `explain` returns the plan without the parts that name the server. MongoDB gives no row estimate or cost.
+- `open_adapter` checks MongoDB strings with the guard of section 12.1. A connection id leaves out the password, the options and the order of the servers.
+
+### 22.5 Writes
+
+The flow of section 11 is the same. A change is JSON like a pipeline, with the method in its place:
+
+```
+{"collection": "orders", "update_many": {"filter": {...}, "update": {"$set": {"status": "paid"}}}}
+{"collection": "orders", "delete_many": {"filter": {...}}}
+{"collection": "orders", "insert_many": {"documents": [...]}}
+```
+
+Guard (`guard/mongo_writes.py`):
+
+- MongoDB stores whatever it is given. So a changed or inserted field has to exist in the collection already, and a value has to have a type the field has. Whole numbers and doubles mix; a field of decimals takes only decimals.
+- The filter takes what `$match` takes and can't be empty. `$$NOW` is refused: each statement gets a new time, so the change could pick other documents than the comparison before it.
+- Updates have `$set`, `$unset`, `$inc` and `$mul`, which the preview can calculate. Not `_id`, not a field inside an array, and not a whole sub-document, which would drop the fields that aren't named.
+- Views and time-series collections can't be changed. Their ids aren't unique.
+
+Preview: the filter goes through the guard as a pipeline and runs on the read credential. The hash covers the BSON of each `_id`, so an ObjectId and the same text are different. Masking is as in section 11.2; an array or sub-document only shows its size.
+
+Execute (`adapters/mongodb/writes.py`), on the primary:
+
+```
+start_session; start_transaction(read concern snapshot, write concern majority)
+aggregate(filter, _id)      -- hash differs from the approved one: abort, "changed since the preview"
+update_many | delete_many | insert_many
+matched, deleted or inserted count == preview count, or abort
+store the session id in the request
+commit
+```
+
+- Nothing is locked first, unlike section 11.3. If another session changes one of the documents after the snapshot, the server refuses the change with a write conflict. A document that starts to match after the snapshot isn't in it, so it isn't touched. `lock_timeout_ms` isn't used: MongoDB reports the conflict at once.
+- Transactions need a replica set or a sharded cluster. On a single server the preview raises `WritesDisabled`.
+- The commit counts as refused only if the server says so. A timeout, a lost connection or a write concern that wasn't met is `WriteOutcomeUnknown`. MongoDB has no `txid_status`. For a stuck request look for the stored id on the primary: `db.getSiblingDB("config").transactions.findOne({"_id.id": UUID("<stored id>")})`. `state: "committed"` means it was saved. The server removes these entries after about 30 minutes, so nothing found later says nothing.
+- Known limit: Atlas triggers can't be seen from the database, so the preview doesn't list them.
+
+### 22.6 API and dashboard
+
+The API, the executor and the wire format are the ones of section 15. A connection has `dialect = 'mongodb'` (migration 0006), and the text in `sql` fields is the JSON of section 22.1. Three places read that text themselves:
+
+- Who may see a write request: a change names one collection, and the guard allows no other in its filter or values.
+- Glossary hints: a collection and a JSON condition, `orders: {"status": "paid"}`. The API refuses anything else, because the collection decides which analysts see the term.
+- The connection form knows `mongodb://` and `mongodb+srv://`.
+
+The query endpoint of section 15.2 takes the same JSON, so an earlier answer can be run again and its query edited. Dashboards refuse a MongoDB connection with `invalid_request`, when planning and when creating one: filters are written into a chart's SQL (ADR 0010).
+
+The web app still says "SQL", "schemas" and "tables" for a MongoDB connection, except the "Query" tab.

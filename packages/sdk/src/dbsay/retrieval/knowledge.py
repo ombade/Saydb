@@ -147,7 +147,11 @@ def _tables(term: GlossaryTerm, context: GuardContext) -> list[TableRef]:
 
     Names are compared with their schema, so a hidden hr.staff doesn't pass for a visible
     public.staff. A column qualifier counts as a table; an alias then matches nothing.
+    On MongoDB a hint is any text, and the known collections that it names count.
     """
+    if context.dialect == "mongodb":
+        words = set(re.findall(r"[\w-]+", term.sql_hint or ""))
+        return [table for table in context.tables if table.name in words]
     try:
         hint = sqlglot.parse_one(term.sql_hint or "", read=context.dialect)
     except sqlglot.errors.SqlglotError:

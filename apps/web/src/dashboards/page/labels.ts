@@ -31,7 +31,7 @@ export function sameSelection(left: Selection, right: Selection): boolean {
 }
 
 /** What someone has to know to read a chart next to the others, because the figures of two
- * charts can cover different data (ADR 0008). `filters` are the ones this chart was sent. */
+ * charts can cover different data (ADR 0010). `filters` are the ones this chart was sent. */
 export function notesFor(data: ChartData, filters: Selection["filters"]): string[] {
   const missed = filters.filter(({ column }) => !data.narrowed_by.includes(column));
   const notes: string[] = [];

@@ -1,0 +1,222 @@
+# MongoDB notes for dialect_help. The made-up collections:
+#   customers (_id, name, country, signed_up_at)
+#   orders (_id, customer_id, status, placed_at, shipped_at, shipping_fee,
+#           items[]: product_id, quantity, unit_price)
+#   products (_id, name, category, price)
+#   employees (_id, name, manager_id)
+# An integration test runs every example. Keep entries short: the model pays for each word.
+
+- topic: "date truncation"
+  keywords: group by month week quarter year day bucket period date_trunc
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": {"$dateTrunc": {"date": "$placed_at", "unit": "month"}}, "orders": {"$sum": 1}}},
+      {"$sort": {"_id": 1}},
+      {"$project": {"_id": 0, "month": "$_id", "orders": 1}}
+    ]}
+  notes: "For weeks add \"startOfWeek\": \"monday\". Add \"timezone\" if the question has one."
+
+- topic: "date range filter"
+  keywords: between in month year during last previous this period since until
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$match": {"placed_at": {"$gte": {"$date": "2022-03-01T00:00:00Z"}, "$lt": {"$date": "2022-04-01T00:00:00Z"}}}},
+      {"$count": "orders"}
+    ]}
+  notes: "Leave the end out with $lt. A date compared with text never matches."
+
+- topic: "dates stored as text"
+  keywords: string date convert mixed types polymorphic iso parse todate
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$addFields": {"placed": {"$convert": {"input": "$placed_at", "to": "date", "onError": null, "onNull": null}}}},
+      {"$match": {"placed": {"$gte": {"$date": "2022-03-01T00:00:00Z"}}}},
+      {"$count": "orders"}
+    ]}
+  notes: "Works for dates and for text like 2022-03-15 alike. What can't be read becomes null, which no range matches."
+
+- topic: "intervals"
+  keywords: add subtract days months hours ago last 30 days date arithmetic dateadd datesubtract
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$match": {"$expr": {"$gte": ["$placed_at", {"$dateSubtract": {"startDate": {"$date": "2022-08-24T00:00:00Z"}, "unit": "day", "amount": 30}}]}}},
+      {"$count": "orders"}
+    ]}
+  notes: "Start from the date given with the question. For a fixed period it is simpler to work the date out yourself."
+
+- topic: "date difference"
+  keywords: days between hours elapsed duration age datediff how long
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$match": {"shipped_at": {"$ne": null}}},
+      {"$project": {"_id": 0, "status": 1, "hours": {"$dateDiff": {"startDate": "$placed_at", "endDate": "$shipped_at", "unit": "hour"}}}}
+    ]}
+  notes: "$dateDiff counts the boundaries passed, so 23:59 to 00:01 is one day. For exact time subtract the dates, which gives milliseconds."
+
+- topic: "date parts and formatting"
+  keywords: weekday day of week month name hour year extract format datetostring
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": {"$dateToString": {"date": "$placed_at", "format": "%Y-%m"}}, "orders": {"$sum": 1}}},
+      {"$sort": {"_id": 1}},
+      {"$project": {"_id": 0, "month": "$_id", "orders": 1}}
+    ]}
+  notes: "$isoDayOfWeek gives 1 for Monday. $dayOfWeek gives 1 for Sunday. $year, $month and $hour also exist."
+
+- topic: "time zones"
+  keywords: timezone local time utc convert
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": {"$dateTrunc": {"date": "$placed_at", "unit": "day", "timezone": "Asia/Kolkata"}}, "orders": {"$sum": 1}}},
+      {"$sort": {"_id": 1}},
+      {"$project": {"_id": 0, "day": {"$dateToString": {"date": "$_id", "format": "%Y-%m-%d", "timezone": "Asia/Kolkata"}}, "orders": 1}}
+    ]}
+  notes: "Dates are stored in UTC."
+
+- topic: "join by reference"
+  keywords: lookup join other collection name of
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": "$customer_id", "orders": {"$sum": 1}}},
+      {"$lookup": {"from": "customers", "localField": "_id", "foreignField": "_id", "as": "customer"}},
+      {"$unwind": "$customer"},
+      {"$project": {"_id": 0, "name": "$customer.name", "orders": 1}},
+      {"$sort": {"orders": -1}}
+    ]}
+  notes: "Group first, then look up: it is faster and nothing is counted twice."
+
+- topic: "keep documents without a match"
+  keywords: left join outer missing none zero lookup
+  sql: |
+    {"collection": "customers", "pipeline": [
+      {"$lookup": {"from": "orders", "localField": "_id", "foreignField": "customer_id", "as": "orders"}},
+      {"$project": {"_id": 0, "name": 1, "orders": {"$size": "$orders"}}}
+    ]}
+  notes: "$size of the empty array is 0. After $unwind you need preserveNullAndEmptyArrays."
+
+- topic: "documents without a match"
+  keywords: not exists anti join never without any missing
+  sql: |
+    {"collection": "customers", "pipeline": [
+      {"$lookup": {"from": "orders", "localField": "_id", "foreignField": "customer_id", "pipeline": [{"$limit": 1}], "as": "orders"}},
+      {"$match": {"orders": []}},
+      {"$project": {"_id": 0, "name": 1}}
+    ]}
+  notes: "The $limit keeps the arrays small."
+
+- topic: "arrays: one document per element"
+  keywords: unwind items list lines flatten nested
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$unwind": "$items"},
+      {"$group": {"_id": "$items.product_id", "sold": {"$sum": "$items.quantity"}}},
+      {"$project": {"_id": 0, "product": "$_id", "sold": 1}}
+    ]}
+  notes: "Afterwards the other fields of the document are repeated, so don't add those up."
+
+- topic: "arrays: count, add up and filter in place"
+  keywords: size length how many elements sum of array filter map any
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$project": {"_id": 0, "items": {"$size": "$items"}, "units": {"$sum": "$items.quantity"}, "large": {"$size": {"$filter": {"input": "$items", "as": "item", "cond": {"$gt": ["$$item.quantity", 2]}}}}}}
+    ]}
+  notes: "$size fails on a missing array: {\"$size\": {\"$ifNull\": [\"$tags\", []]}}."
+
+- topic: "arrays: several conditions on one element"
+  keywords: elemmatch contains same element
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$match": {"items": {"$elemMatch": {"quantity": {"$gte": 2}, "unit_price": {"$gt": 3}}}}},
+      {"$count": "orders"}
+    ]}
+  notes: "Without $elemMatch two different elements could each meet one of the conditions."
+
+- topic: "percentiles"
+  keywords: median quantile p90 p95 middle
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": null, "middle": {"$median": {"input": "$shipping_fee", "method": "approximate"}}, "high": {"$percentile": {"input": "$shipping_fee", "p": [0.9], "method": "approximate"}}}},
+      {"$project": {"_id": 0, "middle": 1, "high": {"$first": "$high"}}}
+    ]}
+  notes: "$percentile gives an array, one value for each p."
+
+- topic: "case-insensitive match"
+  keywords: ilike like contains search text lower upper starts with regex
+  sql: |
+    {"collection": "customers", "pipeline": [
+      {"$match": {"name": {"$regex": "^ma", "$options": "i"}}},
+      {"$project": {"_id": 0, "name": 1}}
+    ]}
+  notes: "Put a backslash before . ( ) + * ? in what the user typed."
+
+- topic: "safe division"
+  keywords: divide by zero ratio percentage rate nullif
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": null, "shipped": {"$sum": {"$cond": [{"$eq": ["$status", "shipped"]}, 1, 0]}}, "orders": {"$sum": 1}}},
+      {"$project": {"_id": 0, "share": {"$cond": [{"$eq": ["$orders", 0]}, null, {"$divide": ["$shipped", "$orders"]}]}}}
+    ]}
+  notes: "$divide fails on zero. It never cuts off decimals."
+
+- topic: "rounding"
+  keywords: round decimals two places money
+  sql: |
+    {"collection": "products", "pipeline": [
+      {"$project": {"_id": 0, "name": 1, "price": {"$round": ["$price", 2]}}}
+    ]}
+  notes: "Halves go to the even neighbour: 2.5 gives 2."
+
+- topic: "conditional aggregation"
+  keywords: count if sum if case when pivot
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": "$customer_id", "open": {"$sum": {"$cond": [{"$eq": ["$status", "open"]}, 1, 0]}}, "shipped": {"$sum": {"$cond": [{"$eq": ["$status", "shipped"]}, 1, 0]}}}},
+      {"$project": {"_id": 0, "customer": "$_id", "open": 1, "shipped": 1}}
+    ]}
+  notes: "One group instead of one query per value."
+
+- topic: "count distinct"
+  keywords: unique different number of distinct
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": "$customer_id"}},
+      {"$count": "customers"}
+    ]}
+  notes: "Within groups, group by both fields first and then by one."
+
+- topic: "missing and null"
+  keywords: null not set empty exists missing sort nulls
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$match": {"shipped_at": null}},
+      {"$count": "not_shipped"}
+    ]}
+  notes: "{\"field\": null} matches missing fields too. {\"$exists\": false} matches only those. In a sort, missing values come first."
+
+- topic: "text to number"
+  keywords: cast convert parse string number toint
+  sql: |
+    {"collection": "products", "pipeline": [
+      {"$project": {"_id": 0, "name": 1, "price": {"$convert": {"input": "$price", "to": "double", "onError": null, "onNull": null}}}}
+    ]}
+  notes: "$toDouble fails on the first value it can't read. $convert with onError doesn't."
+
+- topic: "running totals"
+  keywords: cumulative sum window over time moving average rank row number
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": {"$dateTrunc": {"date": "$placed_at", "unit": "month"}}, "fees": {"$sum": "$shipping_fee"}}},
+      {"$setWindowFields": {"sortBy": {"_id": 1}, "output": {"so_far": {"$sum": "$fees", "window": {"documents": ["unbounded", "current"]}}}}},
+      {"$project": {"_id": 0, "month": "$_id", "fees": 1, "so_far": 1}}
+    ]}
+  notes: "Without \"window\" the result covers the whole partition."
+
+- topic: "joining text in a group"
+  keywords: string aggregation list of names concat group_concat string_agg
+  sql: |
+    {"collection": "customers", "pipeline": [
+      {"$sort": {"name": 1}},
+      {"$group": {"_id": "$country", "names": {"$push": "$name"}}},
+      {"$project": {"_id": 0, "country": "$_id", "names": 1}}
+    ]}
+  notes: "The result is a list. $addToSet drops repeats, but has no order."

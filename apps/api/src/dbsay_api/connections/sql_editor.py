@@ -1,4 +1,5 @@
-"""POST /v1/connections/{id}/sql: one read-only statement a person typed (LLD 15.2).
+"""POST /v1/connections/{id}/sql: one read-only statement a person typed (LLD 15.2). On MongoDB it
+is the JSON of LLD 22.1.
 
 The statement goes through the guard with the caller's tables, and what runs is the SQL the guard
 wrote out. No model is involved. Every attempt leaves an audit entry with the tables, the outcome

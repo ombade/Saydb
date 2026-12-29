@@ -73,33 +73,43 @@ def resolve_and_check(dsn: str, config: EgressConfig, resolver: Resolver = resol
         raise EgressBlocked("the connection string has an invalid host or port") from None
     dialect = DIALECTS.get(parts.scheme)
     if dialect is None:
-        raise EgressBlocked("the connection string must start with postgresql:// or mysql://")
+        raise EgressBlocked(
+            "the connection string must start with postgresql://, mysql:// or mongodb://"
+        )
     if not (":" in host or HOST_NAME.fullmatch(host)):
         raise EgressBlocked("the connection string must name exactly one host")
     parameters = {name for name, _ in parse_qsl(parts.query, keep_blank_values=True)}
     for name in sorted(parameters - IGNORED_PARAMETERS):
         raise EgressBlocked(f"the connection parameter {name!r} is not allowed")
     port = port or DEFAULT_PORTS[dialect]
-    if config.enabled and port not in config.allowed_ports:
-        raise EgressBlocked(f"port {port} is not allowed")
-
-    try:
-        addresses = [ip_address(address) for address in resolver(host, port)]
-    except (OSError, UnicodeError):
-        raise ConnectionFailed(f"the host {host} could not be resolved") from None
-    if not addresses:
-        raise ConnectionFailed(f"the host {host} could not be resolved")
-    if config.enabled and not all(_permitted(address, config) for address in addresses):
-        raise EgressBlocked(f"the host {host} is not on the public internet")
+    ip = checked_address(host, port, config, resolver)
     return PinnedTarget(
         dialect=dialect,
         host=host,
-        ip=str(addresses[0]),
+        ip=ip,
         port=port,
         user=unquote(parts.username or ""),
         password=unquote(parts.password or ""),
         database=unquote(parts.path.removeprefix("/")),
     )
+
+
+def checked_address(host: str, port: int, config: EgressConfig, resolver: Resolver) -> str:
+    """Resolve the host once and return an address to connect to, if all of them are allowed.
+
+    Raises EgressBlocked, or ConnectionFailed if the host doesn't resolve.
+    """
+    if config.enabled and port not in config.allowed_ports:
+        raise EgressBlocked(f"port {port} is not allowed")
+    try:
+        addresses = [ip_address(address) for address in resolver(host, port)]
+    except (OSError, UnicodeError, ValueError):
+        raise ConnectionFailed(f"the host {host} could not be resolved") from None
+    if not addresses:
+        raise ConnectionFailed(f"the host {host} could not be resolved")
+    if config.enabled and not all(_permitted(address, config) for address in addresses):
+        raise EgressBlocked(f"the host {host} is not on the public internet")
+    return str(addresses[0])
 
 
 def _permitted(address: Address, config: EgressConfig) -> bool:

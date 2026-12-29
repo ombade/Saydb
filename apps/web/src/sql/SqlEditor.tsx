@@ -98,7 +98,7 @@ export function SqlEditor({
           highlightActiveLine(),
           syntaxHighlighting(sqlClasses),
           language.current.of([]),
-          placeholder("select …"),
+          placeholder(dialect === "mongodb" ? '{"collection": "…", "pipeline": […]}' : "select …"),
           LOOK,
           EditorView.contentAttributes.of({ "aria-label": "SQL" }),
           Prec.highest(
@@ -132,7 +132,10 @@ export function SqlEditor({
 
   useEffect(() => {
     view.current?.dispatch({
-      effects: language.current.reconfigure(sql({ dialect: dialectOf(dialect), schema: tables })),
+      effects: language.current.reconfigure(
+        // MongoDB queries are JSON, where SQL's colours and completion would be wrong.
+        dialect === "mongodb" ? [] : sql({ dialect: dialectOf(dialect), schema: tables }),
+      ),
     });
   }, [dialect, tables]);
 

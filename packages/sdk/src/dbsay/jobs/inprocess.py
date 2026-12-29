@@ -76,11 +76,13 @@ class InProcessJobRunner:
         return job.id
 
     def status(self, job_id: str) -> JobStatus:
+        # In this order: a job's last state is stored before it leaves `_running`. Read the other
+        # way round, a job that ends in between looks like one whose process died.
+        with self._lock:
+            mine = job_id in self._running
         job = self._store.job(job_id)
         if job is None:
             raise KeyError(job_id)
-        with self._lock:
-            mine = job_id in self._running
         if job.active and not mine:
             return job.model_copy(
                 update={"state": "failed", "error": "the process running it ended"}

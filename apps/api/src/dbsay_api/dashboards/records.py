@@ -24,7 +24,7 @@ from pydantic import (
 from sqlalchemy import Connection, text
 
 from dbsay_api.auth.dependencies import Principal
-from dbsay_api.connections.records import get_connection
+from dbsay_api.connections.records import ConnectionOut, get_connection
 from dbsay_api.connections.threads import one_line
 from dbsay_api.errors import InvalidRequest
 
@@ -165,11 +165,23 @@ def get_dashboard(connection: Connection, principal: Principal, dashboard_id: st
     return DashboardOut.model_validate(_fields(dict(row), principal))
 
 
+def dashboard_connection(connection: Connection, connection_id: str) -> ConnectionOut:
+    """Raises NotFound, and InvalidRequest for MongoDB: a filter is written into the chart's SQL
+    (ADR 0010), and a pipeline has none."""
+    found = get_connection(connection, connection_id)
+    if found.dialect == "mongodb":
+        raise InvalidRequest(
+            "dashboards don't work on MongoDB databases yet",
+            hint="Ask questions about this database instead, or pick a SQL database.",
+        )
+    return found
+
+
 def create_dashboard(
     connection: Connection, principal: Principal, new: NewDashboard
 ) -> DashboardOut:
     """A private dashboard. Its SQL isn't checked here; running a chart checks it every time."""
-    connection_id = get_connection(connection, new.connection_id).id
+    connection_id = dashboard_connection(connection, new.connection_id).id
     count = connection.execute(
         text(
             "select count(*) from dashboards"

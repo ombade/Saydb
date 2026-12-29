@@ -26,6 +26,7 @@ from dbsay.evals.local import (
     connect_postgres,
     load_llm_config,
     load_settings,
+    shop_adapter,
 )
 from dbsay.evals.models import Answer, Ask, Clarification, Error, SystemInfo, Usage
 from dbsay.evals.systems import LoadedSystem, SystemOptions
@@ -38,6 +39,7 @@ from dbsay.pipeline.understand import COMPLETENESS_VERSION, Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase
 from dbsay.store.sqlite import SqliteStateStore
+from dbsay.tools import load_patterns
 
 STATE = REPO_ROOT / ".cache" / "state"
 ROW_CAP = 10_000  # the gold queries get the same
@@ -70,6 +72,9 @@ def build_pipeline(
     elif database == "sakila":
         config = replace(config, dialect="mysql", default_schema="sakila")
         database_adapter = MySQLAdapter(partial(connect_mysql, settings))
+    elif database == "shop":
+        config = replace(config, dialect="mongodb", default_schema="shop")
+        database_adapter = shop_adapter(settings)
     else:
         database_adapter = PostgresAdapter(partial(connect_postgres, settings, database))
     embedder = FastEmbedder()
@@ -93,6 +98,7 @@ def build_pipeline(
             embedder,
             terms if glossary else (),
             [Example(question=query.question, sql=query.sql) for query in verified],
+            patterns=load_patterns(config.dialect),
         ),
         database_adapter,
         replace(config, small_model=config.small_model or llm_config.small_model),
@@ -100,6 +106,7 @@ def build_pipeline(
 
 
 def _load(name: str, options: SystemOptions, *, tools: bool, glossary: bool = True) -> LoadedSystem:
+    prompt = "generate_pipeline" if options.dataset.header.db == "shop" else "generate_system"
     config = PipelineConfig(model=options.model, tools=tools, limits=ReadLimits(row_cap=ROW_CAP))
     pipeline = build_pipeline(options, config, glossary=glossary)
 
@@ -132,7 +139,7 @@ def _load(name: str, options: SystemOptions, *, tools: bool, glossary: bool = Tr
             embedding_model=FastEmbedder().model_name,
             prompt_versions={
                 "completeness": f"v{COMPLETENESS_VERSION}",
-                "generate_system": f"v{SYSTEM_PROMPT_VERSION}",
+                prompt: f"v{SYSTEM_PROMPT_VERSION}",
             },
         ),
     )

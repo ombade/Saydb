@@ -1,4 +1,4 @@
-# 0008: Dashboards, and filters that go into each chart's query
+# 0010: Dashboards, and filters that go into each chart's query
 
 Date: 28 December 2026. Status: decided. The owner chose the scope and the behaviour by interview; the filter design came while building W-07.
 

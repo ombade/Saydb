@@ -12,7 +12,10 @@ def structural_hash(table: RawTable) -> str:
         "table": str(table.ref),
         "kind": table.kind,
         "comment": table.comment,
-        "columns": [column.model_dump(mode="json") for column in table.columns],
+        # Presence is measured on a random sample, so it is a little different every time.
+        "columns": [
+            column.model_dump(mode="json", exclude={"presence"}) for column in table.columns
+        ],
         "primary_key": table.primary_key,
         # By content, not by name, so renaming a constraint changes nothing.
         "unique": sorted(index.columns for index in table.indexes if index.unique),

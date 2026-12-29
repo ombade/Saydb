@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Warning } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useAddVerifiedQuery } from "@/connections/knowledge";
+import { useConnection } from "@/connections/queries";
 import { AddToDashboard } from "@/dashboards/AddToDashboard";
 import { Mascot } from "@/play/Mascot";
 import { celebrate } from "@/play/motion";
@@ -222,6 +223,10 @@ function AddAnswer(answer: {
   rows: unknown[][];
 }) {
   const [open, setOpen] = useState(false);
+  const connection = useConnection(answer.connectionId);
+  if (connection.data?.dialect === "mongodb") {
+    return null; // dashboards need SQL
+  }
   return (
     <>
       <IconButton

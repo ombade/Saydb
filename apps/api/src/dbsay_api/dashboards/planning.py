@@ -29,7 +29,7 @@ from dbsay_api.connections.ask import (
     question_access,
     table_refs,
 )
-from dbsay_api.dashboards.records import StoredChart, editable
+from dbsay_api.dashboards.records import StoredChart, dashboard_connection, editable
 from dbsay_api.limits import reserve_question, utc_day
 from dbsay_api.platform_db import tenant_transaction
 from dbsay_api.services import Services
@@ -115,6 +115,7 @@ def _with_client[Result](
 ) -> Result:
     engine = engine_of(found)
     with tenant_transaction(engine, principal.tenant_id, principal.user_id) as connection:
+        dashboard_connection(connection, connection_id)
         access = question_access(found, connection, principal, connection_id)
     asking = open_client(found, principal, access)
     trace_id = new_id()

@@ -1,4 +1,4 @@
-"""Add filters to a chart's query, and work out what a click on it means (ADR 0008).
+"""Add filters to a chart's query, and work out what a click on it means (ADR 0010).
 
 A chart's SQL is an aggregate, so a filter has to go inside it, next to the table that has the
 column. Everything here works on the parsed statement. A filter value becomes a literal node and

@@ -6,7 +6,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from dbsay.models import TableRef
+from dbsay.models import Dialect, TableRef
 
 
 class Frozen(BaseModel):
@@ -17,7 +17,7 @@ class DatasetHeader(Frozen):
     """First line of questions.jsonl. `as_of` is the "today" that relative dates count from."""
 
     dataset: str
-    db: Literal["pagila", "scale", "sakila"]
+    db: Literal["pagila", "scale", "sakila", "shop"]
     as_of: date
     timezone: str
     week_starts: Literal["monday", "sunday"]
@@ -26,9 +26,9 @@ class DatasetHeader(Frozen):
 class Question(Frozen):
     id: str
     db: str
-    dialect: Literal["postgres", "mysql"]
+    dialect: Dialect
     question: str
-    gold_sql: str | None
+    gold_sql: str | None  # on MongoDB a pipeline, as the guard takes it
     expected_tables: tuple[str, ...]
     tags: tuple[str, ...]
     expect: Literal["answer", "clarification"]
@@ -99,7 +99,11 @@ class GlossaryEntry(Frozen):
         return self
 
     def example_sql(self) -> str:
-        return self.wrapper.replace("{hint}", self.sql_hint)
+        hint = self.sql_hint
+        if self.wrapper.startswith("{"):
+            # On MongoDB a hint names its collection first, `orders: {...}`, which isn't JSON.
+            hint = hint.partition(": ")[2]
+        return self.wrapper.replace("{hint}", hint)
 
 
 class VerifiedQuery(Frozen):
@@ -118,7 +122,7 @@ class Ask(Frozen):
     id: str
     question: str
     db: str
-    dialect: Literal["postgres", "mysql"]
+    dialect: Dialect
     as_of: date
     timezone: str
     week_starts: Literal["monday", "sunday"]
