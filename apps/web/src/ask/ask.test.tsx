@@ -108,7 +108,7 @@ test("rows can be seen as a chart, and a question goes back in the box to be cha
   await userEvent.click(within(turn).getByRole("button", { name: "Show as table" }));
   expect(within(turn).getByRole("table")).toBeInTheDocument();
 
-  await userEvent.click(within(turn).getByRole("button", { name: "Edit the question" }));
+  await userEvent.click(within(turn).getByRole("button", { name: "Change and send again" }));
   const box = screen.getByLabelText("Question");
   expect(box).toHaveFocus();
   expect(box).toHaveValue("films per category?");

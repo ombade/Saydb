@@ -54,7 +54,7 @@ export function TurnView({
       <div className="group/question flex max-w-[85%] items-center gap-1 self-end">
         {/* Always there on touch screens, which have no hover. */}
         <IconButton
-          label="Edit the question"
+          label="Change and send again"
           className="pointer-fine:opacity-0 pointer-fine:group-hover/question:opacity-100 pointer-fine:focus-visible:opacity-100"
           onClick={() => {
             onEdit(turn.question);
