@@ -9,6 +9,8 @@ export default defineConfig({
   testMatch: DEMO ? "demo.spec.ts" : "*.spec.ts",
   testIgnore: DEMO ? [] : ["demo.spec.ts"],
   fullyParallel: false,
+  // More browsers than this on one laptop slow the stack past the 5 s waits.
+  workers: 2,
   retries: 0,
   reporter: [["list"]],
   use: {

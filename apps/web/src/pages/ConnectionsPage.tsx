@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Connection, useConnections } from "@/connections/queries";
+import { FirstSteps } from "@/home/FirstSteps";
 import { hueFor } from "@/play/hue";
 import { Mascot } from "@/play/Mascot";
 import { SpotlightCard } from "@/play/SpotlightCard";
@@ -35,6 +36,7 @@ export function ConnectionsPage() {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-10">
       <Welcome readable={readable} />
+      {mayConnect && connections.data ? <FirstSteps connections={connections.data} /> : null}
       <section aria-labelledby="connections" className="flex flex-col gap-4">
         <div className="flex min-h-9 items-center justify-between">
           <h2 id="connections" className="text-lg font-semibold">
@@ -45,13 +47,12 @@ export function ConnectionsPage() {
         {connections.isPending ? <Skeleton /> : null}
         {connections.error ? <ErrorNote error={connections.error} /> : null}
         {empty && admin && info.mode === "demo" ? <SampleConnector info={info} /> : null}
-        {empty && !(admin && info.mode === "demo") ? (
-          <EmptyState title="No databases connected yet." action={mayConnect ? connect : null}>
-            {mayConnect
-              ? "Connect one and I'll read its tables, so you can start asking."
-              : "An admin of this workspace can connect one."}
+        {empty && !mayConnect && !(admin && info.mode === "demo") ? (
+          <EmptyState title="No databases connected yet.">
+            An admin of this workspace can connect one.
           </EmptyState>
         ) : null}
+        {empty && mayConnect ? <p className="text-sm text-muted-foreground">The databases you connect show up here.</p> : null}
         <ul className="cascade grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {all.map((connection) => (
             <li key={connection.id}>
