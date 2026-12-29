@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import { Check, LayoutDashboard, RotateCw, SquarePen, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, LayoutDashboard, Pencil, RotateCw, SquarePen, ThumbsDown, ThumbsUp } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
-import { ResultsTable } from "@/ask/ResultsTable";
+import { Results } from "@/ask/Results";
 import { SchemaAnswerView } from "@/ask/SchemaAnswerView";
 import type { Turn } from "@/ask/turns";
 import { useIsAdmin } from "@/auth/session";
@@ -17,20 +17,23 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { useAddVerifiedQuery } from "@/connections/knowledge";
 import { useConnection } from "@/connections/queries";
 import { AddToDashboard } from "@/dashboards/AddToDashboard";
-import { Mascot } from "@/play/Mascot";
+import { Mascot, type Mood } from "@/play/Mascot";
 import { celebrate } from "@/play/motion";
 import { useRunSql } from "@/sql/queries";
 import { SqlCode } from "@/sql/SqlCode";
 
-/** One question with its steps and outcome. `onAnswer` asks a clarification's option. */
+/** One question with its steps and outcome. `onAnswer` asks a clarification's option,
+ * `onEdit` puts the question back in the box. */
 export function TurnView({
   turn,
   connectionId,
   onAnswer,
+  onEdit,
 }: {
   turn: Turn;
   connectionId: string;
   onAnswer: (text: string) => void;
+  onEdit: (text: string) => void;
 }) {
   const article = useRef<HTMLElement>(null);
   const { earlier } = turn;
@@ -48,7 +51,19 @@ export function TurnView({
       aria-label={turn.question}
       className="flex min-h-0 scroll-mt-20 animate-enter flex-col gap-4 last:min-h-[55vh]"
     >
-      <p className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">{turn.question}</p>
+      <div className="group/question flex max-w-[85%] items-center gap-1 self-end">
+        {/* Always there on touch screens, which have no hover. */}
+        <IconButton
+          label="Edit the question"
+          className="pointer-fine:opacity-0 pointer-fine:group-hover/question:opacity-100 pointer-fine:focus-visible:opacity-100"
+          onClick={() => {
+            onEdit(turn.question);
+          }}
+        >
+          <Pencil />
+        </IconButton>
+        <p className="min-w-0 rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">{turn.question}</p>
+      </div>
       <Steps turn={turn} />
       {turn.sql ? (
         <SqlBlock sql={turn.sql} explanation={turn.explanation}>
@@ -64,9 +79,9 @@ export function TurnView({
         </SqlBlock>
       ) : null}
       {turn.earlier && turn.status === "answered" && turn.sql ? (
-        <RunAgain run={again} sql={turn.sql} />
+        <RunAgain run={again} sql={turn.sql} title={turn.question} />
       ) : null}
-      {turn.result ? <ResultsTable {...turn.result} /> : null}
+      {turn.result ? <Results title={turn.question} {...turn.result} /> : null}
       {turn.warnings.map((warning) => (
         <Warning key={warning.check}>
           {warning.message}
@@ -151,9 +166,10 @@ export function TurnView({
 
 function Steps({ turn }: { turn: Turn }) {
   const asking = turn.status === "asking";
+  const mood = moodOf(turn);
   return (
     <div className="flex items-center gap-3">
-      {asking ? <Mascot mood="thinking" className="size-12" /> : null}
+      {mood ? <Mascot mood={mood} className="size-12" /> : null}
       <ol aria-label="Steps" className="flex flex-col gap-1 text-xs text-muted-foreground">
         {turn.standalone && turn.standalone !== turn.question ? (
           <Step>Understood as: {turn.standalone}</Step>
@@ -167,6 +183,20 @@ function Steps({ turn }: { turn: Turn }) {
       </ol>
     </div>
   );
+}
+
+/** The mascot stays out of earlier answers, errors and proposed changes. */
+function moodOf(turn: Turn): Mood | null {
+  if (turn.status === "asking") {
+    return "thinking";
+  }
+  if (turn.earlier || turn.error || turn.proposal) {
+    return null;
+  }
+  if (turn.refusal || turn.clarification) {
+    return "puzzled";
+  }
+  return turn.status === "answered" || turn.schemaAnswer ? "happy" : null;
 }
 
 function Step({ children }: { children: ReactNode }) {
@@ -247,9 +277,19 @@ function AddAnswer(answer: {
 }
 
 /** An earlier answer keeps its SQL but not its rows; this gets them as they are now. */
-function RunAgain({ run, sql }: { run: ReturnType<typeof useRunSql>; sql: string }) {
+function RunAgain({
+  run,
+  sql,
+  title,
+}: {
+  run: ReturnType<typeof useRunSql>;
+  sql: string;
+  title: string;
+}) {
   if (run.data) {
-    return <ResultsTable columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />;
+    return (
+      <Results title={title} columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />
+    );
   }
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">

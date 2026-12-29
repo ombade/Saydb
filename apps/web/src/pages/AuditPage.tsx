@@ -101,7 +101,7 @@ export function AuditPage() {
       {events.isError ? <ErrorNote error={events.error} /> : null}
       {events.isPending ? <Skeleton /> : null}
       {rows.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div className="relative overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border text-xs text-muted-foreground">
               <tr>

@@ -28,7 +28,7 @@ export function MembersTable() {
       {members.isError ? <ErrorNote error={members.error} /> : null}
       {changeRole.isError ? <ErrorNote error={changeRole.error} /> : null}
       {remove.isError ? <ErrorNote error={remove.error} /> : null}
-      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+      <div className="relative overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border text-xs text-muted-foreground">
             <tr>

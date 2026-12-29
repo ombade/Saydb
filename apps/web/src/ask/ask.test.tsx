@@ -96,6 +96,25 @@ test("an answer shows its steps, SQL, rows and assumptions, and takes feedback",
   expect(asked?.headers.get("x-requested-with")).toBe("dbsay");
 });
 
+test("rows can be seen as a chart, and a question goes back in the box to be changed", async () => {
+  const requests = stubApi({ ...base(), "POST /v1/connections/c1/ask": { status: 200, text: ANSWER } });
+  renderAt("/c/c1");
+  await ask("films per category?");
+  const turn = await screen.findByRole("article", { name: "films per category?" });
+
+  await userEvent.click(await within(turn).findByRole("button", { name: "Show as chart" }));
+  expect(await within(turn).findByRole("figure", { name: /^films per category\?/ })).toBeInTheDocument();
+  expect(within(turn).queryByRole("table")).not.toBeInTheDocument();
+  await userEvent.click(within(turn).getByRole("button", { name: "Show as table" }));
+  expect(within(turn).getByRole("table")).toBeInTheDocument();
+
+  await userEvent.click(within(turn).getByRole("button", { name: "Edit the question" }));
+  const box = screen.getByLabelText("Question");
+  expect(box).toHaveFocus();
+  expect(box).toHaveValue("films per category?");
+  expect(requests.filter((request) => request.url.endsWith("/ask"))).toHaveLength(1);
+});
+
 test("an answer about the tables draws them and offers questions to go on with", async () => {
   const table = { kind: "table", description: null, description_source: "none", row_estimate: 1000, columns: [] };
   const requests = stubApi({

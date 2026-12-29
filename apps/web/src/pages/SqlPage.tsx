@@ -2,7 +2,7 @@ import { LayoutDashboard, Play, Save, Square } from "lucide-react";
 import { type SyntheticEvent, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router";
 
-import { ResultsTable } from "@/ask/ResultsTable";
+import { Results } from "@/ask/Results";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -160,7 +160,7 @@ function Outcome({
       {run.data.warnings.map((warning) => (
         <Warning key={warning.check}>{warning.message}</Warning>
       ))}
-      <ResultsTable columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />
+      <Results title="Result" columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">Took {run.data.elapsed_ms.toLocaleString()} ms</p>
         {/* Dashboards need SQL. */}

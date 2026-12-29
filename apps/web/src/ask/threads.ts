@@ -7,10 +7,11 @@ import { newTurn, type Turn } from "@/ask/turns";
 export type Thread = components["schemas"]["ThreadOut"];
 type SavedTurn = components["schemas"]["TurnOut"];
 
-/** The person's own threads on a connection, latest activity first. */
+/** The person's own threads on a connection, latest activity first. Off without a connection. */
 export function useThreads(connectionId: string, search: string) {
   return useInfiniteQuery({
     queryKey: ["threads", connectionId, search],
+    enabled: connectionId !== "",
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
       unwrap(

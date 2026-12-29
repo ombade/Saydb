@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { IngestionPanel } from "@/connections/IngestionPanel";
 import { useSchema } from "@/connections/knowledge";
 import { type ConnectionDetail, isActive } from "@/connections/queries";
+import { cn } from "@/lib/utils";
 import { Mascot } from "@/play/Mascot";
 
 const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -103,7 +104,12 @@ function Conversation({
       : suggestQuestions(schema.data?.tables ?? []);
   const location = useLocation();
   const navigate = useNavigate();
-  const carried = useRef(questionFrom(location.state));
+  // A new count gives the box this text to start with.
+  const [draft, setDraft] = useState({ text: "", count: 0 });
+  const edit = (text: string) => {
+    setDraft({ text, count: draft.count + 1 });
+  };
+  const taken = useRef<string | null>(null);
 
   const update = (id: number, change: (turn: Turn) => Turn) => {
     setTurns((all) => all.map((turn) => (turn.id === id ? change(turn) : turn)));
@@ -137,15 +143,18 @@ function Conversation({
       .finally(() => {
         update(id, (turn) => (turn.status === "asking" ? { ...turn, status: "ended" } : turn));
         void queryClient.invalidateQueries({ queryKey: ["threads", connection.id] });
+        // The question may have proposed a change, which the sidebar counts.
+        void queryClient.invalidateQueries({ queryKey: ["writes"] });
       });
   };
 
   useEffect(() => {
-    // A question typed on the home page is asked here, once: a reload must not ask it again.
-    const question = carried.current;
-    if (question !== null) {
-      carried.current = null;
-      void navigate(".", { replace: true, state: null });
+    // A question from the home page or the command menu is asked here, once: a reload must not
+    // ask it again. One that comes while another is running waits for it.
+    const question = questionFrom(location.state);
+    if (question !== null && !asking && taken.current !== location.key) {
+      taken.current = location.key;
+      void navigate({ search: location.search }, { replace: true, state: null });
       ask(question);
     }
   });
@@ -172,16 +181,19 @@ function Conversation({
             <p className="text-sm text-muted-foreground">Only the latest questions are shown.</p>
           ) : null}
           {earlier.map((turn) => (
-            <TurnView key={`earlier-${turn.id}`} turn={turn} connectionId={connection.id} onAnswer={ask} />
+            <TurnView key={`earlier-${turn.id}`} turn={turn} connectionId={connection.id} onAnswer={ask} onEdit={edit} />
           ))}
           {turns.map((turn) => (
-            <TurnView key={turn.id} turn={turn} connectionId={connection.id} onAnswer={ask} />
+            <TurnView key={turn.id} turn={turn} connectionId={connection.id} onAnswer={ask} onEdit={edit} />
           ))}
         </div>
       )}
-      <div className="sticky bottom-0 -mx-2 flex flex-col gap-4 bg-background px-2 pb-4">
+      {/* With nothing above to scroll through, it would only cover the greeting on a phone. */}
+      <div className={cn("-mx-2 flex flex-col gap-4 bg-background px-2 pb-4", !fresh && "sticky bottom-0")}>
         {fresh && suggested.length > 0 ? <TryThese questions={[OVERVIEW_QUESTION, ...suggested]} onPick={ask} /> : null}
         <QuestionBox
+          key={draft.count}
+          initial={draft.text}
           placeholder={fresh ? `Ask ${connection.name} a question` : "Ask a follow-up"}
           onAsk={ask}
           onStop={

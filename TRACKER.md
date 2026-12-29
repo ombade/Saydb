@@ -21,7 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
-| W. Web app redesign and new features | 16 | 11 | in progress |
+| W. Web app redesign and new features | 17 | 12 | in progress |
 | 5. MongoDB | 13 | 12 | in progress, started before GATE-4 by owner decision |
 
 ---
@@ -1298,12 +1298,12 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Notes:** 28 Dec 2026. The owner answered 12 questions about scope and behaviour and then said to start building, so dashboards come before the launch. The technical design (LLD 15.3, ADR 0010) was made without the owner and is open for their review. Click-to-filter, rows behind a value, edits in words and sharing move from W-13 into the first version.
 
 ### W-08 · Dashboard planning and API
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-07
 - **Steps:** "Dashboards", steps 1 and 2 and the API work: at most 5 questions, a typed plan, saved dashboards, running a chart with filters as parameters. An eval set of requests.
 - **Done when:** tests that a sixth question is impossible, that filters are never pasted into SQL, and that a viewer sees only tables they may query.
-- **Notes:** 29 Dec 2026. Built: the form, the plan, edits in words, saved dashboards, running a chart with the date range and clicked values inside its query. The three tests under "Done when" exist. Open, so still `doing`: the eval set of dashboard requests. MongoDB connections are refused with a clear message: `narrow.py` rewrites SQL, and their queries are JSON.
+- **Notes:** 29 Dec 2026. Built: the form, the plan, edits in words, saved dashboards, running a chart with the date range and clicked values inside its query. The three tests under "Done when" exist. The eval set (`evals/datasets/dashboards`, LLD 19.4) has 10 requests with 25 known figures, checked on Pagila. It has not been run with the real model yet, so there is no score; a run takes about 13 calls and waits for the owner's go. MongoDB connections are refused with a clear message: `narrow.py` rewrites SQL, and their queries are JSON.
 
 ### W-09 · Dashboards, first version
 - **Status:** done
@@ -1354,12 +1354,21 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Done when:** the key never appears in a response, log or trace; checks pass.
 
 ### W-15 · Command menu and final pass
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** W-04, W-06, W-09, W-10, W-11, W-12
 - **Owner action:** yes. Review the app.
 - **Steps:** Ctrl+K menu; hover, keyboard, phone and reduced-motion pass over every page.
 - **Done when:** checks pass; the owner has used the app.
+- **Notes:** 29 Dec 2026. Built; it stays `doing` until the owner has used the app. Ctrl+K (Cmd+K on a Mac) finds pages, connections, dashboards, tables and recent conversations, and asks what matches nothing as a question. `e2e/phone.spec.ts` opens every page at 360 px with reduced motion; it found the Members page 107 px too wide, now fixed. Also added from the README's list: rows as a chart on Ask and in the SQL editor, a question back in the box to change it, the number of waiting changes in the sidebar, admin pages hidden from analysts, and a mascot that reacts to the outcome. What the list still has open is W-17.
+
+### W-17 · What the README's list still has open
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-15
+- **Owner action:** yes. Pick what is worth building before the launch.
+- **Steps:** "Ask AI to explain or fix this" in the SQL editor (costs a model call each time); today's remaining questions on Ask; approving a change inside the conversation; steps and assumptions folded under the answer; a button for the next step on more errors; explanations for "read credential" and "ingestion"; copying a cell and resizing a column; a small surprise for the first dashboard; the scripted conversations in `evals/datasets/conversations` (real model calls).
+- **Done when:** the chosen items work; checks pass.
 
 ---
 

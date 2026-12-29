@@ -78,6 +78,12 @@ test("the main pages have no accessibility violations", async ({ page }) => {
       found[path.replace(connection, "/c/:id")] = problems;
     }
   }
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("combobox", { name: /^Search pages/ })).toBeFocused();
+  const menu = await violations(page);
+  if (menu.length > 0) {
+    found["command menu"] = menu;
+  }
   expect(found).toEqual({});
 });
 
