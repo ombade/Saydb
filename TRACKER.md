@@ -22,7 +22,7 @@ Progress
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
 | W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB | 12 | 11 | in progress, started before GATE-4 by owner decision |
+| 5. MongoDB | 13 | 12 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1431,10 +1431,22 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. Commit 42cdd7f. 40 questions, 4 verified queries and 3 glossary terms in `evals/datasets/shop/`, scored by the same runner. Accuracy is not measured: evals are paused, so no real model has seen a question. A full run needs at least 77 requests and 156,000 prompt tokens. All 37 gold pipelines give the answer that `test_evals_on_shop.py` computes in Python from the generated files. With a scripted model that gives the gold pipelines the whole path scores 40/40. Search finds every collection for 37 of 37 questions, out of 9. Documents are now compared by key, with the rules for numbers and dates applied inside them. No perturbed copies yet, so K=0. 2,258 unit and 1,093 integration tests pass; coverage of guard 97.4%, security 97.3%, writes 98.3%. Mistake on the way: a unit test that expected "shop" to be unknown started a real ingestion and made one call to `gpt-oss-20b` on the free plan (1,276 tokens in, 1,550 out) while evals were paused. It can't reach a model now.
 
 ### P5-11 · API, UI and demo
-- **Status:** doing
-- **Size:** M
+Split on 29 Dec 2026: the demo part waits for phase 4, which is on hold.
+
+### P5-11a · MongoDB in the API and the dashboard
+- **Status:** done
+- **Size:** S
 - **Depends on:** P5-10
-- **Steps:** MongoDB connections in the API and UI; sample data on an Atlas free cluster for the demo.
+- **Steps:** MongoDB connections in the API and UI.
+- **Done when:** a MongoDB question and an approved write work through the API and a real executor.
+- **Notes:** 29 Dec 2026. Commit 7bb598b. `test_mongodb_api.py` connects, reads the schema, asks, and has a second person approve a write, with every database call made by an executor worker and a scripted model. An analyst gets no rows from a collection that wasn't granted and doesn't see writes on it. The executor and the wire format needed no change. Decided outside the LLD (now section 22.6): a glossary hint has to be `collection: {condition in JSON}`. Migration 0006 follows 0002 here, because `phase-w` has 0003 to 0005: the branch that is merged second has to point its `down_revision` at the other's last one. The dashboard's labels still say SQL, schemas and tables; `phase-w` is changing those pages. 2,258 unit and 1,098 integration tests pass, and the 44 web tests with two workers; with the default number, 2 to 4 of them hit the 5 s limit while the machine was busy. The browser tests were not run. No form or API call was tried against Atlas.
+
+### P5-11b · MongoDB on the public demo
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P5-11a, the phase 4 deployment
+- **Owner action:** create the Atlas free cluster and put its connection strings in `.env`.
+- **Steps:** load the shop into the cluster; add the connection to the demo workspace.
 - **Done when:** a MongoDB question works on the public demo.
 
 ### GATE-5 · MongoDB review

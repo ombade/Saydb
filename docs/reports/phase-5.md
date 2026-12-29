@@ -35,21 +35,23 @@ What to watch in the first run, because the shop was built with these traps:
 | Writes with preview, approval and a check of the affected documents | done | 65 of 65 safety cases; race and double-execute tests (P5-09) |
 | Evals with a MongoDB dataset | built, not run | this report |
 | Validate tool runs explain and warns when a `$lookup` has no index | **not built** | the tool doesn't run explain for SQL either |
-| API, dashboard, public demo | P5-11 | the demo part needs an Atlas account and the phase 4 deployment |
+| API and dashboard | done | `test_mongodb_api.py`: connect, read the schema, ask, second person approves a write, through a real executor (P5-11a) |
+| Public demo | **not done** | needs an Atlas account and the phase 4 deployment (P5-11b) |
 
 ## Tests and coverage
 
 | | Count |
 | --- | --- |
 | Python unit tests (SDK and API) | 2,258 passed, 2 skipped (no network, no Docker) |
-| Integration tests (SDK and API, compose databases) | 1,093 passed |
-| Web tests | not run again: nothing in `apps/web` changed up to P5-10 |
+| Integration tests (SDK and API, compose databases) | 1,098 passed |
+| Web unit tests (Vitest) | 44 passed with two workers. With the default number, 2 to 4 hit the 5 s limit while the machine was busy |
+| Browser tests (Playwright) | not run. The only web change is the connection form |
 
-Both on commit 42cdd7f, 29 Dec. Coverage, SDK unit and integration tests together:
+All on commit 7bb598b, 29 Dec. Coverage, SDK unit and integration tests together:
 
 | Package | Floor | Coverage |
 | --- | --- | --- |
-| `dbsay/guard/` | 90% | 97.4% (1,918/1,969) |
+| `dbsay/guard/` | 90% | 97.4% (1,917/1,969) |
 | `dbsay/security/` | 90% | 97.3% (392/403) |
 | `dbsay/writes/` | 90% | 98.3% (409/416) |
 | rest of the SDK | 80% | 95.2% (5,828/6,121) |
@@ -63,13 +65,16 @@ Everything ran on MongoDB 9.0.9. MongoDB 8.0 doesn't start on the owner's Linux 
 3. **A write can only set fields the collection already has, with a type it already has** (P5-09).
 4. **A write can't change a field inside an array.** "Mark item 2 as sent" is answered with "cannot answer" (P5-09).
 5. **The connection string has to name a database**, and only SCRAM logins are accepted (P5-02).
-6. **The shop has no perturbed copies**, so its score will be on one database (K=0). A pipeline that is right by luck counts as right (P5-10).
+6. **In the dashboard a glossary hint has to be a collection and a JSON condition**, such as `orders: {"status": "paid"}` (P5-11a).
+7. **The shop has no perturbed copies**, so its score will be on one database (K=0). A pipeline that is right by luck counts as right (P5-10).
 
 ## Known limits
 
 - An error from the server while a pipeline runs is shown to the user with a hint, and not sent back to the model for another try. `$year` on a date stored as text is one.
 - DBRef fields (`tickets.customer`) are found as references, but the guard refuses names that start with `$`, so a pipeline can't join on them.
 - A pipeline that keeps one array element per document and then adds up the document's own total is refused, even though it is right (P5-06).
+- The dashboard still says "SQL", "schemas" and "tables" for a MongoDB connection.
+- Merging: migration 0006 follows 0002 on this branch, and `phase-w` has 0003 to 0005. The branch merged second has to point its `down_revision` at the other's last migration.
 - `orders` and `customers` in the sandbox are copies of the shop's, so writes were tested on generated data only.
 
 ## Something that went wrong
@@ -81,6 +86,6 @@ On 29 Dec at 00:41 a unit test made one real model call. The test expected "shop
 | Item | What is needed |
 | --- | --- |
 | A real run of the 40 questions | Lift the pause on evals for this run |
-| Decisions 1 to 6 above | Agree, or say which to change |
+| Decisions 1 to 7 above | Agree, or say which to change |
 | Atlas free cluster | An account only the owner can create, for the demo and for the first test of `mongodb+srv` |
 | GATE-5 | Review this report |
