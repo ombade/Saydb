@@ -1286,7 +1286,7 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Depends on:** W-04
 - **Steps:** "Database overview and diagram" in the README. Split it when it starts: (a) the overview page and the ER diagram from the stored schema; (b) questions about the structure in the chat, which needs a new outcome in the SDK pipeline and the `/ask` events. LLD first for (b).
 - **Done when:** the Pagila diagram shows every table and link the person may see and none they may not; "give me an overview of the film table" gets an answer without a query on the database, and a follow-up about its data works; checks pass.
-- **Notes:** 29 Dec 2026. Part (a) is built, on the Schema tab: figures, the largest tables, and a diagram to drag, zoom, open tables in, narrow to one table and save as an image (`src/schema`). The layout is written here (Fruchterman and Reingold) to avoid a graph library; above 60 tables the diagram shows one table and its links. Part (b): `ask()` answers questions about the tables from the stored schema (LLD 9.10), with a small diagram and questions to go on with. Words such as "table" or "overview" decide whether the extra model call is made; they are English only. With the real model on Pagila (openai/gpt-oss-120b, 29 Dec 2026) four of four structure questions and one follow-up about the data were understood. Then the prompt was reworded and shortened from the whole schema to 3,000 tokens, because the key's daily limit ran out; that version still needs a run with the real model, also on data questions that name a table.
+- **Notes:** 29 Dec 2026. Part (a) is built, on the Schema tab: figures, the largest tables, and a diagram to drag, zoom, open tables in, narrow to one table and save as an image (`src/schema`). The layout is written here (Fruchterman and Reingold) to avoid a graph library; above 60 tables the diagram shows one table and its links. Part (b): `ask()` answers questions about the tables from the stored schema (LLD 9.10), with a small diagram and questions to go on with. Words such as "table" or "overview" decide whether the extra model call is made; they are English only. With the real model on Pagila (openai/gpt-oss-20b, 29 Dec 2026) four of four structure questions and one follow-up about the data were understood. Then the prompt was reworded and shortened from the whole schema to 3,000 tokens, because the key's daily limit ran out; that version still needs a run with the real model, also on data questions that name a table.
 
 ### W-07 · Dashboard scope and design
 - **Status:** done
@@ -1330,7 +1330,7 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Notes:** 29 Dec 2026. Schema is built: a list to search by table or column, one table with its columns, links and personal data, and buttons to ask or open the editor. Approvals puts the number of affected rows first, then the SQL, the sample and the time left; approving and running are still two clicks.
 
 ### W-12 · Glossary, Members, Usage, Audit, Trace
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** W-02
 - **Steps:** their rows of the page table.
