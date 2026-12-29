@@ -20,7 +20,7 @@ Progress
 | 1. Notebook | 22 | 13 | passed, evals paused |
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
-| 4. Deploy and pitch | 17 | 5 | in progress |
+| 4. Deploy and pitch | 17 | 6 | in progress |
 | W. Web app redesign and new features | 15 | 0 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
@@ -1145,11 +1145,12 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Notes:** 29 Dec 2026. `scripts/setup_neon.py` runs compose's own SQL files with psql from the compose image, makes the role passwords, and writes the four addresses the API and migrations need to `.env`. It skips what exists, so it can run again. The projects are on Postgres 18.7, not 17: the integration tests were run on 18.2 locally first. 232 API tests and 461 SDK tests, with two kinds of failure on the first run, neither from Postgres 18: MySQL wasn't running or a test assumed the default ports (89), and one expected `Retry-After: 30` and got 29 on a slow machine. All pass on a rerun of those files. CI still uses 17. On Neon: 13 of 13 tests in `test_platform_rls.py` pass (68 s, `DBSAY_TEST_ON_NEON=1`, on a database made and dropped by the tests). The read role can't insert, create or use temporary tables; the write role changes `sandbox` only; the app role has no `BYPASSRLS` and can't create tables. The adapter connects with a verified certificate, which P1-06 left to check here.
 
 ### P4-05 · Render deployment
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P4-02, P4-04
 - **Steps:** `render.yaml` (Render Blueprint): one free Docker web service built from `infra/deploy/api.Dockerfile`, health check on `/healthz`, secrets marked `sync: false` so the owner types them into Render's form, CORS for the Vercel domain. Check that Render builds the `production` stage (its docs don't say which it picks) and passes the visitor's address on for the per-address limits.
 - **Done when:** `/readyz` is green on the Render URL.
+- **Notes:** 29 Dec 2026. Live at `https://dbsay-api.onrender.com` from the Blueprint, branch `phase-4`. `/readyz` reports `platform_db` and `embedding_model` ok (5.3 s on the first call, which loads the model), and `/v1/info` says demo mode, so Render does build the `production` stage. No CORS setting: the browser reaches the API through Vercel's `/api`, on the web app's own origin (ADR 0005). Open, for P4-09: whether the visitor's address reaches the per-address limits through Vercel and Render. Until then every visitor may count as one address, which is strict rather than unsafe.
 
 ### P4-06 · Deploy pipeline
 - **Status:** todo
@@ -1159,7 +1160,7 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Done when:** a tag deploys without manual steps.
 
 ### P4-07 · Vercel deployment
-- **Status:** todo
+- **Status:** doing
 - **Size:** S
 - **Depends on:** P4-05
 - **Steps:** project, env vars, security headers, demo banner on.
