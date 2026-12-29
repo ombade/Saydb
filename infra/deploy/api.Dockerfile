@@ -1,7 +1,7 @@
 # One image for the api, the pipeline worker and the executor; compose picks the command.
 # Build from the repository root: docker build -f infra/deploy/api.Dockerfile .
 # Stage `runtime` is what compose runs. Stage `production` (the default) adds the embedding
-# model and listens on $PORT, for Cloud Run in demo mode (LLD 21.3): `make image`.
+# model and listens on $PORT, for Render in demo mode (LLD 21.3): `make image`.
 FROM python:3.12-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.11.8 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/app/.venv UV_PYTHON_DOWNLOADS=never
@@ -36,5 +36,5 @@ ENV DBSAY_API_EMBEDDING_MODEL=$EMBEDDING_MODEL HF_HUB_OFFLINE=1 PORT=8080
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/healthz', timeout=2)"]
-# A shell so that $PORT, which Cloud Run sets, reaches uvicorn; exec so uvicorn gets signals.
+# A shell so that $PORT, which Render sets, reaches uvicorn; exec so uvicorn gets signals.
 CMD ["sh", "-c", "exec uvicorn dbsay_api.app:create_app --factory --host 0.0.0.0 --port \"$PORT\" --proxy-headers"]

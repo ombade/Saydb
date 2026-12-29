@@ -30,8 +30,8 @@ DBSAY_DEPLOY_RENDER_REGION=<region, for example virginia>
 Two projects, so the sample database that visitors' questions run against shares nothing with the platform data (tenants, sealed credentials, audit).
 
 1. Sign up at <https://neon.tech> (signing in with GitHub works). The free plan is enough.
-2. Create project **`dbsay-platform`**: Postgres 17, the region nearest your Render region.
-3. Create project **`dbsay-sample`**: Postgres 17, the same region.
+2. Create project **`dbsay-platform`**: Postgres 17 or 18 (the tests pass on both), the region nearest your Render region.
+3. Create project **`dbsay-sample`**: the same version, the same region.
 4. For each project, open **Connect** (on the project dashboard). Pick the default branch and database, the owner role (`neondb_owner`), and turn **connection pooling off**, because P4-04's setup scripts create roles and extensions. Copy the connection string.
 
 You don't create any roles yourself. P4-04 creates the app role without `BYPASSRLS`, the read and sandbox roles on the sample, and runs the migrations, all from these two strings.
@@ -107,3 +107,23 @@ On the free tier, a model gets 100 requests a day (ADR 0001), and an uncached qu
 Also done, with nothing to copy: Render can read the `Saydb` repository (step 1.2).
 
 The demo's own secrets, its JWT secret and master key, are made in P4-05 and stored only in Render. They are never written to `.env`, so the demo's key is not the local one.
+
+## Creating the API on Render (P4-05)
+
+After `uv run python scripts/setup_neon.py` has set up the databases, `.env` holds every value Render asks for.
+
+1. In Render, choose **New → Blueprint**, pick the `Saydb` repository and the branch `phase-4`. Render reads `render.yaml`.
+2. Render asks for six values. Copy each from `.env`, without quotes:
+
+| Render asks for | Name in `.env` |
+| --- | --- |
+| `DBSAY_API_DATABASE_URL` | `DBSAY_DEPLOY_DATABASE_URL` |
+| `DBSAY_API_SAMPLE_READ_DSN` | `DBSAY_DEPLOY_SAMPLE_READ_DSN` |
+| `DBSAY_API_SAMPLE_WRITE_DSN` | `DBSAY_DEPLOY_SAMPLE_WRITE_DSN` |
+| `DBSAY_API_GITHUB_CLIENT_ID` | `DBSAY_DEPLOY_GITHUB_CLIENT_ID` |
+| `DBSAY_API_GITHUB_CLIENT_SECRET` | `DBSAY_DEPLOY_GITHUB_CLIENT_SECRET` |
+| `DBSAY_API_LLM_API_KEY` | `DBSAY_DEPLOY_LLM_API_KEY` |
+
+Never copy the two `_ADMIN_URL` values or `DBSAY_DEPLOY_MIGRATION_URL` into Render: those logins can change the tables, and the API must not have them.
+
+3. Apply it. The first build takes several minutes. Then copy the service's `onrender.com` address and give it to Claude; it isn't a secret.
