@@ -1284,8 +1284,8 @@ The `platform` database and `redis` run with the sample databases under plain `m
 
 | Piece | Host | Notes |
 | --- | --- | --- |
-| web | Vercel Hobby | static Vite build; a rewrite sends `/api/*` to the API. The GitHub OAuth keys live in the API's secrets |
-| api (demo mode) | Render free web service, 0.1 CPU, 512 MB, one instance | in-process jobs and executor; embedding model baked into the image; secrets in Render's environment variables; sleeps after 15 minutes without traffic |
+| web | Vercel Hobby | static Vite build; `apps/web/vercel.json` sends `/api/*` to the API and sets the same security headers as `web.nginx.conf`. The GitHub OAuth keys live in the API's secrets |
+| api (demo mode) | Render free web service (`render.yaml`), 0.1 CPU, 512 MB, one instance | in-process jobs and executor; embedding model baked into the image; secrets in Render's environment variables; sleeps after 15 minutes without traffic |
 | platform DB | Neon free, project 1 | pgvector enabled |
 | sample DB | Neon free, project 2 | Pagila with read and sandbox-write roles; reset nightly |
 | LLM | Groq free tier by default, Grok via config | |
