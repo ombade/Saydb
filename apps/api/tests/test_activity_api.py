@@ -231,6 +231,17 @@ def test_deleting_a_connection_is_audited(services: Services, team: Team, shop_d
     assert actions(team.admin, created["id"]) == ["connection.created", "connection.deleted"]
 
 
+def test_the_audit_log_is_narrowed_to_one_person(team: Team):
+    me = team.admin.get("/v1/me").json()["user_id"]
+
+    mine = team.admin.get("/v1/audit", params={"actor": me}).json()
+    nobody = team.admin.get("/v1/audit", params={"actor": "someone-else"}).json()
+
+    assert mine
+    assert {event["actor"] for event in mine} == {me}
+    assert nobody == []
+
+
 def test_the_audit_log_pages_and_is_for_admins(team: Team):
     first = team.admin.get("/v1/audit", params={"limit": 2}).json()
     second = team.admin.get("/v1/audit", params={"limit": 2, "before": first[-1]["id"]}).json()

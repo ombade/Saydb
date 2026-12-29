@@ -2526,6 +2526,8 @@ export interface operations {
             query?: {
                 action?: string | null;
                 subject?: string | null;
+                /** @description a user id */
+                actor?: string | null;
                 /** @description an event id, for the next page */
                 before?: number | null;
                 limit?: number;

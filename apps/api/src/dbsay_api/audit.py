@@ -63,13 +63,14 @@ def audit_router() -> APIRouter:
         connection: Annotated[Connection, Depends(tenant_connection)],
         action: Annotated[str | None, Query(max_length=64)] = None,
         subject: Annotated[str | None, Query(max_length=64)] = None,
+        actor: Annotated[str | None, Query(max_length=64, description="a user id")] = None,
         before: Annotated[
             int | None, Query(ge=1, description="an event id, for the next page")
         ] = None,
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
     ) -> list[AuditEvent]:
         """Newest first. Pass the last id of a page as `before` for the next one."""
-        return audit_events(connection, action, subject, before, limit)
+        return audit_events(connection, action, subject, actor, before, limit)
 
     return router
 
@@ -78,6 +79,7 @@ def audit_events(
     connection: Connection,
     action: str | None,
     subject: str | None,
+    actor: str | None,
     before: int | None,
     limit: int,
 ) -> list[AuditEvent]:
@@ -86,9 +88,16 @@ def audit_events(
             "select id, at, actor, action, subject, details from audit_log"
             " where (cast(:action as text) is null or action = :action)"
             " and (cast(:subject as text) is null or subject = :subject)"
+            " and (cast(:actor as text) is null or actor = :actor)"
             " and (cast(:before as bigint) is null or id < :before)"
             " order by id desc limit :limit"
         ),
-        {"action": action, "subject": subject, "before": before, "limit": limit},
+        {
+            "action": action,
+            "subject": subject,
+            "actor": actor,
+            "before": before,
+            "limit": limit,
+        },
     ).all()
     return [AuditEvent.model_validate(row._asdict()) for row in rows]

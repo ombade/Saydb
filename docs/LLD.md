@@ -1147,7 +1147,7 @@ SDK errors keep their code and message; a hint goes in `details.hint`, and for t
 | POST | `/v1/dashboards/{id}/copy` | a private copy | whoever can read it |
 | POST | `/v1/dashboards/{id}/edit` | changes to the charts from a request in words, not saved | whoever can change it |
 | POST | `/v1/dashboards/{id}/charts/{chart_id}/run`, `.../rows` | one chart's data, or the rows behind it, with filters | whoever can read it, with their own table permissions |
-| GET | `/v1/audit?action=&subject=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, `sql.run`, `dashboard.run`, `dashboard.shared`, `dashboard.unshared`, `dashboard.deleted`, `member.invited`, `member.invite_withdrawn`, `member.joined`, `member.role_changed`, `member.removed`, and for writes the state the request moved to, with the request id as subject | admin |
+| GET | `/v1/audit?action=&subject=&actor=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, `sql.run`, `dashboard.run`, `dashboard.shared`, `dashboard.unshared`, `dashboard.deleted`, `member.invited`, `member.invite_withdrawn`, `member.joined`, `member.role_changed`, `member.removed`, and for writes the state the request moved to, with the request id as subject | admin |
 
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
 `started {trace_id, conversation_id}`, `rewritten {standalone}`, `retrieved {tables}`, `schema_answer {text, tables, follow_ups, ...}` (ends, 9.10), `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `refusal {reason}` (ends), `write_proposal {...}` (ends), `done {assumptions, glossary_terms}`, `error {code, message, hint}` (ends).
@@ -1254,7 +1254,7 @@ Pages (React Router, ADR 0005):
 | `/c/[id]/schema` | figures, then a list or a diagram of the tables (`?view=`, `?table=`), with descriptions (editable), PII flags, inferred relationships to confirm or remove, ingestion progress, refresh button |
 | `/c/[id]/glossary` | terms and verified queries |
 | `/approvals` | pending writes with SQL, count, sample rows, cascades, triggers, countdown to expiry, approve/reject |
-| `/settings/members` | members, roles, table permissions |
+| `/settings/members` | members, roles, invites, table permissions per analyst |
 | `/usage` | questions and tokens today, budget left |
 | `/audit` | audit log, newest first, filtered by action |
 | `/join` | accept an invite link |

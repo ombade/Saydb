@@ -158,7 +158,7 @@ function Steps({ turn }: { turn: Turn }) {
         {turn.standalone && turn.standalone !== turn.question ? (
           <Step>Understood as: {turn.standalone}</Step>
         ) : null}
-        {turn.tables.length > 0 ? <Step>Tables: {turn.tables.join(", ")}</Step> : null}
+        {turn.tables.length > 0 && !turn.schemaAnswer ? <Step>Tables: {turn.tables.join(", ")}</Step> : null}
         {asking ? (
           <li aria-live="polite" className="text-sm text-foreground">
             {progressText(turn)}

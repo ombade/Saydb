@@ -21,7 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
-| W. Web app redesign and new features | 16 | 9 | in progress |
+| W. Web app redesign and new features | 16 | 10 | in progress |
 | 5. MongoDB | 13 | 12 | in progress, started before GATE-4 by owner decision |
 
 ---
@@ -1330,11 +1330,12 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Notes:** 29 Dec 2026. Schema is built: a list to search by table or column, one table with its columns, links and personal data, and buttons to ask or open the editor. Approvals puts the number of affected rows first, then the SQL, the sample and the time left; approving and running are still two clicks.
 
 ### W-12 · Glossary, Members, Usage, Audit, Trace
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-02
 - **Steps:** their rows of the page table.
 - **Done when:** checks pass.
+- **Notes:** 29 Dec 2026. Terms are searched and edited in place; members have a role badge and a menu; an analyst's tables can be searched and selected at once. Usage shows bars against the limits and 30 days, with days without use left empty. Audit events are named in words, open to show what was recorded, and can be narrowed to one person, for which `/v1/audit` got an `actor` filter. A trace is a timeline with the slowest stage marked.
 
 ### W-13 · Dashboards, second version
 - **Status:** todo
