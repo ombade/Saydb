@@ -81,6 +81,10 @@ export function fromSaved(saved: SavedTurn): Turn {
     standalone: saved.standalone_question,
     sql: saved.sql ?? null,
     refusal: saved.outcome === "refusal" ? (saved.reason ?? "no reason was kept") : null,
+    schemaAnswer:
+      saved.outcome === "schema_answer"
+        ? { text: saved.text ?? "", tables: saved.tables ?? [], follow_ups: saved.options ?? [] }
+        : null,
     clarification:
       saved.outcome === "clarification"
         ? {

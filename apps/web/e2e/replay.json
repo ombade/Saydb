@@ -168,5 +168,18 @@
         }
       ]
     }
+  },
+  {
+    "question": "What is in the film table?",
+    "structure": {
+      "answer": "The film table lists the films a store can rent out.\n\nEach film has a language, through language_id.",
+      "tables": [
+        "public.film",
+        "public.language"
+      ],
+      "follow_ups": [
+        "How many films do we have?"
+      ]
+    }
   }
 ]

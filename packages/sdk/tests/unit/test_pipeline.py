@@ -35,6 +35,7 @@ from dbsay.pipeline.orchestrator import (
     Refreshed,
     WriteProposal,
 )
+from dbsay.pipeline.structure import SchemaAnswer, may_be_about_structure
 from dbsay.pipeline.understand import Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import KnowledgeBase, KnowledgeConfig
@@ -646,3 +647,76 @@ def test_leaks_are_found():
     leaks = find_leaks(FakeEmbedder(), [copied, queries[1]], questions)
     assert [(query, question) for query, question, _ in leaks] == [("vq-001", "pg-004")]
     assert find_leaks(FakeEmbedder(), [], questions) == []
+
+
+ABOUT = json.dumps(
+    {
+        "about_structure": True,
+        "answer": "Rentals and the people who handle them.",
+        "tables": ["PUBLIC.rental", "public.staff", "public.made_up", "public.rental"],
+        "follow_ups": ["How many rentals are there?", " ", "a", "b", "c"],
+    }
+)
+ABOUT_DATA = json.dumps({"about_structure": False})
+
+
+def test_a_question_about_the_structure_is_answered_without_a_query(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    store = SqliteStateStore(None)
+    pipeline, client = build(monkeypatch, ABOUT, store=store, database=SimpleNamespace())
+    answer = pipeline.ask("Give me an overview of the rental table", TODAY, conversation_id="c1")
+    assert isinstance(answer, SchemaAnswer)
+    assert answer.tables == (ref("rental"), ref("staff"))
+    assert answer.follow_ups == ("How many rentals are there?", "a", "b")
+    assert len(client.requests) == 1
+    trace = store.trace(answer.trace_id or "")
+    assert trace is not None
+    assert (trace.outcome, [span.name for span in trace.spans][-1]) == (
+        "schema_answer",
+        "structure",
+    )
+
+
+def test_a_follow_up_moves_on_from_the_structure_to_the_data(monkeypatch: pytest.MonkeyPatch):
+    rewritten = json.dumps({"standalone_question": "How many rentals are there?", "changed": True})
+    replies = (ABOUT, rewritten, COMPLETE, sql("select count(*) from rental"))
+    pipeline, client = build(monkeypatch, *replies, store=SqliteStateStore(None))
+    pipeline.ask("what is in the rental table?", TODAY, conversation_id="c1")
+    answer = pipeline.ask("how many are there?", TODAY, conversation_id="c1")
+    assert isinstance(answer, Answer)
+    rewrite = client.requests[1][-1].content
+    assert "what is in the rental table?" in rewrite
+    assert "about the tables themselves" in rewrite
+
+
+def test_a_question_that_only_names_a_table_goes_on_as_a_data_question(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    pipeline, client = build(monkeypatch, ABOUT_DATA, COMPLETE, sql("select status from rental"))
+    assert isinstance(pipeline.ask("rows in the rental table", TODAY), Answer)
+    assert len(client.requests) == 3
+
+
+def test_a_hidden_table_reaches_neither_the_prompt_nor_the_answer(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    pipeline, client = build(monkeypatch, ABOUT)
+    answer = pipeline.ask("describe the tables", TODAY, allowed_tables=frozenset({ref("rental")}))
+    assert isinstance(answer, SchemaAnswer)
+    assert answer.tables == (ref("rental"),)
+    assert "staff" not in everything_sent(client)
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Give me an overview of the database", True),
+        ("how are customer and payment connected?", True),
+        ("What data do you have?", True),
+        ("How many films are in each category?", False),
+        ("Which staff member had the highest sales in May?", False),
+    ],
+)
+def test_only_words_about_the_structure_cost_a_model_call(question: str, expected: bool):
+    assert may_be_about_structure(question) is expected

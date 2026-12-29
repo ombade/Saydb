@@ -15,6 +15,7 @@ from dbsay.tools.glossary_lookup import describe_term
 REWRITE_VERSION = 1
 COMPLETENESS_VERSION = 1
 HISTORY_TURNS = 6
+NO_SQL = "(none: this was a question about the tables themselves)"
 MAX_COLUMNS = 40
 MAX_DESCRIPTION = 200
 
@@ -55,8 +56,12 @@ def rewrite(
     """Return the question with what it takes from earlier ones. No history means no model call."""
     if not history:
         return question
+    turns = [
+        turn if turn.sql else turn.model_copy(update={"sql": NO_SQL})
+        for turn in history[-HISTORY_TURNS:]
+    ]
     message = load_prompt("rewrite", REWRITE_VERSION).message(
-        "user", history=list(history[-HISTORY_TURNS:]), question=question
+        "user", history=turns, question=question
     )
     reply = client.complete([message], budget=budget, response_schema=Rewritten, model=model)
     assert isinstance(reply.parsed, Rewritten)  # noqa: S101 - the client checked it

@@ -168,8 +168,8 @@ Today: the Schema tab lists tables and links as text. A question about the struc
 - [x] A diagram of tables and their links (ER diagram): drag, zoom, search, and fit to screen. Links the database declares and links we inferred look different.
 - [x] Hover a table to light up what it connects to; click it for its columns, keys, description and links. From there: "Ask about this table" and "Open in SQL editor".
 - [x] Large databases open on groups or on one table and its neighbours, not on hundreds of boxes at once.
-- [ ] In the chat: "give me an overview of the database", "what is in the film table?", "how are customer and payment connected?" get a written answer with a small diagram. Follow-ups work in the same thread, and can move on to the data.
-- [ ] Those answers use table and column names, descriptions and row estimates only. No rows are read, and columns with personal data are named but never sampled.
+- [x] In the chat: "give me an overview of the database", "what is in the film table?", "how are customer and payment connected?" get a written answer with a small diagram. Follow-ups work in the same thread, and can move on to the data.
+- [x] Those answers use table and column names, descriptions and row estimates only. No rows are read, and columns with personal data are named but never sampled.
 - [x] People see only tables they may read, in the diagram and in answers. A link to a hidden table isn't shown.
 - [x] Export the diagram as an image. The same information is available as a list, for screen readers.
 

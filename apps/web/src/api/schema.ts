@@ -2376,7 +2376,7 @@ export interface components {
              * Outcome
              * @enum {string}
              */
-            outcome: "answer" | "clarification" | "refusal" | "write_proposal";
+            outcome: "answer" | "schema_answer" | "clarification" | "refusal" | "write_proposal";
             /** Question */
             question: string;
             /** Reason */
@@ -2385,6 +2385,10 @@ export interface components {
             sql?: string | null;
             /** Standalone Question */
             standalone_question: string;
+            /** Tables */
+            tables?: string[];
+            /** Text */
+            text?: string | null;
             /** Trace Id */
             trace_id?: string | null;
             /** Write Request Id */

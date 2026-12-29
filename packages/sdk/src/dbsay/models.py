@@ -191,7 +191,8 @@ class VerifiedQuery(Frozen):
 
 
 class Turn(Frozen):
-    """An earlier question and its SQL. Result rows are never kept for the model."""
+    """An earlier question and its SQL, which is empty if it was about the tables themselves.
+    Result rows are never kept for the model."""
 
     question: str
     sql: str

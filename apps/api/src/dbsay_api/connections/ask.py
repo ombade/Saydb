@@ -27,7 +27,7 @@ from dbsay.ids import new_id
 from dbsay.ingestion.pipeline import ready_version
 from dbsay.models import TableRef
 from dbsay.observability.trace import Span
-from dbsay.types import Answer, Clarification, Refusal, WriteProposal
+from dbsay.types import Answer, Clarification, Refusal, SchemaAnswer, WriteProposal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -51,7 +51,7 @@ STREAM_LIMIT_S = 180  # past the question's own deadline, for slow model retries
 # The API never holds a customer DSN; DbSay's configuration wants one, and this one is never used.
 NO_DSN = SecretStr("postgresql://executor.invalid/remote")
 
-Result = Answer | Clarification | Refusal | WriteProposal
+Result = Answer | SchemaAnswer | Clarification | Refusal | WriteProposal
 Event = tuple[str, Any]
 
 
@@ -293,6 +293,8 @@ def outcome_events(result: Result) -> list[Event]:
                 },
             ),
         ]
+    if isinstance(result, SchemaAnswer):
+        return [("schema_answer", result.model_dump(mode="json", exclude={"kind"}))]
     if isinstance(result, Clarification):
         return [("clarification", result.model_dump(mode="json", exclude={"kind"}))]
     if isinstance(result, Refusal):

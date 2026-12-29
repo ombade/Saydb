@@ -19,7 +19,7 @@ from dbsay.client import DbSay, Result
 from dbsay.errors import DbSayError
 from dbsay.ingestion.pipeline import Estimate, Progress
 from dbsay.observability.trace import format_trace
-from dbsay.types import Answer, Clarification, Refusal, WriteProposal
+from dbsay.types import Answer, Clarification, Refusal, SchemaAnswer, WriteProposal
 
 app = typer.Typer(help="Ask your database questions in plain English.", no_args_is_help=True)
 eval_app = typer.Typer(help="Score a system on a question set (needs the evals extra).")
@@ -178,6 +178,8 @@ def _answer(db: DbSay, question: str, conversation: str | None, today: date | No
 def _show(db: DbSay, result: Result) -> None:
     if isinstance(result, Answer):
         _show_answer(result)
+    elif isinstance(result, SchemaAnswer):
+        typer.echo("\n".join([result.text, *(f"  - {item}" for item in result.follow_ups)]))
     elif isinstance(result, Clarification):
         options = "".join(f"\n  - {option}" for option in result.options)
         typer.echo(f"{result.clarifying_question}{options}")

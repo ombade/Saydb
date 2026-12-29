@@ -96,6 +96,50 @@ test("an answer shows its steps, SQL, rows and assumptions, and takes feedback",
   expect(asked?.headers.get("x-requested-with")).toBe("dbsay");
 });
 
+test("an answer about the tables draws them and offers questions to go on with", async () => {
+  const table = { kind: "table", description: null, description_source: "none", row_estimate: 1000, columns: [] };
+  const requests = stubApi({
+    ...base(),
+    "GET /v1/connections/c1/schema": {
+      status: 200,
+      body: {
+        version_id: "v1",
+        tables: ["public.film", "public.language", "public.actor"].map((ref) => ({ ...table, ref })),
+        relationships: [],
+      },
+    },
+    "POST /v1/connections/c1/ask": [
+      {
+        status: 200,
+        text: sse(
+          ["started", { trace_id: "tr1", conversation_id: "cv1" }],
+          [
+            "schema_answer",
+            {
+              text: "Films to rent.\n\nEach has a language.",
+              tables: ["public.film", "public.language", "public.gone"],
+              follow_ups: ["How many films?"],
+            },
+          ],
+        ),
+      },
+      { status: 200, text: ANSWER },
+    ],
+  });
+  renderAt("/c/c1");
+
+  await ask("what is in film?");
+
+  const turn = await screen.findByRole("article", { name: "what is in film?" });
+  expect(await within(turn).findByText("Films to rent.")).toBeInTheDocument();
+  expect(await within(turn).findByRole("button", { name: /^public.film,/ })).toBeInTheDocument();
+  expect(within(turn).queryByRole("button", { name: /^public.actor/ })).not.toBeInTheDocument();
+  await userEvent.click(within(turn).getByRole("button", { name: "How many films?" }));
+  expect(await screen.findByRole("article", { name: "How many films?" })).toBeInTheDocument();
+  const [, second] = requests.filter((request) => request.url.endsWith("/ask"));
+  expect(await second?.json()).toMatchObject({ question: "How many films?", conversation_id: "cv1" });
+});
+
 test("a clarification offers its options, and choosing one continues the conversation", async () => {
   const requests = stubApi({
     ...base(),

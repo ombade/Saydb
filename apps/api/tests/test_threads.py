@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from dbsay.types import Answer, Clarification, Refusal, WriteProposal
+from dbsay.types import Answer, Clarification, Refusal, SchemaAnswer, WriteProposal
 from dbsay_api.connections.threads import DEFAULT_TITLE_LENGTH, Rename, default_title, turn_of
 from pydantic import ValidationError
 
@@ -79,6 +79,22 @@ def test_values_sampled_from_a_column_are_not_copied_into_the_thread():
 
     assert turn.options == []
     assert turn.sql == asked.sql
+
+
+def test_an_answer_about_the_schema_keeps_its_text_and_tables():
+    about = SchemaAnswer(
+        question="what is in film?",
+        rewritten_question="What is in the film table?",
+        text="Films for rent.",
+        tables=("public.film",),
+        follow_ups=("How many films are there?",),
+        trace_id="t1",
+    )
+
+    turn = turn_of(about.question, about.rewritten_question, about, "t1")
+
+    assert (turn.outcome, turn.sql, turn.text) == ("schema_answer", None, "Films for rent.")
+    assert (turn.tables, turn.options) == (["public.film"], ["How many films are there?"])
 
 
 def test_a_refusal_keeps_its_reason():

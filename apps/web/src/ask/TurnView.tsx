@@ -5,6 +5,7 @@ import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
 import { ResultsTable } from "@/ask/ResultsTable";
+import { SchemaAnswerView } from "@/ask/SchemaAnswerView";
 import type { Turn } from "@/ask/turns";
 import { useIsAdmin } from "@/auth/session";
 import { ErrorNote } from "@/components/ErrorNote";
@@ -85,6 +86,9 @@ export function TurnView({
         <p className="text-sm text-muted-foreground">
           Glossary terms used: {turn.glossaryTerms.join(", ")}
         </p>
+      ) : null}
+      {turn.schemaAnswer ? (
+        <SchemaAnswerView answer={turn.schemaAnswer} connectionId={connectionId} onAsk={onAnswer} />
       ) : null}
       {turn.clarification ? (
         <div className="text-sm">

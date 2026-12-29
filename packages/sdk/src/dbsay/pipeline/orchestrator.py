@@ -42,6 +42,7 @@ from dbsay.observability.trace import Span, Trace, TraceRecorder
 from dbsay.pipeline.conversation import Conversation
 from dbsay.pipeline.generate import Draft, Knowledge, Question, Refusal, generate
 from dbsay.pipeline.result_checks import check_result
+from dbsay.pipeline.structure import SchemaAnswer, answer_structure, may_be_about_structure
 from dbsay.pipeline.understand import Calendar, Verdict, check_completeness, rewrite
 from dbsay.retrieval.context import schema_context
 from dbsay.retrieval.hybrid import RetrievedTables, Retriever
@@ -91,12 +92,17 @@ class WriteProposal:
 
 @dataclass(frozen=True)
 class Prepared:
-    """What is known before any SQL is written. `verdict` is None if the check is off."""
+    """What is known before any SQL is written. `verdict` is None if the check is off.
+
+    `about` is set when the question was about the database itself. Then there is no verdict,
+    and no SQL to write.
+    """
 
     standalone_question: str
     tables: RetrievedTables
     knowledge: FoundKnowledge
     verdict: Verdict | None
+    about: SchemaAnswer | None = None
 
 
 class Catalog:
@@ -183,7 +189,7 @@ class SchemaRefresher(Protocol):
         ...
 
 
-Outcome = Answer | Clarification | Refusal | WriteProposal
+Outcome = Answer | SchemaAnswer | Clarification | Refusal | WriteProposal
 
 
 class _RecordingClient:
@@ -313,6 +319,8 @@ class Pipeline:
             raise
         if conversation is not None and isinstance(outcome, Answer):
             conversation.append(outcome.standalone_question, outcome.draft.sql)
+        if conversation is not None and isinstance(outcome, SchemaAnswer):
+            conversation.append(outcome.standalone_question, "")
         if not self._save_trace(trace, recorder, _kind(outcome)):
             return outcome
         return replace(outcome, trace_id=trace.id)
@@ -503,6 +511,8 @@ class Pipeline:
             budget=budget,
             recorder=recorder,
         )
+        if prepared.about is not None:
+            return prepared.about
         standalone, verdict = prepared.standalone_question, prepared.verdict
         if verdict is not None and verdict.asks:
             return Clarification(
@@ -655,6 +665,21 @@ class Pipeline:
             outputs["glossary"] = [term.term for term in found.glossary]
             outputs["examples"] = len(found.examples)
             outputs["patterns"] = [pattern.name for pattern in found.patterns]
+        if may_be_about_structure(standalone):
+            with recorder.span("structure") as outputs:
+                about = answer_structure(
+                    client,
+                    standalone,
+                    self._by_relevance([table.ref for table in tables.tables]),
+                    context,
+                    budget,
+                    config.max_context_tokens,
+                    config.small_model,
+                )
+                outputs["about_structure"] = about is not None
+                outputs["tables"] = [str(table) for table in about.tables] if about else []
+            if about is not None:
+                return Prepared(standalone, tables, found, None, about)
         verdict = None
         if config.completeness:
             with recorder.span("completeness") as outputs:
@@ -671,6 +696,16 @@ class Pipeline:
                 outputs["asks"] = verdict.asks
                 outputs["assumptions"] = list(verdict.assumptions)
         return Prepared(standalone, tables, found, verdict)
+
+    def _by_relevance(self, found: Sequence[TableRef]) -> list[TableDetails]:
+        """Every table: those search found first, then the largest."""
+
+        def rows(table: TableRef) -> tuple[int, str]:
+            return -(self._catalog.raw[table].row_estimate or 0), str(table)
+
+        order = dict.fromkeys((*found, *sorted(self._catalog.raw, key=rows)))
+        details = (self._catalog.table_details(table) for table in order)
+        return [item for item in details if item is not None]
 
     def _generate(
         self,
@@ -719,6 +754,7 @@ class Pipeline:
 def _kind(outcome: Outcome | Draft) -> str:
     kinds: dict[type, str] = {
         Answer: "answer",
+        SchemaAnswer: "schema_answer",
         Clarification: "clarification",
         Refusal: "refusal",
         WriteProposal: "write_proposal",

@@ -105,7 +105,7 @@ def describe_table(details: TableDetails, context: GuardContext) -> str:
     Leaves out relationships to tables the caller may not see, and the values of personal columns.
     """
     table = details.table
-    links = list(_links(details, context))
+    links = list(visible_links(details, context))
     return "\n".join(
         [
             _with_comment(f"{table.kind.replace('_', ' ')} {table.ref}", table.comment),
@@ -135,7 +135,8 @@ def _facts(details: TableDetails) -> Iterator[str]:
             yield f"unique: {', '.join(columns)}"
 
 
-def _links(details: TableDetails, context: GuardContext) -> Iterator[Relationship]:
+def visible_links(details: TableDetails, context: GuardContext) -> Iterator[Relationship]:
+    """Links that start at this table, without rejected ones and ones to a hidden table."""
     table = details.table
     for key in table.foreign_keys:
         if context.permits(key.target):

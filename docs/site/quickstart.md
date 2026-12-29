@@ -67,6 +67,7 @@ with DbSay.connect() as db:
 | Result | When |
 | --- | --- |
 | `Answer` | the query ran: `sql`, `explanation`, `assumptions`, `columns`, `rows`, `warnings` |
+| `SchemaAnswer` | the question was about the database itself, such as "what is in the film table?"; no query ran |
 | `Clarification` | the question needs more detail, such as which of two "revenue" meanings you want |
 | `Refusal` | the database doesn't hold the answer |
 | `WriteProposal` | you asked to change data and writes are on; see [writes](concepts/writes.md) |

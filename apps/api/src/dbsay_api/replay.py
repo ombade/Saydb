@@ -6,6 +6,7 @@ pipeline's three kinds of call are answered like this:
 
 - rewrite (`Rewritten`): the entry's question, unchanged;
 - completeness (`Verdict`): complete, or the entry's clarification;
+- about the database itself (`StructureReply`): the entry's `structure`, or "about the data";
 - generation (with tools): a `submit_sql` call with the entry's SQL;
 - a dashboard: the entry's `dashboard_form` (questions), `dashboard` (the plan) or
   `dashboard_edit`, written as the model would reply;
@@ -24,6 +25,7 @@ from dbsay.dashboards.planner import EditsReply, PlanReply, QuestionsReply
 from dbsay.errors import ConfigError, LLMUnavailable
 from dbsay.llm.base import LLMResponse, Message, ToolCall, ToolSpec
 from dbsay.llm.budget import QuestionBudget
+from dbsay.pipeline.structure import StructureReply
 from dbsay.pipeline.understand import Rewritten, Verdict
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -43,6 +45,7 @@ class Entry(BaseModel):
     question: str = Field(min_length=1)
     sql: str | None = None
     clarify: Clarify | None = None
+    structure: dict[str, Any] | None = None
     dashboard_form: list[dict[str, Any]] | None = None
     dashboard: dict[str, Any] | None = None
     dashboard_edit: dict[str, Any] | None = None
@@ -86,6 +89,10 @@ class ReplayLLMClient:
             return self._parsed(Rewritten(standalone_question=question, changed=False))
         if response_schema is Verdict:
             return self._parsed(_verdict(entry))
+        if response_schema is StructureReply:
+            about = entry.structure if entry else None
+            reply = {"about_structure": True, **about} if about else {"about_structure": False}
+            return self._parsed(StructureReply.model_validate(reply))
         if response_schema is QuestionsReply:
             asked = entry.dashboard_form if entry else None
             return self._parsed(QuestionsReply.model_validate({"questions": asked or []}))

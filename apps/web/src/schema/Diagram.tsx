@@ -25,6 +25,7 @@ export function Diagram({
   links,
   current,
   name,
+  small = false,
   onOpen,
 }: {
   tables: Table[];
@@ -32,6 +33,8 @@ export function Diagram({
   current: string | null;
   /** The database, for the picture. */
   name: string;
+  /** Inside a page of text: lower, and on a touch screen the page still scrolls over it. */
+  small?: boolean;
   onOpen: (ref: string) => void;
 }) {
   const start = useMemo(() => arrange(tables.map(({ ref }) => ref), links), [tables, links]);
@@ -136,7 +139,10 @@ export function Diagram({
         viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
         role="group"
         aria-label="Diagram of the tables. The arrow keys move it, plus and minus zoom."
-        className="block h-[34rem] w-full cursor-grab touch-none outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing"
+        className={cn(
+          "block w-full cursor-grab outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing",
+          small ? "h-72 touch-pan-y" : "h-[34rem] touch-none",
+        )}
         tabIndex={0}
         onKeyDown={keys}
         onPointerDown={press}

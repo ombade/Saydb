@@ -4,7 +4,8 @@ A thread belongs to the person who started it. Anyone else, an admin included, g
 the same words as for an id that doesn't exist, so ids can't be probed.
 
 What the person sees is `conversation_turns`: every outcome, with the question as they typed it.
-What the model reads for a follow-up is `messages`, which the SDK writes for answers only.
+What the model reads for a follow-up is `messages`, which the SDK writes for answers only, those
+about the schema included.
 Neither holds result rows.
 """
 
@@ -16,7 +17,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from dbsay.errors import NotFound
-from dbsay.types import Answer, Clarification, Refusal, WriteProposal
+from dbsay.types import Answer, Clarification, Refusal, SchemaAnswer, WriteProposal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
 
@@ -29,7 +30,7 @@ MAX_TITLE = 200
 MAX_TURNS = 200
 COLUMNS = "id::text as id, connection_id::text as connection_id, title, created_at, last_active_at"
 
-Outcome = Literal["answer", "clarification", "refusal", "write_proposal"]
+Outcome = Literal["answer", "schema_answer", "clarification", "refusal", "write_proposal"]
 
 
 def one_line(value: str) -> str:
@@ -72,7 +73,9 @@ class TurnRecord(BaseModel):
     """One question and what came of it. Result rows and sample rows are never kept.
 
     `question` is what the person typed, `standalone_question` how it was understood. `reason` is
-    why dbsay asked back or refused. `trace_id` is null for turns older than migration 0003.
+    why dbsay asked back or refused. `text` and `tables` belong to an answer about the schema, and
+    its `options` are the questions it offered to go on with. `trace_id` is null for turns older
+    than migration 0003.
     """
 
     question: str
@@ -83,6 +86,8 @@ class TurnRecord(BaseModel):
     options: list[str] = Field(default_factory=list)
     reason: str | None = None
     write_request_id: str | None = None
+    text: str | None = None
+    tables: list[str] = Field(default_factory=list)
     trace_id: str | None = None
 
 
@@ -255,7 +260,7 @@ def record_turn(connection: Connection, tenant_id: str, thread_id: str, turn: Tu
 def turn_of(
     question: str,
     standalone: str | None,
-    result: Answer | Clarification | Refusal | WriteProposal,
+    result: Answer | SchemaAnswer | Clarification | Refusal | WriteProposal,
     trace_id: str,
 ) -> TurnRecord:
     """What to keep of a result. Fields are picked one by one, so rows can't slip in."""
@@ -267,6 +272,14 @@ def turn_of(
     )
     if isinstance(result, Answer):
         return turn.model_copy(update={"sql": result.sql})
+    if isinstance(result, SchemaAnswer):
+        return turn.model_copy(
+            update={
+                "text": result.text,
+                "tables": list(result.tables),
+                "options": list(result.follow_ups),
+            }
+        )
     if isinstance(result, Clarification):
         # After a query found nothing, the options are values sampled from the column. Those are
         # kept with the schema only, where marking the column personal removes them.

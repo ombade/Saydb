@@ -6,7 +6,7 @@ import { ApiError } from "@/api/client";
 import { useInfo } from "@/api/info";
 import { QuestionBox } from "@/ask/QuestionBox";
 import { type AskEvent, streamAnswer } from "@/ask/stream";
-import { suggestQuestions } from "@/ask/suggestions";
+import { OVERVIEW_QUESTION, suggestQuestions } from "@/ask/suggestions";
 import { ThreadList } from "@/ask/ThreadList";
 import { fromSaved, useThread } from "@/ask/threads";
 import { applyEvent, newTurn, type Turn } from "@/ask/turns";
@@ -180,7 +180,7 @@ function Conversation({
         </div>
       )}
       <div className="sticky bottom-0 -mx-2 flex flex-col gap-4 bg-background px-2 pb-4">
-        {fresh && suggested.length > 0 ? <TryThese questions={suggested} onPick={ask} /> : null}
+        {fresh && suggested.length > 0 ? <TryThese questions={[OVERVIEW_QUESTION, ...suggested]} onPick={ask} /> : null}
         <QuestionBox
           placeholder={fresh ? `Ask ${connection.name} a question` : "Ask a follow-up"}
           onAsk={ask}

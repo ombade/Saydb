@@ -30,17 +30,18 @@ from dbsay.models import GlossaryTerm, TableRef, VerifiedQuery
 from dbsay.observability.trace import Span, Trace
 from dbsay.pipeline import orchestrator as internal
 from dbsay.pipeline.generate import Refusal as InternalRefusal
+from dbsay.pipeline.structure import SchemaAnswer as InternalSchemaAnswer
 from dbsay.pipeline.understand import Calendar
 from dbsay.retrieval.hybrid import Retriever
 from dbsay.retrieval.knowledge import Curator, KnowledgeBase
 from dbsay.store.base import StateStore
 from dbsay.store.sqlite import SqliteStateStore
 from dbsay.tools import load_patterns
-from dbsay.types import Answer, Clarification, Refusal, WriteProposal
+from dbsay.types import Answer, Clarification, Refusal, SchemaAnswer, WriteProposal
 from dbsay.writes.flow import WriteFlow
 from dbsay.writes.models import WriteLimits, WriteRequest
 
-Result = Answer | Clarification | Refusal | WriteProposal
+Result = Answer | SchemaAnswer | Clarification | Refusal | WriteProposal
 INGEST = "ingest"
 PLANNING_DEADLINE_S = 90.0
 
@@ -462,6 +463,15 @@ def _public(question: str, outcome: internal.Outcome) -> Result:
             rows=tuple(result.rows),
             truncated=result.truncated,
             warnings=outcome.warnings,
+            trace_id=trace_id,
+        )
+    if isinstance(outcome, InternalSchemaAnswer):
+        return SchemaAnswer(
+            question=question,
+            rewritten_question=outcome.standalone_question,
+            text=outcome.text,
+            tables=tuple(map(str, outcome.tables)),
+            follow_ups=outcome.follow_ups,
             trace_id=trace_id,
         )
     if isinstance(outcome, internal.Clarification):

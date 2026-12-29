@@ -9,6 +9,7 @@ from dbsay.dashboards.planner import EditsReply, PlanReply, QuestionsReply
 from dbsay.errors import ConfigError, LLMUnavailable
 from dbsay.llm.base import Message, ToolSpec
 from dbsay.llm.budget import QuestionBudget
+from dbsay.pipeline.structure import StructureReply
 from dbsay.pipeline.understand import Rewritten, Verdict
 from dbsay_api.replay import Clarify, Entry, ReplayLLMClient
 from dbsay_api.settings import ApiSettings
@@ -128,3 +129,14 @@ def test_a_dashboard_is_replayed_step_by_step():
     assert reply(EditsReply) == EditsReply.model_validate(entry.dashboard_edit)
     with pytest.raises(LLMUnavailable):
         reply(PlanReply, "something else")
+
+
+def test_a_question_is_about_the_data_unless_the_entry_has_a_structure_answer():
+    about = Entry(question="What is in film?", structure={"answer": "Films."})
+    client = ReplayLLMClient([FILMS, about])
+
+    data = client.complete(user(FILMS.question), budget=budget(), response_schema=StructureReply)
+    tables = client.complete(user(about.question), budget=budget(), response_schema=StructureReply)
+
+    assert data.parsed == StructureReply(about_structure=False)
+    assert tables.parsed == StructureReply(about_structure=True, answer="Films.")

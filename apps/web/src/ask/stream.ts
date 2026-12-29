@@ -9,6 +9,7 @@ export type AskEvent =
   | { name: "rows"; data: { columns: string[]; rows: unknown[][]; truncated: boolean } }
   | { name: "warnings"; data: ResultWarning[] }
   | { name: "done"; data: { assumptions: string[]; glossary_terms: string[] } }
+  | { name: "schema_answer"; data: SchemaAnswer }
   | { name: "clarification"; data: Clarification }
   | { name: "refusal"; data: { question: string; reason: string; trace_id: string } }
   | { name: "write_proposal"; data: WriteProposal }
@@ -19,6 +20,13 @@ export interface ResultWarning {
   message: string;
   blocking: boolean;
   options: string[];
+}
+
+/** An answer about the tables themselves. No query ran, so it has no rows. */
+export interface SchemaAnswer {
+  text: string;
+  tables: string[];
+  follow_ups: string[];
 }
 
 export interface Clarification {

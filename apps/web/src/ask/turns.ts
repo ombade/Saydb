@@ -1,4 +1,4 @@
-import type { AskEvent, Clarification, ResultWarning, WriteProposal } from "@/ask/stream";
+import type { AskEvent, Clarification, ResultWarning, SchemaAnswer, WriteProposal } from "@/ask/stream";
 
 /** One question and everything the stream said about it. */
 export interface Turn {
@@ -18,6 +18,7 @@ export interface Turn {
   warnings: ResultWarning[];
   assumptions: string[];
   glossaryTerms: string[];
+  schemaAnswer: SchemaAnswer | null;
   clarification: Clarification | null;
   refusal: string | null;
   proposal: WriteProposal | null;
@@ -40,6 +41,7 @@ export function newTurn(id: number, question: string): Turn {
     warnings: [],
     assumptions: [],
     glossaryTerms: [],
+    schemaAnswer: null,
     clarification: null,
     refusal: null,
     proposal: null,
@@ -69,6 +71,8 @@ export function applyEvent(turn: Turn, event: AskEvent): Turn {
         assumptions: event.data.assumptions,
         glossaryTerms: event.data.glossary_terms,
       };
+    case "schema_answer":
+      return { ...turn, status: "ended", schemaAnswer: event.data };
     case "clarification":
       return { ...turn, status: "ended", clarification: event.data };
     case "refusal":

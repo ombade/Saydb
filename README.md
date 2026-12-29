@@ -33,7 +33,7 @@ with DbSay.connect() as db:
         print(row)
 ```
 
-`ask()` can also return a `Clarification` (it needs to know more), a `Refusal` (the database doesn't hold the answer) or, with a `write_dsn` set, a `WriteProposal` that runs only after `approve()` and `execute_write()`.
+`ask()` can also return a `SchemaAnswer` (the question was about the tables themselves, so no query ran), a `Clarification` (it needs to know more), a `Refusal` (the database doesn't hold the answer) or, with a `write_dsn` set, a `WriteProposal` that runs only after `approve()` and `execute_write()`.
 
 The same from the shell: `dbsay ingest`, then `dbsay ask "How many films are in each category?"`.
 
