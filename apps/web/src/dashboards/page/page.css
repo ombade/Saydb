@@ -1,0 +1,33 @@
+@media print {
+  /* The frame around the page: links, search and buttons mean nothing on paper. */
+  body:has([data-dashboard])
+    :not(:has([data-dashboard])):not([data-dashboard]):not([data-dashboard] *) {
+    display: none;
+  }
+  body,
+  [data-dashboard] {
+    background: white;
+  }
+  body:has([data-dashboard]) main {
+    max-width: none;
+    padding: 0;
+  }
+  [data-dashboard] {
+    page: dashboard;
+  }
+  [data-dashboard] * {
+    print-color-adjust: exact;
+    animation: none !important;
+  }
+}
+
+@page dashboard {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+/* Charts measure their card on screen and can't do it again while the browser prints, so the
+ * page takes the width of the paper first: 297 mm less the margins. */
+[data-dashboard][data-printing] {
+  width: 273mm;
+}

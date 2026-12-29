@@ -14,6 +14,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly hint: string | null;
+  /** The guard rule that refused the query, such as "table". Null for every other error. */
+  readonly rule: string | null;
   readonly traceId: string | null;
 
   constructor(status: number, body: ErrorBody) {
@@ -23,6 +25,8 @@ export class ApiError extends Error {
     this.code = body.code;
     const hint = body.details.hint;
     this.hint = typeof hint === "string" ? hint : null;
+    const rule = body.details.rule;
+    this.rule = typeof rule === "string" ? rule : null;
     this.traceId = body.trace_id;
   }
 }

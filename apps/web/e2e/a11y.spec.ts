@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-import { connectPagila, signInAsNewAdmin } from "./session";
+import { buildSalesDashboard, connectPagila, signInAsNewAdmin } from "./session";
 
 // WCAG 2.1 A and AA rules, which axe can check without a person.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
@@ -46,6 +46,8 @@ test("the main pages have no accessibility violations", async ({ page }) => {
   test.setTimeout(180_000);
   await signInAsNewAdmin(page, "e2e-axe");
   const connection = await connectPagila(page);
+  await buildSalesDashboard(page);
+  const dashboard = new URL(page.url()).pathname;
   const pages: [string, string][] = [
     ["/", "Connections"],
     ["/connections/new", "Connect a database"],
@@ -53,6 +55,8 @@ test("the main pages have no accessibility violations", async ({ page }) => {
     [`${connection}/sql`, "Pagila"],
     [`${connection}/schema`, "Tables (22)"],
     [`${connection}/glossary`, "Terms"],
+    ["/dashboards", "Your dashboards"],
+    [dashboard, "Sales overview"],
     ["/approvals", "Approvals"],
     ["/settings/members", "Members"],
     ["/usage", "Usage"],

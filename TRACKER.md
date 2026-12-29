@@ -21,7 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | in progress |
-| W. Web app redesign and new features | 16 | 5 | in progress |
+| W. Web app redesign and new features | 16 | 6 | in progress |
 | 5. MongoDB (later) | 11 | 0 | not started |
 
 ---
@@ -1301,13 +1301,15 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Depends on:** W-07
 - **Steps:** "Dashboards", steps 1 and 2 and the API work: at most 5 questions, a typed plan, saved dashboards, running a chart with filters as parameters. An eval set of requests.
 - **Done when:** tests that a sixth question is impossible, that filters are never pasted into SQL, and that a viewer sees only tables they may query.
+- **Notes:** 29 Dec 2026. Built: the form, the plan, edits in words, saved dashboards, running a chart with the date range and clicked values inside its query. The three tests under "Done when" exist. Open, so still `doing`: the eval set of dashboard requests. MongoDB connections (phase 5) are not supported: `narrow.py` rewrites SQL, and their queries are JSON. Whoever merges phase 5 has to make the dashboard routes refuse them with a clear message.
 
 ### W-09 · Dashboards, first version
-- **Status:** doing
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-08, W-04
 - **Steps:** "Dashboards": question form, plan, build, hover, change type, move, resize, remove, save, date range, click to filter, rows behind a value, edits in words, sharing, add from Ask, PDF or image, full screen.
 - **Done when:** a browser test builds, edits and reopens a sales dashboard on Pagila; checks pass.
+- **Notes:** 29 Dec 2026. All steps built; `e2e/dashboards.spec.ts` builds, narrows, edits, reopens, shares, copies and deletes a sales dashboard. Charts are SVG written here, without a chart library. A click narrows only the charts that read the clicked column; the others say so. Open: a line of a series can't be clicked, only its dates; the text in a saved picture uses the system font; a long table is cut at the card's height in the PDF; toasts don't show in full screen.
 
 ### W-10 · Index page, sign in, Connections
 - **Status:** todo

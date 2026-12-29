@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { Check, RotateCw, SquarePen, ThumbsDown, ThumbsUp } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { Check, LayoutDashboard, RotateCw, SquarePen, ThumbsDown, ThumbsUp } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
@@ -10,9 +10,11 @@ import { useIsAdmin } from "@/auth/session";
 import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { IconButton } from "@/components/ui/icon-button";
 import { Warning } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useAddVerifiedQuery } from "@/connections/knowledge";
+import { AddToDashboard } from "@/dashboards/AddToDashboard";
 import { Mascot } from "@/play/Mascot";
 import { celebrate } from "@/play/motion";
 import { useRunSql } from "@/sql/queries";
@@ -30,6 +32,8 @@ export function TurnView({
 }) {
   const article = useRef<HTMLElement>(null);
   const { earlier } = turn;
+  const again = useRunSql(connectionId);
+  const result = turn.result ?? again.data;
   useEffect(() => {
     // A new question goes to the top of the screen, with room below for its answer.
     if (!earlier) {
@@ -44,9 +48,21 @@ export function TurnView({
     >
       <p className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">{turn.question}</p>
       <Steps turn={turn} />
-      {turn.sql ? <SqlBlock sql={turn.sql} explanation={turn.explanation} /> : null}
+      {turn.sql ? (
+        <SqlBlock sql={turn.sql} explanation={turn.explanation}>
+          {result && result.rows.length > 0 ? (
+            <AddAnswer
+              connectionId={connectionId}
+              title={turn.question}
+              sql={turn.sql}
+              columns={result.columns}
+              rows={result.rows}
+            />
+          ) : null}
+        </SqlBlock>
+      ) : null}
       {turn.earlier && turn.status === "answered" && turn.sql ? (
-        <RunAgain connectionId={connectionId} sql={turn.sql} />
+        <RunAgain run={again} sql={turn.sql} />
       ) : null}
       {turn.result ? <ResultsTable {...turn.result} /> : null}
       {turn.warnings.map((warning) => (
@@ -167,13 +183,23 @@ function progressText(turn: Turn): string {
   return "Finding the tables…";
 }
 
-function SqlBlock({ sql, explanation }: { sql: string; explanation: string }) {
+/** `children` are more actions for the row of buttons. */
+function SqlBlock({
+  sql,
+  explanation,
+  children,
+}: {
+  sql: string;
+  explanation: string;
+  children?: ReactNode;
+}) {
   return (
     <details open className="overflow-hidden rounded-lg border border-border bg-card text-sm">
       <summary className="px-4 py-3">{explanation || "SQL"}</summary>
       <div className="relative border-t border-border bg-muted/50">
-        <SqlCode sql={sql} className="p-4 pr-24" />
+        <SqlCode sql={sql} className="p-4 pr-32" />
         <div className="absolute top-2 right-2 flex">
+          {children}
           <Tooltip text="Open in the SQL editor">
             <Button asChild variant="ghost" size="icon">
               <Link to="sql" state={{ sql }} aria-label="Open in the SQL editor">
@@ -188,9 +214,31 @@ function SqlBlock({ sql, explanation }: { sql: string; explanation: string }) {
   );
 }
 
+function AddAnswer(answer: {
+  connectionId: string;
+  title: string;
+  sql: string;
+  columns: string[];
+  rows: unknown[][];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton
+        label="Add to dashboard"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        <LayoutDashboard />
+      </IconButton>
+      <AddToDashboard {...answer} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
 /** An earlier answer keeps its SQL but not its rows; this gets them as they are now. */
-function RunAgain({ connectionId, sql }: { connectionId: string; sql: string }) {
-  const run = useRunSql(connectionId);
+function RunAgain({ run, sql }: { run: ReturnType<typeof useRunSql>; sql: string }) {
   if (run.data) {
     return <ResultsTable columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />;
   }

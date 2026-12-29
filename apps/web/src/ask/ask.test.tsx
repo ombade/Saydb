@@ -174,3 +174,35 @@ test("a thousand rows put only the rows in view in the page", () => {
   expect(screen.getByText("1,000 rows, cut at the row limit")).toBeInTheDocument();
   expect(screen.getAllByText("—").length).toBeGreaterThan(0);
 });
+
+test("an answer with rows can go on a dashboard, titled with the question", async () => {
+  stubApi({
+    ...base(),
+    "POST /v1/connections/c1/ask": { status: 200, text: ANSWER },
+    "GET /v1/dashboards": { status: 200, body: [] },
+  });
+  renderAt("/c/c1");
+
+  await ask("films per category?");
+  await userEvent.click(await screen.findByRole("button", { name: "Add to dashboard" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Add to a dashboard" });
+  expect(await within(dialog).findByLabelText("Title of the chart")).toHaveValue("films per category?");
+});
+
+test("an answer without rows can't go on a dashboard", async () => {
+  stubApi({
+    ...base(),
+    "POST /v1/connections/c1/ask": {
+      status: 200,
+      text: ANSWER.replace('[["Action",64],["Sports",74]]', "[]"),
+    },
+  });
+  renderAt("/c/c1");
+
+  await ask("films per category?");
+
+  expect(await screen.findByRole("link", { name: "Open in the SQL editor" })).toBeInTheDocument();
+  expect(await screen.findByText("0 rows")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add to dashboard" })).not.toBeInTheDocument();
+});
