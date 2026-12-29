@@ -245,7 +245,7 @@ Free-tier terms change often. The facts below were checked in December 2026; re-
 | Layer | Recommended | Why |
 | --- | --- | --- |
 | Dashboard | Vercel, Hobby plan | Free and serves a static React build with a rewrite to the API. Limited to personal, non-commercial use, which fits a portfolio demo. |
-| Backend (FastAPI plus the SDK) | Google Cloud Run | Scales to zero, starts in seconds, and its monthly free allowance covers a low-traffic demo. A container on Cloud Run is also a production-grade setup worth showing. Needs a linked billing account, so set a budget alert and cap instances at one. |
+| Backend (FastAPI plus the SDK) | Render free web service | No payment card, and it builds the existing Dockerfile from GitHub. 512 MB of memory and a tenth of a CPU. Sleeps after 15 minutes without traffic and wakes slowly; 750 free instance hours per month; may restart at any time; may suspend a service that sends a lot of outbound traffic, such as queries to an external database. |
 | LLM | Groq free tier, serving open models | No credit card, OpenAI-compatible API, and very fast. Open models make the section 6.4 story concrete: smaller models plus knowledge tools. Rate limits are per minute and per day, so the demo caches answers and limits questions per visitor. |
 | Platform and sample databases | Neon free plan (two projects) | Permanent free plan with pgvector, up to 100 projects at 1 GB of storage each, and compute that scales to zero after 5 minutes of inactivity. One project holds the platform data, the other the sample customer database. |
 | MongoDB sample database (phase 5) | MongoDB Atlas free cluster | Free forever, 512 MB of storage, 100 operations per second; enough for a sample dataset. |
@@ -255,21 +255,21 @@ Free-tier terms change often. The facts below were checked in December 2026; re-
 
 | Layer | Option | Strengths | Weaknesses |
 | --- | --- | --- | --- |
-| Backend | Render free web service | No credit card; simple deploys from GitHub. | Sleeps after 15 minutes without traffic and takes about a minute to wake; 750 free instance hours per month; may restart at any time; may suspend a service that sends a lot of outbound traffic, such as queries to an external database. |
+| Backend | Google Cloud Run | Scales to zero, starts in seconds, up to 2 GiB for this demo within the monthly free allowance. The first choice until 29 Dec 2026. | Needs a linked billing account with a payment card, which the owner doesn't have. |
 | Backend | Hugging Face Space (Docker) | 2 vCPU and 16 GB RAM on free hardware; sleeps only after about 48 hours idle. | Hugging Face's docs now say creating a Docker or Gradio Space needs a paid plan for personal accounts; confirm before choosing. Disk is not persistent. |
 | LLM | Grok API | Strong models, OpenAI-compatible, supports tool calling. | Pay per token with no permanent free tier. With the default zero invoiced-billing limit, requests stop when prepaid credits run out, which works as a hard spending cap. |
 | LLM | Google Gemini free tier | Capable models with long context. | Free-tier request limits are low (single-digit to low double-digit requests per minute on some models), which is tight when one question takes several calls. |
 | LLM | OpenRouter free models | Many models behind one key. | Availability and limits of free models vary. |
 | Database | Render Postgres free | Simple if the backend is on Render. | Expires 30 days after creation; unsuitable for a demo that must stay up. |
 
-**Secrets**: LLM keys and database credentials live only in the backend's secret store (for example Cloud Run secrets), never in the dashboard.
+**Secrets**: LLM keys and database credentials live only in the backend's secret store (Render's environment variables), never in the dashboard.
 
 **What the free-tier setup changes from hosted mode**
 
 - **No Redis or Celery**: background work (ingestion, exports) runs in-process, exactly as in library mode, with progress stored in the database so a restart does not lose it.
 - **No network isolation**: a single backend service cannot separate query workers from the platform database, so the demo only allows the bundled sample databases by default. Bring-your-own-database is behind a flag, runs through the egress guard, and never stores visitor credentials beyond the session.
 - **Cold starts**: the backend and the databases all scale to zero, so the first request after a quiet period is slow. The dashboard shows a "waking up" state, and embeddings for the sample databases are prebuilt so a wake-up does not trigger re-ingestion.
-- **Spend and quota control**: on a free LLM tier, the limit is the provider's rate limit; on a paid one (such as Grok), usage comes from prepaid credits with no invoiced billing, so requests stop when credits run out instead of running up a bill. Either way, the backend enforces a per-visitor question limit and a global daily cap, caches answers to repeated sample questions, and shows a friendly message when a limit is hit. Cloud Run is capped at one instance with a billing budget alert.
+- **Spend and quota control**: on a free LLM tier, the limit is the provider's rate limit; on a paid one (such as Grok), usage comes from prepaid credits with no invoiced billing, so requests stop when credits run out instead of running up a bill. Either way, the backend enforces a per-visitor question limit and a global daily cap, caches answers to repeated sample questions, and shows a friendly message when a limit is hit. Render's free service runs one instance and has no card to charge.
 - **Abuse control**: rate limiting by IP, no anonymous writes outside the sandbox database, and the full safety guard on every query.
 - **Free-tier rules**: if the project gains a paying client, move off the Vercel Hobby plan, which forbids commercial use.
 
@@ -407,5 +407,5 @@ MongoDB fits behind the same adapter interface (connect, introspect, check privi
 | Write approval | Configurable self-confirmation or second-person approval | Self-approval only | Self-approval is a confirmation, not a control; teams need separation of duties. |
 | Demo architecture | Library mode behind a small API on free tiers | Full hosted mode with Redis, Celery, and network isolation | Zero budget; the demo runs the same code the SDK ships, and hosted mode stays designed but undeployed until there is demand. |
 | Demo spend control | Free LLM tier or prepaid credits, plus per-visitor and daily caps | Rely on usage staying low | A public demo can be abused; hard caps make the worst case a paused demo, not a bill. |
-| Demo backend host | Google Cloud Run | Render or Hugging Face free tiers | Fast cold starts and a production-grade container platform; Render sleeps quickly and wakes slowly, and Hugging Face Docker Spaces may now need a paid plan. |
+| Demo backend host | Render free web service (29 Dec 2026) | Google Cloud Run; Hugging Face Spaces; the API as a Vercel function | The owner has no payment card, which Cloud Run needs. Hugging Face Docker Spaces need a paid plan. A Vercel function would need changes to the API. The price is a slow wake-up and a 512 MB memory limit. |
 | MongoDB query language | Generate aggregation pipelines directly, as validated JSON | Generate SQL and translate it to MongoDB | Direct pipelines can use nested documents, arrays, and window stages; translation from SQL loses them and adds a second source of errors. |

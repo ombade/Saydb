@@ -9,8 +9,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 NEEDED = (
-    "DBSAY_DEPLOY_GCP_PROJECT",
-    "DBSAY_DEPLOY_GCP_REGION",
+    "DBSAY_DEPLOY_RENDER_REGION",
     "DBSAY_DEPLOY_PLATFORM_ADMIN_URL",
     "DBSAY_DEPLOY_SAMPLE_ADMIN_URL",
     "DBSAY_DEPLOY_WEB_URL",

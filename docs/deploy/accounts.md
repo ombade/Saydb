@@ -1,31 +1,28 @@
 # Accounts for the public demo (P4-03)
 
-The demo runs on free tiers (LLD 21.3): the web app on Vercel, the API on Google Cloud Run, two Neon Postgres projects, and Groq for the model. You create every account. Claude never signs up, pays, or types card details.
+The demo runs on free tiers (LLD 21.3): the web app on Vercel, the API on Render, two Neon Postgres projects, and Groq for the model. None of the steps should ask for a card. If one does, stop and tell Claude. You create every account. Claude never signs up, pays, or types card details.
 
-**Where the values go.** Each step ends with values to copy. Put them in your local `.env` (gitignored) under the names given, and nowhere else: not in chat, an issue, or a commit. The later tasks read them from `.env`. P4-04 sets up Neon, and P4-05 copies the secrets into Google Secret Manager, from which Cloud Run reads them.
+**Where the values go.** Each step ends with values to copy. Put them in your local `.env` (gitignored) under the names given, and nowhere else: not in chat, an issue, or a commit. The later tasks read them from `.env`. P4-04 sets up Neon, and in P4-05 you type the secrets into Render's own form, and the API reads them from there.
 
 When you're done, tell Claude "accounts are ready". Claude then checks that every name below is set in `.env`, without printing any value.
 
-Expect about 40 minutes. The order matters in one place: Vercel comes before the GitHub app, because the app needs the web address.
+Expect about 30 minutes. The order matters in one place: Vercel comes before the GitHub app, because the app needs the web address.
 
-## 1. Google Cloud (Cloud Run, Artifact Registry, Secret Manager)
+## 1. Render (the API)
 
-Cloud Run needs a billing account even within the free tier, so this is the one step that asks for a card.
+Render's free plan needs no card according to [Render's own comparison](https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026.md) (checked 29 Dec 2026). If it asks for one, stop and tell Claude; don't enter it.
 
-1. Go to <https://console.cloud.google.com>, sign in, and create a project, for example `dbsay-demo`. Note the **project ID**; it can differ from the name.
-2. **Billing**: link a billing account to the project. Card details stay between you and Google.
-3. **Billing → Budgets & alerts → Create budget**: scope it to this project, set a low amount (for example 5 USD a month), and keep the default alerts at 50%, 90% and 100%, sent to billing admins by email. A budget only sends alerts; it doesn't stop spending. P4-09 checks the caps that do (one instance at most, daily question limits).
-4. **APIs & Services → Enable APIs**: Cloud Run Admin API, Artifact Registry API, Secret Manager API, IAM Service Account Credentials API, and Cloud Resource Manager API. The last two are for the keyless deploys from GitHub Actions in P4-06.
-5. Pick one **region** for everything, close to where the Neon projects will be (step 2). For example `us-east1`, with Neon on AWS `us-east-1`.
-6. Install the gcloud CLI on this machine (<https://cloud.google.com/sdk/docs/install>), then run `gcloud auth login` and `gcloud config set project <project ID>`. P4-05's script uses your login. No service account key is made or downloaded at any point.
+1. Sign up at <https://render.com> with your GitHub account, and stay on the free **Hobby** workspace.
+2. When Render asks for access to GitHub, choose **Only select repositories** and pick `Saydb`.
+3. Don't create a service yet. P4-05 adds a `render.yaml` file that describes it, and tells you when to click **New → Blueprint**. Render then asks for the secret values in its own form.
+4. Pick one **region** for the API, close to where the Neon projects will be (step 2). Render's names are `oregon`, `ohio`, `virginia`, `frankfurt` and `singapore`. For example `virginia`, with Neon on AWS `us-east-1`.
 
-Costs to expect: Cloud Run's free tier covers a demo at one instance with CPU only during requests. Artifact Registry is free up to 0.5 GB, and the image is about 222 MB compressed. Secret Manager is free for six active secret versions, and the demo uses eight, so expect a few cents a month.
+What the free plan gives ([docs](https://render.com/docs/free)): 512 MB of memory, a tenth of a CPU and 750 hours a month, enough for one service running all month. The service sleeps after 15 minutes without visitors, and the next visitor waits while it starts: about 2 minutes when we ran the API under the same limits on a laptop, where a question then took 30 to 45 seconds. Render may restart it at any time, and may suspend it for unusually high traffic to an outside database, which Neon is.
 
 Into `.env`:
 
 ```
-DBSAY_DEPLOY_GCP_PROJECT=<project ID>
-DBSAY_DEPLOY_GCP_REGION=<region, for example us-east1>
+DBSAY_DEPLOY_RENDER_REGION=<region, for example virginia>
 ```
 
 ## 2. Neon (platform database and sample database)
@@ -33,7 +30,7 @@ DBSAY_DEPLOY_GCP_REGION=<region, for example us-east1>
 Two projects, so the sample database that visitors' questions run against shares nothing with the platform data (tenants, sealed credentials, audit).
 
 1. Sign up at <https://neon.tech> (signing in with GitHub works). The free plan is enough.
-2. Create project **`dbsay-platform`**: Postgres 17, the region nearest your Cloud Run region.
+2. Create project **`dbsay-platform`**: Postgres 17, the region nearest your Render region.
 3. Create project **`dbsay-sample`**: Postgres 17, the same region.
 4. For each project, open **Connect** (on the project dashboard). Pick the default branch and database, the owner role (`neondb_owner`), and turn **connection pooling off**, because P4-04's setup scripts create roles and extensions. Copy the connection string.
 
@@ -77,7 +74,7 @@ DBSAY_DEPLOY_GITHUB_CLIENT_SECRET=<client secret>
 
 ## 5. Model key (Groq)
 
-Use a new key for the demo, not the development `GROQ_KEY`. You can then revoke it alone if it leaks, and the demo's use doesn't eat the development quota.
+Use a new key for the demo, not the development `GROQ_KEY`, so you can revoke it alone if it leaks. It doesn't bring its own quota: Groq's [limits](https://console.groq.com/docs/rate-limits) apply to the whole organization. A key from the same organization shares the daily limit with development, so an eval run can use up the demo's questions for the day, and the other way round.
 
 1. <https://console.groq.com> → **API Keys → Create API Key**, named `dbsay-demo`.
 
@@ -96,8 +93,7 @@ On the free tier, a model gets 100 requests a day (ADR 0001), and an uncached qu
 
 | Name in `.env` | From |
 | --- | --- |
-| `DBSAY_DEPLOY_GCP_PROJECT` | step 1 |
-| `DBSAY_DEPLOY_GCP_REGION` | step 1 |
+| `DBSAY_DEPLOY_RENDER_REGION` | step 1 |
 | `DBSAY_DEPLOY_PLATFORM_ADMIN_URL` | step 2 |
 | `DBSAY_DEPLOY_SAMPLE_ADMIN_URL` | step 2 |
 | `DBSAY_DEPLOY_WEB_URL` | step 3 |
@@ -108,6 +104,6 @@ On the free tier, a model gets 100 requests a day (ADR 0001), and an uncached qu
 | `DBSAY_DEPLOY_LLM_SMALL_MODEL` | step 5 |
 | `DBSAY_DEPLOY_LLM_API_KEY` | step 5 |
 
-Also done, with nothing to copy: the budget alert (step 1.3), the five APIs (1.4), and `gcloud auth login` (1.6).
+Also done, with nothing to copy: Render can read the `Saydb` repository (step 1.2).
 
-The demo's own secrets, its JWT secret and master key, are generated by P4-05's script and go straight into Secret Manager. They are never written to `.env`, so the demo's key is not the local one.
+The demo's own secrets, its JWT secret and master key, are made in P4-05 and stored only in Render. They are never written to `.env`, so the demo's key is not the local one.

@@ -1132,9 +1132,9 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Size:** S
 - **Depends on:** P4-01
 - **Owner action:** yes. The owner creates the accounts; Claude never signs up, pays, or enters card details.
-- **Steps:** write `docs/deploy/accounts.md`: Google Cloud project with billing linked and a budget alert at a low amount, Neon (two projects), Vercel, production GitHub OAuth app, LLM key. Each step with where to click and what to copy into which secret.
+- **Steps:** write `docs/deploy/accounts.md`: Render with access to the repository, Neon (two projects), Vercel, production GitHub OAuth app, LLM key. Each step with where to click and what to copy into which secret.
 - **Done when:** the owner confirms all accounts exist and secrets are in place.
-- **Notes:** 24 Dec 2026. `docs/deploy/accounts.md` written: Google Cloud (project, billing, a budget alert, five APIs, gcloud login), two Neon projects, Vercel with the repository imported, a second GitHub OAuth app for the public address, and a new Groq key. Each value goes into `.env` under a `DBSAY_DEPLOY_*` name (11 names, also in `.env.example`), never into chat. `scripts/check_deploy_env.py` lists which are set without printing them; today all 11 are missing. The demo's JWT secret and master key are not in the list: P4-05 generates them straight into Secret Manager. Waiting for the owner to create the accounts. Noted in the doc: on Groq's free tier the demo answers roughly 12 to 30 new questions a day.
+- **Notes:** 24 Dec 2026. `docs/deploy/accounts.md` written: Google Cloud (project, billing, a budget alert, five APIs, gcloud login), two Neon projects, Vercel with the repository imported, a second GitHub OAuth app for the public address, and a new Groq key. Each value goes into `.env` under a `DBSAY_DEPLOY_*` name (11 names, also in `.env.example`), never into chat. `scripts/check_deploy_env.py` lists which are set without printing them; today all 11 are missing. The demo's JWT secret and master key are not in the list: P4-05 generates them straight into Secret Manager. Waiting for the owner to create the accounts. Noted in the doc: on Groq's free tier the demo answers roughly 12 to 30 new questions a day. 29 Dec 2026: the owner has no payment card, so the API moves from Google Cloud Run to Render's free plan (PRD 7.1). The guide, `.env.example` and the check script now have 10 names: `DBSAY_DEPLOY_RENDER_REGION` replaces the two Google ones. Also corrected: a new Groq key has no quota of its own, because Groq's limits apply to the whole organization. The production image was run locally under Render's limits (512 MB, no swap, 0.1 CPU) with recorded model replies: no out-of-memory kill, `/healthz` after 95 s, `/readyz` after 114 s, the sample read in 123 s without table descriptions, and one question asked twice in 31 s and 43 s. LLD 21.3 has the memory figures. Not run on Render itself yet.
 
 ### P4-04 · Neon setup
 - **Status:** todo
@@ -1143,18 +1143,18 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Steps:** scripts to enable pgvector, run migrations, create the app role without `BYPASSRLS`, seed Pagila into the sample project with read and sandbox roles.
 - **Done when:** RLS tests from P3-02 pass against Neon.
 
-### P4-05 · Cloud Run deployment
+### P4-05 · Render deployment
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P4-02, P4-04
-- **Steps:** `infra/deploy/cloudrun.sh` (gcloud): Artifact Registry, Secret Manager entries, service with min 0, max 1 instance, CPU only during requests, memory 2 GiB, CORS for the Vercel domain.
-- **Done when:** `/readyz` is green on the Cloud Run URL.
+- **Steps:** `render.yaml` (Render Blueprint): one free Docker web service built from `infra/deploy/api.Dockerfile`, health check on `/healthz`, secrets marked `sync: false` so the owner types them into Render's form, CORS for the Vercel domain. Check that Render builds the `production` stage (its docs don't say which it picks) and passes the visitor's address on for the per-address limits.
+- **Done when:** `/readyz` is green on the Render URL.
 
 ### P4-06 · Deploy pipeline
 - **Status:** todo
 - **Size:** M
 - **Depends on:** P4-05
-- **Steps:** GitHub Actions on tag: build, push, migrate, deploy, smoke test. Authenticate with Workload Identity Federation, no service account JSON keys.
+- **Steps:** GitHub Actions on tag: migrate, start the deploy through Render's deploy hook (kept as a GitHub secret), wait for it, smoke test. Automatic deploys on every commit stay off.
 - **Done when:** a tag deploys without manual steps.
 
 ### P4-07 · Vercel deployment
@@ -1175,7 +1175,7 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Status:** todo
 - **Size:** S
 - **Depends on:** P4-07
-- **Steps:** small load test (k6 or locust) against the demo; confirm per-IP and daily caps trigger, LLM 429s show a friendly message, Cloud Run stays at one instance.
+- **Steps:** small load test (k6 or locust) against the demo; confirm per-IP and daily caps trigger, LLM 429s show a friendly message, memory stays under Render's 512 MB.
 - **Done when:** results written in `docs/reports/p4-09-load.md`.
 
 ### P4-10 · Monitoring
