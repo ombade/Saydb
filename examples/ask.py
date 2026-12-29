@@ -7,11 +7,11 @@ Reads dbsay.toml and DBSAY_* variables, like the `dbsay` command.
 
 import sys
 
-from dbsay import Answer, Clarification, DbSay, Refusal, WriteProposal
+from dbsay import Answer, Clarification, DbSay, Refusal, SchemaAnswer, WriteProposal
 
 
-def show(result: Answer | Clarification | Refusal | WriteProposal) -> None:
-    """Print whichever of the four results `ask()` returned."""
+def show(result: Answer | Clarification | Refusal | SchemaAnswer | WriteProposal) -> None:
+    """Print whichever of the five results `ask()` returned."""
     match result:
         case Answer():
             print(result.sql, end="\n\n")
@@ -24,6 +24,8 @@ def show(result: Answer | Clarification | Refusal | WriteProposal) -> None:
             print(f"dbsay asks: {result.clarifying_question}")
             for option in result.options:
                 print(f"  - {option}")
+        case SchemaAnswer():
+            print(result.text)
         case Refusal():
             print(f"dbsay can't answer this: {result.reason}")
         case WriteProposal():

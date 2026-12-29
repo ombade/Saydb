@@ -1,12 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-import { connectPagila, signInAsNewAdmin } from "./session";
+import { buildSalesDashboard, connectPagila, signInAsNewAdmin } from "./session";
 
 // WCAG 2.1 A and AA rules, which axe can check without a person.
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 const THEMES = ["dark", "light"] as const;
+
+// Parts that arrive late fade in, and one caught halfway has too little contrast. The colours
+// they end on are the same without the fade.
+test.use({ contextOptions: { reducedMotion: "reduce" } });
 
 /** Problems in both themes, since a colour can pass in one and fail in the other. */
 async function violations(page: Page): Promise<string[]> {
@@ -38,16 +42,28 @@ test("the sign-in page has no accessibility violations", async ({ page }) => {
   expect(await violations(page)).toEqual([]);
 });
 
+test("the index page has no accessibility violations", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("article", { name: "Revenue by category" }).getByRole("figure")).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
 test("the main pages have no accessibility violations", async ({ page }) => {
   test.setTimeout(180_000);
   await signInAsNewAdmin(page, "e2e-axe");
   const connection = await connectPagila(page);
+  await buildSalesDashboard(page);
+  const dashboard = new URL(page.url()).pathname;
   const pages: [string, string][] = [
     ["/", "Connections"],
     ["/connections/new", "Connect a database"],
     [connection, "Pagila"],
+    [`${connection}/sql`, "Pagila"],
     [`${connection}/schema`, "Tables (22)"],
+    [`${connection}/schema?view=diagram&table=public.film`, "Tables (22)"],
     [`${connection}/glossary`, "Terms"],
+    ["/dashboards", "Your dashboards"],
+    [dashboard, "Sales overview"],
     ["/approvals", "Approvals"],
     ["/settings/members", "Members"],
     ["/usage", "Usage"],
@@ -61,6 +77,12 @@ test("the main pages have no accessibility violations", async ({ page }) => {
     if (problems.length > 0) {
       found[path.replace(connection, "/c/:id")] = problems;
     }
+  }
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("combobox", { name: /^Search pages/ })).toBeFocused();
+  const menu = await violations(page);
+  if (menu.length > 0) {
+    found["command menu"] = menu;
   }
   expect(found).toEqual({});
 });

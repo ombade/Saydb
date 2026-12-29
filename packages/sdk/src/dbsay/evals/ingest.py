@@ -27,6 +27,7 @@ from dbsay.evals.local import (
     connect_postgres,
     load_llm_config,
     load_settings,
+    shop_adapter,
 )
 from dbsay.evals.ours import STATE
 from dbsay.ingestion.pipeline import Estimate, IngestionOptions, IngestionReport, ingest
@@ -38,6 +39,7 @@ SCHEMAS: dict[Database, list[str] | None] = {
     "pagila": ["public"],
     "sakila": ["sakila"],
     "scale": None,
+    "shop": ["shop"],
 }
 
 
@@ -59,6 +61,8 @@ def ingest_database(
     adapter: DatabaseAdapter
     if database == "sakila":
         adapter = MySQLAdapter(partial(connect_mysql, settings))
+    elif database == "shop":
+        adapter = shop_adapter(settings)
     else:
         adapter = PostgresAdapter(partial(connect_postgres, settings, database))
     return _ingest(database, adapter, SCHEMAS[database], cache, confirm)

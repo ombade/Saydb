@@ -40,6 +40,10 @@ function base() {
   return {
     "GET /v1/me": { status: 200, body: ADMIN },
     "GET /v1/connections/c1": { status: 200, body: PAGILA },
+    "GET /v1/connections/c1/conversations": {
+      status: 200,
+      body: { conversations: [], next_cursor: null },
+    },
   };
 }
 
@@ -90,6 +94,69 @@ test("an answer shows its steps, SQL, rows and assumptions, and takes feedback",
   const asked = requests.find((request) => request.url.endsWith("/ask"));
   expect(await asked?.json()).toMatchObject({ question: "films per category?" });
   expect(asked?.headers.get("x-requested-with")).toBe("dbsay");
+});
+
+test("rows can be seen as a chart, and a question goes back in the box to be changed", async () => {
+  const requests = stubApi({ ...base(), "POST /v1/connections/c1/ask": { status: 200, text: ANSWER } });
+  renderAt("/c/c1");
+  await ask("films per category?");
+  const turn = await screen.findByRole("article", { name: "films per category?" });
+
+  await userEvent.click(await within(turn).findByRole("button", { name: "Show as chart" }));
+  expect(await within(turn).findByRole("figure", { name: /^films per category\?/ })).toBeInTheDocument();
+  expect(within(turn).queryByRole("table")).not.toBeInTheDocument();
+  await userEvent.click(within(turn).getByRole("button", { name: "Show as table" }));
+  expect(within(turn).getByRole("table")).toBeInTheDocument();
+
+  await userEvent.click(within(turn).getByRole("button", { name: "Change and send again" }));
+  const box = screen.getByLabelText("Question");
+  expect(box).toHaveFocus();
+  expect(box).toHaveValue("films per category?");
+  expect(requests.filter((request) => request.url.endsWith("/ask"))).toHaveLength(1);
+});
+
+test("an answer about the tables draws them and offers questions to go on with", async () => {
+  const table = { kind: "table", description: null, description_source: "none", row_estimate: 1000, columns: [] };
+  const requests = stubApi({
+    ...base(),
+    "GET /v1/connections/c1/schema": {
+      status: 200,
+      body: {
+        version_id: "v1",
+        tables: ["public.film", "public.language", "public.actor"].map((ref) => ({ ...table, ref })),
+        relationships: [],
+      },
+    },
+    "POST /v1/connections/c1/ask": [
+      {
+        status: 200,
+        text: sse(
+          ["started", { trace_id: "tr1", conversation_id: "cv1" }],
+          [
+            "schema_answer",
+            {
+              text: "Films to rent.\n\nEach has a language.",
+              tables: ["public.film", "public.language", "public.gone"],
+              follow_ups: ["How many films?"],
+            },
+          ],
+        ),
+      },
+      { status: 200, text: ANSWER },
+    ],
+  });
+  renderAt("/c/c1");
+
+  await ask("what is in film?");
+
+  const turn = await screen.findByRole("article", { name: "what is in film?" });
+  expect(await within(turn).findByText("Films to rent.")).toBeInTheDocument();
+  expect(await within(turn).findByRole("button", { name: /^public.film,/ })).toBeInTheDocument();
+  expect(within(turn).queryByRole("button", { name: /^public.actor/ })).not.toBeInTheDocument();
+  await userEvent.click(within(turn).getByRole("button", { name: "How many films?" }));
+  expect(await screen.findByRole("article", { name: "How many films?" })).toBeInTheDocument();
+  const [, second] = requests.filter((request) => request.url.endsWith("/ask"));
+  expect(await second?.json()).toMatchObject({ question: "How many films?", conversation_id: "cv1" });
 });
 
 test("a clarification offers its options, and choosing one continues the conversation", async () => {
@@ -169,4 +236,36 @@ test("a thousand rows put only the rows in view in the page", () => {
   expect(screen.getAllByRole("row").length).toBeLessThan(40);
   expect(screen.getByText("1,000 rows, cut at the row limit")).toBeInTheDocument();
   expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+});
+
+test("an answer with rows can go on a dashboard, titled with the question", async () => {
+  stubApi({
+    ...base(),
+    "POST /v1/connections/c1/ask": { status: 200, text: ANSWER },
+    "GET /v1/dashboards": { status: 200, body: [] },
+  });
+  renderAt("/c/c1");
+
+  await ask("films per category?");
+  await userEvent.click(await screen.findByRole("button", { name: "Add to dashboard" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Add to a dashboard" });
+  expect(await within(dialog).findByLabelText("Title of the chart")).toHaveValue("films per category?");
+});
+
+test("an answer without rows can't go on a dashboard", async () => {
+  stubApi({
+    ...base(),
+    "POST /v1/connections/c1/ask": {
+      status: 200,
+      text: ANSWER.replace('[["Action",64],["Sports",74]]', "[]"),
+    },
+  });
+  renderAt("/c/c1");
+
+  await ask("films per category?");
+
+  expect(await screen.findByRole("link", { name: "Open in the SQL editor" })).toBeInTheDocument();
+  expect(await screen.findByText("0 rows")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add to dashboard" })).not.toBeInTheDocument();
 });

@@ -147,6 +147,32 @@ test("an admin adds a glossary term, with synonyms split at commas", async () =>
   });
 });
 
+test("an admin searches the terms and edits one in place", async () => {
+  const other = { ...TERM, term: "revenue", synonyms: [], definition: "Payments received.", sql_hint: null };
+  const requests = stubApi({
+    ...base(),
+    "GET /v1/connections/c1/glossary": { status: 200, body: [TERM, other] },
+    "PATCH /v1/connections/c1/glossary/revenue": { status: 200, body: other },
+    "GET /v1/connections/c1/verified-queries": { status: 200, body: [] },
+  });
+  renderAt("/c/c1/glossary");
+
+  await userEvent.type(await screen.findByLabelText("Search terms"), "payments");
+  expect(screen.queryByRole("listitem", { name: "family friendly" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Edit revenue" }));
+  const form = screen.getByRole("form", { name: "Edit revenue" });
+  await userEvent.type(within(form).getByLabelText("Definition"), " Refunds excluded.");
+  await userEvent.click(within(form).getByRole("button", { name: "Save term" }));
+
+  expect(await screen.findByText("Term saved")).toBeInTheDocument();
+  expect(await bodyOf(requests, "PATCH", "/glossary/revenue")).toEqual({
+    term: "revenue",
+    synonyms: [],
+    definition: "Payments received. Refunds excluded.",
+    sql_hint: null,
+  });
+});
+
 test("an analyst reads the glossary without the forms or verified queries", async () => {
   const requests = stubApi({
     ...base(ANALYST),

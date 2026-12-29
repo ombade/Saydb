@@ -21,6 +21,7 @@ image: ## the production api image (P4-02): the model baked in, listens on $$POR
 up: ## start the local databases, seeding them on first run
 	infra/sample-data/fetch.sh
 	uv run python infra/sample-data/scale/generate.py
+	uv run python infra/sample-data/shop/generate_shop.py
 	$(COMPOSE) up -d --wait
 
 up-full: up ## the databases plus the api, the pipeline worker and the executor (LLD 15.1)
@@ -47,7 +48,7 @@ fmt:
 
 typecheck:
 	uv run mypy --strict packages/sdk/src apps/api/src
-	uv run mypy packages/sdk/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
+	uv run mypy packages/sdk/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py infra/sample-data/shop/generate_shop.py
 	# Separately: both test folders have a top-level conftest, which mypy counts as one module.
 	uv run mypy apps/api/tests
 	$(WEB) typecheck

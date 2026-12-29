@@ -7,7 +7,7 @@ import { useSchema } from "@/connections/knowledge";
 import { PrivilegeReport } from "@/connections/PrivilegeReport";
 import type { ConnectionDetail } from "@/connections/queries";
 import { Relationships } from "@/connections/Relationships";
-import { SchemaTables } from "@/connections/SchemaTables";
+import { SchemaBrowser } from "@/schema/SchemaBrowser";
 
 export function SchemaPage() {
   const connection = useOutletContext<ConnectionDetail>();
@@ -15,15 +15,11 @@ export function SchemaPage() {
   const schema = useSchema(connection.id, connection.active_version !== null);
   return (
     <div className="flex flex-col gap-6">
-      {admin ? <IngestionPanel connection={connection} /> : null}
+      {admin && !connection.active_version ? <IngestionPanel connection={connection} /> : null}
       {schema.isError ? <ErrorNote error={schema.error} /> : null}
       {schema.data ? (
         <>
-          <SchemaTables
-            connectionId={connection.id}
-            tables={schema.data.tables}
-            editable={admin}
-          />
+          <SchemaBrowser connection={connection} schema={schema.data} editable={admin} />
           <Relationships
             connectionId={connection.id}
             relationships={schema.data.relationships}
@@ -31,6 +27,7 @@ export function SchemaPage() {
           />
         </>
       ) : null}
+      {admin && connection.active_version ? <IngestionPanel connection={connection} /> : null}
       {admin && connection.privileges ? (
         <section aria-labelledby="credential">
           <h2 id="credential" className="mb-2 font-medium">

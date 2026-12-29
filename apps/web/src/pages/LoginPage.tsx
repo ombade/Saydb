@@ -1,9 +1,10 @@
 import { type SyntheticEvent, useState } from "react";
-import { Navigate } from "react-router";
+import { Link, Navigate } from "react-router";
 
 import { keptInvite } from "@/auth/invite";
 import { useMe, useTestSignIn } from "@/auth/session";
 import { Button } from "@/components/ui/button";
+import { WorkedExample } from "@/home/WorkedExample";
 import { Mascot } from "@/play/Mascot";
 
 // The test sign-in form is built in only when VITE_TEST_LOGIN is "true" (local runs and the
@@ -17,7 +18,7 @@ export function LoginPage() {
   }
   return (
     <div className="flex min-h-screen flex-col">
-      <main className="glow flex flex-1 items-center justify-center p-6">
+      <main className="glow grid flex-1 items-center justify-items-center gap-8 p-6 lg:grid-cols-2 lg:px-16">
         <div className="cascade flex w-full max-w-sm flex-col gap-6 rounded-2xl border border-border bg-card p-8 shadow-xl shadow-black/10">
           <Mascot className="size-28 self-center" />
           <div className="text-center">
@@ -29,6 +30,12 @@ export function LoginPage() {
             <a href="/api/v1/auth/github/start">Sign in with GitHub</a>
           </Button>
           {TEST_LOGIN ? <TestSignIn /> : null}
+          <Link to="/" className="self-center text-sm text-muted-foreground underline underline-offset-4">
+            What is dbsay?
+          </Link>
+        </div>
+        <div className="hidden w-full max-w-xl lg:block">
+          <WorkedExample />
         </div>
       </main>
     </div>

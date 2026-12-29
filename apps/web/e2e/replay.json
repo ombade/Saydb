@@ -26,5 +26,160 @@
   {
     "question": "Mark customer 1 in the sandbox as active",
     "sql": "update sandbox.customer set activebool = true where customer_id = 1"
+  },
+  {
+    "question": "Build a dashboard for the CEO with an overview of sales",
+    "dashboard_form": [
+      {
+        "question": "Which period matters most?",
+        "options": [
+          "All dates",
+          "Last 12 months",
+          "This year"
+        ],
+        "suggested": "All dates",
+        "term": null
+      },
+      {
+        "question": "What counts as revenue?",
+        "options": [
+          "Payments received",
+          "Rental price of each rental"
+        ],
+        "suggested": "Payments received",
+        "term": "revenue"
+      },
+      {
+        "question": "How do you want to split it?",
+        "options": [
+          "By film category",
+          "By store"
+        ],
+        "suggested": "By film category",
+        "term": null
+      }
+    ],
+    "dashboard": {
+      "title": "Sales overview",
+      "period": "all",
+      "assumptions": [
+        "Revenue is the sum of all payments."
+      ],
+      "left_out": [
+        {
+          "title": "Profit",
+          "reason": "The database has no costs."
+        }
+      ],
+      "charts": [
+        {
+          "title": "Total revenue",
+          "kind": "number",
+          "sql": "select sum(p.amount) as revenue from payment p",
+          "x": null,
+          "y": [
+            "revenue"
+          ],
+          "series": null,
+          "date_column": "public.payment.payment_date",
+          "format": "money"
+        },
+        {
+          "title": "Payments",
+          "kind": "number",
+          "sql": "select count(*) as payments from payment p",
+          "x": null,
+          "y": [
+            "payments"
+          ],
+          "series": null,
+          "date_column": "public.payment.payment_date",
+          "format": "number"
+        },
+        {
+          "title": "Revenue by month",
+          "kind": "line",
+          "sql": "select date_trunc('month', p.payment_date)::date as month, sum(p.amount) as revenue from payment p group by 1 order by 1",
+          "x": "month",
+          "y": [
+            "revenue"
+          ],
+          "series": null,
+          "date_column": "public.payment.payment_date",
+          "format": "money"
+        },
+        {
+          "title": "Revenue by category",
+          "kind": "bar",
+          "sql": "select c.name as category, sum(p.amount) as revenue from payment p join rental r on r.rental_id = p.rental_id join inventory i on i.inventory_id = r.inventory_id join film_category fc on fc.film_id = i.film_id join category c on c.category_id = fc.category_id group by c.name order by revenue desc limit 12",
+          "x": "category",
+          "y": [
+            "revenue"
+          ],
+          "series": null,
+          "date_column": "public.payment.payment_date",
+          "format": "money"
+        },
+        {
+          "title": "Films by rating",
+          "kind": "donut",
+          "sql": "select f.rating, count(*) as films from film f group by f.rating order by films desc",
+          "x": "rating",
+          "y": [
+            "films"
+          ],
+          "series": null,
+          "date_column": null,
+          "format": "number"
+        },
+        {
+          "title": "Rentals by weekday",
+          "kind": "bar",
+          "sql": "select extract(isodow from r.rental_date) as weekday, count(*) as rentals from rental r group by 1 order by 1",
+          "x": "weekday",
+          "y": [
+            "rentals"
+          ],
+          "series": null,
+          "date_column": "public.rental.rental_date",
+          "format": "number"
+        }
+      ]
+    }
+  },
+  {
+    "question": "add the top 5 customers",
+    "dashboard_edit": {
+      "note": "Adds a table with the five customers who paid the most.",
+      "edits": [
+        {
+          "action": "add",
+          "target": null,
+          "chart": {
+            "title": "Top 5 customers",
+            "kind": "table",
+            "sql": "select c.first_name, c.last_name, sum(p.amount) as total from customer c join payment p on p.customer_id = c.customer_id group by c.customer_id, c.first_name, c.last_name order by total desc limit 5",
+            "x": null,
+            "y": [],
+            "series": null,
+            "date_column": "public.payment.payment_date",
+            "format": "money"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "question": "What is in the film table?",
+    "structure": {
+      "answer": "The film table lists the films a store can rent out.\n\nEach film has a language, through language_id.",
+      "tables": [
+        "public.film",
+        "public.language"
+      ],
+      "follow_ups": [
+        "How many films do we have?"
+      ]
+    }
   }
 ]

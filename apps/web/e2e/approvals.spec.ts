@@ -62,9 +62,9 @@ test("a change is proposed, approved by a second person, run and audited", async
 
   await ana.getByRole("link", { name: "Audit" }).click();
   const approved = ana.getByRole("row").filter({
-    has: ana.getByRole("cell", { name: "approved", exact: true }),
+    has: ana.getByRole("cell", { name: "Change approved", exact: true }),
   });
-  await expect(approved.getByRole("cell", { name: benLogin })).toBeVisible();
-  await expect(ana.getByRole("cell", { name: "executed", exact: true })).toBeVisible();
+  await expect(approved.getByRole("cell", { name: benLogin, exact: true })).toBeVisible();
+  await expect(ana.getByRole("cell", { name: "Change made", exact: true })).toBeVisible();
   await ana.screenshot({ path: "test-results/audit.png", fullPage: true });
 });

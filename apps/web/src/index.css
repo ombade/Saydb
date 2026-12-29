@@ -35,6 +35,20 @@
   --mascot-top: oklch(0.68 0.14 240);
   --mascot-face: oklch(0.27 0.05 260);
   --mascot-line: white;
+  --sql-type: oklch(0.48 0.17 300);
+  /* Chart series, always in this order: neighbours stay apart for colour-blind readers too.
+   * Checked in both themes; a ninth series is folded into "Other", never given a new colour. */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
+  /* Heat map: near zero to the most. */
+  --chart-low: #cce3fd;
+  --chart-high: #0e3d7e;
 }
 
 [data-theme="dark"] {
@@ -60,6 +74,17 @@
   --mascot-top: oklch(0.9 0.08 225);
   --mascot-face: oklch(0.22 0.03 260);
   --mascot-line: oklch(0.22 0.03 260);
+  --sql-type: oklch(0.8 0.1 300);
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+  --chart-low: #1b2c42;
+  --chart-high: #84b9f3;
 }
 
 @theme inline {
@@ -95,6 +120,24 @@
 }
 
 @layer components {
+  .sql-keyword {
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .sql-string {
+    color: var(--success);
+  }
+  .sql-number {
+    color: var(--warning);
+  }
+  .sql-type {
+    color: var(--sql-type);
+  }
+  .sql-comment {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
   .mascot-eyes {
     transform: translate(var(--look-x, 0), var(--look-y, 0));
     transform-origin: 50px 55px;
@@ -225,6 +268,13 @@
 @layer base {
   body {
     @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* The code font draws >= and != as one sign; SQL has to show what was typed. */
+  code,
+  pre,
+  .font-mono,
+  .cm-content {
+    font-variant-ligatures: none;
   }
   button:not(:disabled),
   summary,

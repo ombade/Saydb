@@ -1,12 +1,13 @@
 """The in-process job runner: states, progress, stopping, and jobs of a process that ended."""
 
 import threading
+import time
 from collections.abc import Mapping
 from typing import Any
 
 import pytest
 from dbsay.errors import QueryFailed
-from dbsay.jobs.base import Cancelled, JobControl
+from dbsay.jobs.base import Cancelled, JobControl, JobStatus
 from dbsay.jobs.inprocess import InProcessJobRunner
 from dbsay.store.sqlite import SqliteStateStore
 
@@ -98,3 +99,34 @@ def test_unknown_jobs_and_kinds_are_refused(store: SqliteStateStore):
     with pytest.raises(KeyError):
         jobs.submit("unknown", {"connection_id": "shop"})
     jobs.cancel("missing")  # nothing to stop, and no error
+
+
+def test_a_job_that_ends_while_its_status_is_read_is_not_reported_as_failed():
+    """status() reads the store and the running jobs. The job can finish between the two."""
+    release = threading.Event()
+
+    class SlowStore(SqliteStateStore):
+        """Lets the job finish after its record was read and before the caller gets it."""
+
+        def job(self, job_id: str) -> JobStatus | None:
+            found = super().job(job_id)
+            if threading.current_thread() is threading.main_thread() and not release.is_set():
+                release.set()
+                jobs.wait_until_gone(job_id)
+            return found
+
+    class Runner(InProcessJobRunner):
+        def wait_until_gone(self, job_id: str) -> None:
+            deadline = time.monotonic() + 5
+            while job_id in self._running and time.monotonic() < deadline:
+                time.sleep(0.01)
+
+    def handler(payload: Mapping[str, Any], control: JobControl) -> str:
+        release.wait(5)
+        return "finished"
+
+    jobs = Runner(SlowStore(None), {"work": handler})
+    job_id = jobs.submit("work", {"connection_id": "shop"})
+    assert jobs.status(job_id).state != "failed"
+    assert jobs.status(job_id).state == "done"
+    jobs.shutdown()

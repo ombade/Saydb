@@ -210,6 +210,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connections/{connection_id}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversations
+         * @description The caller's own threads on this connection, latest activity first.
+         */
+        get: operations["conversations_v1_connections__connection_id__conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/dashboards/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plan
+         * @description Up to five questions to ask first, or the planned charts. Nothing is queried or
+         *     stored. Counts as one question.
+         */
+        post: operations["plan_v1_connections__connection_id__dashboards_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/connections/{connection_id}/glossary": {
         parameters: {
             query?: never;
@@ -327,6 +368,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connections/{connection_id}/sql": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Typed Sql
+         * @description Run one read-only statement the caller typed, on the tables they may see.
+         *
+         *     A refused statement is 422 `guard_rejected` with `details.rule` and `details.hint`.
+         */
+        post: operations["run_typed_sql_v1_connections__connection_id__sql_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sql History
+         * @description The caller's own statements that passed the guard, newest first.
+         */
+        get: operations["sql_history_v1_connections__connection_id__sql_history_get"];
+        put?: never;
+        post?: never;
+        /** Clear Sql History */
+        delete: operations["clear_sql_history_v1_connections__connection_id__sql_history_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/history/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget Sql Run */
+        delete: operations["forget_sql_run_v1_connections__connection_id__sql_history__entry_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/saved": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saved Queries
+         * @description The caller's own saved queries, by name.
+         */
+        get: operations["saved_queries_v1_connections__connection_id__sql_saved_get"];
+        put?: never;
+        /** Add Saved Query */
+        post: operations["add_saved_query_v1_connections__connection_id__sql_saved_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connections/{connection_id}/sql/saved/{query_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Saved Query */
+        delete: operations["delete_saved_query_v1_connections__connection_id__sql_saved__query_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename Saved Query */
+        patch: operations["rename_saved_query_v1_connections__connection_id__sql_saved__query_id__patch"];
+        trace?: never;
+    };
     "/v1/connections/{connection_id}/tables/{table_ref}": {
         parameters: {
             query?: never;
@@ -391,10 +531,160 @@ export interface paths {
         };
         /**
          * Show
-         * @description Only the person who started it sees it.
+         * @description Every question in the thread and what came of it, without result rows.
          */
         get: operations["show_v1_conversations__conversation_id__get"];
         put?: never;
+        post?: never;
+        /**
+         * Remove
+         * @description Remove the thread and its turns. Traces and write requests stay.
+         */
+        delete: operations["remove_v1_conversations__conversation_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename */
+        patch: operations["rename_v1_conversations__conversation_id__patch"];
+        trace?: never;
+    };
+    "/v1/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show All
+         * @description The caller's own dashboards and the shared ones, last changed first.
+         */
+        get: operations["show_all_v1_dashboards_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_v1_dashboards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/{dashboard_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show */
+        get: operations["show_v1_dashboards__dashboard_id__get"];
+        /**
+         * Save
+         * @description Replace title, range and charts. 409 `conflict` if `version` is no longer current.
+         */
+        put: operations["save_v1_dashboards__dashboard_id__put"];
+        post?: never;
+        /** Remove */
+        delete: operations["remove_v1_dashboards__dashboard_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/{dashboard_id}/charts/{chart_id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rows
+         * @description Up to 100 of the rows a chart adds up.
+         */
+        post: operations["rows_v1_dashboards__dashboard_id__charts__chart_id__rows_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/{dashboard_id}/charts/{chart_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run
+         * @description Run a saved chart with the caller's own table permissions. Makes no model call.
+         */
+        post: operations["run_v1_dashboards__dashboard_id__charts__chart_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/{dashboard_id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy
+         * @description A private copy that belongs to the caller.
+         */
+        post: operations["copy_v1_dashboards__dashboard_id__copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/{dashboard_id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit
+         * @description The changes a request in plain English makes. Nothing is saved. Counts as one
+         *     question.
+         */
+        post: operations["edit_v1_dashboards__dashboard_id__edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dashboards/{dashboard_id}/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Share
+         * @description Show it to the workspace, or stop. Only its maker may. Viewers' own table permissions
+         *     still decide what each chart shows them.
+         */
+        put: operations["share_v1_dashboards__dashboard_id__sharing_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -825,6 +1115,88 @@ export interface components {
             subject: string | null;
         };
         /**
+         * Between
+         * @description Whole days, both included.
+         */
+        Between: {
+            /** End */
+            end?: string | null;
+            /** Start */
+            start?: string | null;
+        };
+        /**
+         * Chart
+         * @description One chart. `x`, `y` and `series` name columns of the query's result.
+         *
+         *     `date_column` is the base column the dashboard's date range applies to, written
+         *     `schema.table.column`. None means the range doesn't narrow this chart.
+         */
+        Chart: {
+            /** Date Column */
+            date_column?: string | null;
+            /**
+             * Format
+             * @default number
+             * @enum {string}
+             */
+            format: "number" | "money" | "percent";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "number" | "line" | "area" | "bar" | "pie" | "donut" | "heatmap" | "scatter" | "table";
+            /** Series */
+            series?: string | null;
+            /** Sql */
+            sql: string;
+            /** Title */
+            title: string;
+            /** X */
+            x?: string | null;
+            /**
+             * Y
+             * @default []
+             */
+            y: string[];
+        };
+        /**
+         * ChartColumn
+         * @description With `column`, clicking a value can filter by it.
+         */
+        ChartColumn: {
+            /** Column */
+            column: string | null;
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: ("day" | "week" | "month" | "quarter" | "year") | null;
+        };
+        /**
+         * ChartData
+         * @description `narrowed_by` holds the columns whose filters this chart follows, `range_applied` whether
+         *     the date range did; None means no range was asked for.
+         */
+        ChartData: {
+            /** Columns */
+            columns: components["schemas"]["ChartColumn"][];
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Has Rows Behind */
+            has_rows_behind: boolean;
+            /** Narrowed By */
+            narrowed_by: string[];
+            /** Range Applied */
+            range_applied: boolean | null;
+            /** Rows */
+            rows: unknown[][];
+            /** Sql */
+            sql: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Warnings */
+            warnings: components["schemas"]["ResultWarning"][];
+        };
+        /**
          * CheckOut
          * @description What saving would find, with nothing stored. `refused` says the API would refuse it.
          */
@@ -840,6 +1212,24 @@ export interface components {
             server_version: string | null;
             /** Warnings */
             warnings: string[];
+        };
+        /**
+         * ClickedValue
+         * @description What a click on a chart filters by: a column's values, or with `unit` the span of time
+         *     that begins on `start`.
+         */
+        ClickedValue: {
+            /** Column */
+            column: string;
+            /** Start */
+            start?: string | null;
+            /** Unit */
+            unit?: ("day" | "week" | "month" | "quarter" | "year") | null;
+            /**
+             * Values
+             * @default []
+             */
+            values: (string | number | boolean | null)[];
         };
         /**
          * ColumnOut
@@ -923,14 +1313,161 @@ export interface components {
             /** Writes Enabled */
             writes_enabled: boolean;
         };
-        /** ConversationOut */
+        /**
+         * ConversationOut
+         * @description The latest turns, oldest first. `truncated` says that older ones were left out.
+         */
         ConversationOut: {
             /** Connection Id */
             connection_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Id */
             id: string;
+            /**
+             * Last Active At
+             * Format: date-time
+             */
+            last_active_at: string;
+            /** Title */
+            title: string;
+            /** Truncated */
+            truncated: boolean;
             /** Turns */
             turns: components["schemas"]["TurnOut"][];
+        };
+        /**
+         * DashboardEdit
+         * @description `note` says in a sentence what changes, or why nothing can.
+         */
+        DashboardEdit: {
+            /** Edits */
+            edits: components["schemas"]["Edit"][];
+            /**
+             * Left Out
+             * @default []
+             */
+            left_out: components["schemas"]["LeftOut"][];
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Trace Id
+             * @default
+             */
+            trace_id: string;
+        };
+        /** DashboardOut */
+        DashboardOut: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Chart Count */
+            chart_count: number;
+            /** Charts */
+            charts: components["schemas"]["StoredChart"][];
+            /** Connection Id */
+            connection_id: string;
+            /** Connection Name */
+            connection_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Mine */
+            mine: boolean;
+            /** Owner Name */
+            owner_name: string;
+            range: components["schemas"]["DateRange"];
+            /** Request */
+            request: string;
+            /** Shared */
+            shared: boolean;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** DashboardPlan */
+        DashboardPlan: {
+            /**
+             * Assumptions
+             * @default []
+             */
+            assumptions: string[];
+            /** Charts */
+            charts: components["schemas"]["Chart"][];
+            /**
+             * Left Out
+             * @default []
+             */
+            left_out: components["schemas"]["LeftOut"][];
+            /**
+             * Period
+             * @default all
+             * @enum {string}
+             */
+            period: "all" | "last_7_days" | "last_30_days" | "last_90_days" | "last_12_months" | "this_month" | "this_year" | "last_year";
+            /** Title */
+            title: string;
+            /**
+             * Trace Id
+             * @default
+             */
+            trace_id: string;
+        };
+        /** DashboardSummary */
+        DashboardSummary: {
+            /** Can Edit */
+            can_edit: boolean;
+            /** Chart Count */
+            chart_count: number;
+            /** Connection Id */
+            connection_id: string;
+            /** Connection Name */
+            connection_name: string;
+            /** Id */
+            id: string;
+            /** Mine */
+            mine: boolean;
+            /** Owner Name */
+            owner_name: string;
+            /** Shared */
+            shared: boolean;
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * DateRange
+         * @description A preset, which moves with the calendar, or fixed dates. `end` is the last day included.
+         */
+        DateRange: {
+            /** End */
+            end?: string | null;
+            /**
+             * Preset
+             * @default all
+             */
+            preset: ("all" | "last_7_days" | "last_30_days" | "last_90_days" | "last_12_months" | "this_month" | "this_year" | "last_year") | "custom";
+            /** Start */
+            start?: string | null;
         };
         /** DayUsage */
         DayUsage: {
@@ -945,6 +1482,35 @@ export interface components {
             questions: number;
             /** Tokens */
             tokens: number;
+        };
+        /**
+         * Edit
+         * @description One change to a dashboard. `target` is the id of the chart to replace or remove.
+         */
+        Edit: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add" | "replace" | "remove";
+            chart?: components["schemas"]["Chart"] | null;
+            /** Target */
+            target?: string | null;
+        };
+        /**
+         * EditRequest
+         * @description `charts` are the ones on the page, which may be newer than the saved ones.
+         */
+        EditRequest: {
+            /** Charts */
+            charts: components["schemas"]["StoredChart"][];
+            /** Request */
+            request: string;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
         };
         /**
          * EstimateOut
@@ -979,6 +1545,37 @@ export interface components {
             /** Trace Id */
             trace_id: string;
         };
+        /** Form */
+        Form: {
+            /** Questions */
+            questions: components["schemas"]["FormQuestion"][];
+            /**
+             * Trace Id
+             * @default
+             */
+            trace_id: string;
+        };
+        /** FormAnswer */
+        FormAnswer: {
+            /** Answer */
+            answer: string;
+            /** Question */
+            question: string;
+        };
+        /**
+         * FormQuestion
+         * @description `suggested` is one of `options`. `term` is the business word an answer would define.
+         */
+        FormQuestion: {
+            /** Options */
+            options: string[];
+            /** Question */
+            question: string;
+            /** Suggested */
+            suggested: string;
+            /** Term */
+            term?: string | null;
+        };
         /**
          * Grant
          * @description Replace one analyst's tables, as `schema.name`. An empty list hides every table.
@@ -993,6 +1590,24 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HistoryEntry */
+        HistoryEntry: {
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Id */
+            id: number;
+            /** Outcome */
+            outcome: string;
+            /**
+             * Ran At
+             * Format: date-time
+             */
+            ran_at: string;
+            /** Row Count */
+            row_count: number | null;
+            /** Sql */
+            sql: string;
         };
         /**
          * Info
@@ -1101,6 +1716,13 @@ export interface components {
              */
             updated_at: string;
         };
+        /** LeftOut */
+        LeftOut: {
+            /** Reason */
+            reason: string;
+            /** Title */
+            title: string;
+        };
         /** Me */
         Me: {
             /** Memberships */
@@ -1173,6 +1795,21 @@ export interface components {
              */
             write_policy: "self_confirmation" | "second_person";
         };
+        /** NewDashboard */
+        NewDashboard: {
+            /** Charts */
+            charts: components["schemas"]["StoredChart"][];
+            /** Connection Id */
+            connection_id: string;
+            range?: components["schemas"]["DateRange"];
+            /**
+             * Request
+             * @default
+             */
+            request: string;
+            /** Title */
+            title: string;
+        };
         /**
          * NewInvite
          * @description `token` is shown only here. The dashboard puts it after `#` in the link, so it isn't sent
@@ -1205,6 +1842,43 @@ export interface components {
         PermissionsOut: {
             /** Members */
             members: components["schemas"]["MemberTables"][];
+        };
+        /**
+         * PlanOut
+         * @description Either `form` or `plan` is set, as `kind` says.
+         */
+        PlanOut: {
+            form?: components["schemas"]["Form"] | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "form" | "plan";
+            plan?: components["schemas"]["DashboardPlan"] | null;
+        };
+        /**
+         * PlanRequest
+         * @description Answers go back with the same request. With answers, or `skip_questions`, the reply is a
+         *     plan and never another form.
+         */
+        PlanRequest: {
+            /**
+             * Answers
+             * @default []
+             */
+            answers: components["schemas"]["FormAnswer"][];
+            /** Request */
+            request: string;
+            /**
+             * Skip Questions
+             * @default false
+             */
+            skip_questions: boolean;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
         };
         /** PreviewOut */
         PreviewOut: {
@@ -1284,6 +1958,31 @@ export interface components {
             /** Target Columns */
             target_columns: string[];
         };
+        /** Rename */
+        Rename: {
+            /** Title */
+            title: string;
+        };
+        /**
+         * ResultWarning
+         * @description `blocking` means ask the user before showing the result. `options` are answers to offer.
+         */
+        ResultWarning: {
+            /** Blocking */
+            blocking: boolean;
+            /**
+             * Check
+             * @enum {string}
+             */
+            check: "row_explosion" | "truncated_without_order" | "unseen_filter_value" | "empty" | "null_aggregates";
+            /** Message */
+            message: string;
+            /**
+             * Options
+             * @default []
+             */
+            options: string[];
+        };
         /** RoleChange */
         RoleChange: {
             /**
@@ -1291,6 +1990,73 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "analyst";
+        };
+        /** RowsBehind */
+        RowsBehind: {
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: unknown[][];
+            /** Sql */
+            sql: string;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** RunChart */
+        RunChart: {
+            /**
+             * Filters
+             * @default []
+             */
+            filters: components["schemas"]["ClickedValue"][];
+            range?: components["schemas"]["Between"] | null;
+        };
+        /**
+         * SavedDashboard
+         * @description `version` is the one the caller read. A newer one in the database is a conflict.
+         */
+        SavedDashboard: {
+            /** Charts */
+            charts: components["schemas"]["StoredChart"][];
+            range?: components["schemas"]["DateRange"];
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * SavedQueryIn
+         * @description Saved as typed, not checked: it may be unfinished, and running it checks it.
+         */
+        SavedQueryIn: {
+            /** Name */
+            name: string;
+            /** Sql */
+            sql: string;
+        };
+        /** SavedQueryOut */
+        SavedQueryOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Sql */
+            sql: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** SavedQueryRename */
+        SavedQueryRename: {
+            /** Name */
+            name: string;
         };
         /** SchemaOut */
         SchemaOut: {
@@ -1300,6 +2066,11 @@ export interface components {
             tables: components["schemas"]["TableOut"][];
             /** Version */
             version: string;
+        };
+        /** Sharing */
+        Sharing: {
+            /** Shared */
+            shared: boolean;
         };
         /**
          * Span
@@ -1355,6 +2126,82 @@ export interface components {
              * @default 0
              */
             tool_calls: number;
+        };
+        /**
+         * SqlIn
+         * @description The guard refuses an empty statement and one over 20 KB, and says why. The limit here is
+         *     above that, so its reason is the one people see for anything but a very long paste.
+         */
+        SqlIn: {
+            /** Sql */
+            sql: string;
+        };
+        /**
+         * SqlOut
+         * @description `sql` is the statement that ran, written out by the guard with its row limit. Values JSON
+         *     has no type for are text, as in the `rows` event of /ask.
+         */
+        SqlOut: {
+            /** Columns */
+            columns: string[];
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Rows */
+            rows: unknown[][];
+            /** Sql */
+            sql: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Warnings */
+            warnings: components["schemas"]["ResultWarning"][];
+        };
+        /**
+         * StoredChart
+         * @description A chart and its size: `width` in twelfths of the page, `height` in steps of one card.
+         *     Charts flow in list order, so there are no positions. `colour` is the palette colour of the
+         *     first series, picked by hand; the model never sets it.
+         */
+        StoredChart: {
+            /** Colour */
+            colour?: number | null;
+            /** Date Column */
+            date_column?: string | null;
+            /**
+             * Format
+             * @default number
+             * @enum {string}
+             */
+            format: "number" | "money" | "percent";
+            /**
+             * Height
+             * @default 2
+             */
+            height: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "number" | "line" | "area" | "bar" | "pie" | "donut" | "heatmap" | "scatter" | "table";
+            /** Series */
+            series?: string | null;
+            /** Sql */
+            sql: string;
+            /** Title */
+            title: string;
+            /**
+             * Width
+             * @default 6
+             */
+            width: number;
+            /** X */
+            x?: string | null;
+            /**
+             * Y
+             * @default []
+             */
+            y: string[];
         };
         /**
          * TableEdit
@@ -1435,6 +2282,38 @@ export interface components {
             /** Term */
             term: string;
         };
+        /**
+         * ThreadOut
+         * @description `last_active_at` is when the latest turn was added. Renaming doesn't change it.
+         */
+        ThreadOut: {
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /**
+             * Last Active At
+             * Format: date-time
+             */
+            last_active_at: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ThreadPage
+         * @description Pass `next_cursor` as `cursor` for the next page. It is null on the last one.
+         */
+        ThreadPage: {
+            /** Conversations */
+            conversations: components["schemas"]["ThreadOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Trace */
         Trace: {
             /** Caller */
@@ -1483,15 +2362,40 @@ export interface components {
             /** Question */
             question: string;
         };
-        /**
-         * TurnOut
-         * @description The standalone question and its SQL. Result rows are never kept.
-         */
+        /** TurnOut */
         TurnOut: {
+            /** Clarifying Question */
+            clarifying_question?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Options */
+            options?: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "answer" | "schema_answer" | "clarification" | "refusal" | "write_proposal";
             /** Question */
             question: string;
+            /** Reason */
+            reason?: string | null;
             /** Sql */
-            sql: string;
+            sql?: string | null;
+            /** Standalone Question */
+            standalone_question: string;
+            /** Tables */
+            tables?: string[];
+            /** Text */
+            text?: string | null;
+            /** Trace Id */
+            trace_id?: string | null;
+            /** Write Request Id */
+            write_request_id?: string | null;
         };
         /**
          * UsageOut
@@ -1625,6 +2529,8 @@ export interface operations {
             query?: {
                 action?: string | null;
                 subject?: string | null;
+                /** @description a user id */
+                actor?: string | null;
                 /** @description an event id, for the next page */
                 before?: number | null;
                 limit?: number;
@@ -1939,6 +2845,78 @@ export interface operations {
             };
         };
     };
+    conversations_v1_connections__connection_id__conversations_get: {
+        parameters: {
+            query?: {
+                /** @description part of a title, case ignored */
+                search?: string | null;
+                /** @description next_cursor of the previous page */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_v1_connections__connection_id__dashboards_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     glossary_v1_connections__connection_id__glossary_get: {
         parameters: {
             query?: never;
@@ -2239,6 +3217,267 @@ export interface operations {
             };
         };
     };
+    run_typed_sql_v1_connections__connection_id__sql_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sql_history_v1_connections__connection_id__sql_history_get: {
+        parameters: {
+            query?: {
+                /** @description an entry id, for the next page */
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_sql_history_v1_connections__connection_id__sql_history_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_sql_run_v1_connections__connection_id__sql_history__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saved_queries_v1_connections__connection_id__sql_saved_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_saved_query_v1_connections__connection_id__sql_saved_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedQueryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_saved_query_v1_connections__connection_id__sql_saved__query_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_saved_query_v1_connections__connection_id__sql_saved__query_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedQueryRename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     edit_v1_connections__connection_id__tables__table_ref__patch: {
         parameters: {
             query?: never;
@@ -2389,6 +3628,391 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_v1_conversations__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_v1_conversations__conversation_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rename"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_all_v1_dashboards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"][];
+                };
+            };
+        };
+    };
+    create_v1_dashboards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDashboard"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_v1_dashboards__dashboard_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_v1_dashboards__dashboard_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedDashboard"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_v1_dashboards__dashboard_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rows_v1_dashboards__dashboard_id__charts__chart_id__rows_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunChart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowsBehind"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_v1_dashboards__dashboard_id__charts__chart_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunChart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartData"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_v1_dashboards__dashboard_id__copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_v1_dashboards__dashboard_id__edit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardEdit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_v1_dashboards__dashboard_id__sharing_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sharing"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
                 };
             };
             /** @description Validation Error */

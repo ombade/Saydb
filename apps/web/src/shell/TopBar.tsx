@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { useMe, useSignOut } from "@/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { IconButton } from "@/components/ui/icon-button";
+import { CommandMenu } from "@/shell/CommandMenu";
 import { ConnectionSwitcher } from "@/shell/ConnectionSwitcher";
 import { PhoneMenu } from "@/shell/PhoneMenu";
 import { ThemeSwitch } from "@/theme/ThemeSwitch";
@@ -17,6 +18,7 @@ export function TopBar() {
       <PhoneMenu />
       <ConnectionSwitcher />
       <div className="ml-auto flex items-center gap-2">
+        <CommandMenu />
         {me.data ? <Badge>{me.data.role}</Badge> : null}
         <ThemeSwitch />
         <IconButton

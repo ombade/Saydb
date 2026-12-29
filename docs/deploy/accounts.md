@@ -112,7 +112,7 @@ The demo's own secrets, its JWT secret and master key, are made in P4-05 and sto
 
 After `uv run python scripts/setup_neon.py` has set up the databases, `.env` holds every value Render asks for.
 
-1. In Render, choose **New → Blueprint**, pick the `Saydb` repository and the branch `phase-4`. Render reads `render.yaml`.
+1. In Render, choose **New → Blueprint**, pick the `Saydb` repository and the branch `main`. Render reads `render.yaml`.
 2. Render asks for six values. Copy each from `.env`, without quotes:
 
 | Render asks for | Name in `.env` |

@@ -8,7 +8,7 @@ const CONNECTION = { status: "ready", dialect: "postgresql", active_version: nul
 const PAGILA = { ...CONNECTION, id: "c1", name: "Pagila" };
 const SAKILA = { ...CONNECTION, id: "c2", name: "Sakila", dialect: "mysql" };
 
-function stub() {
+function stub(more: Parameters<typeof stubApi>[0] = {}) {
   stubApi({
     "GET /v1/me": {
       status: 200,
@@ -18,6 +18,7 @@ function stub() {
     "GET /v1/connections/c1": { status: 200, body: PAGILA },
     "GET /v1/connections/c2": { status: 200, body: SAKILA },
     "GET /v1/writes": { status: 200, body: [] },
+    ...more,
   });
 }
 
@@ -70,4 +71,14 @@ test("a pinned sidebar stays pinned on the next visit", async () => {
 
   expect(pin).toHaveAttribute("aria-pressed", "true");
   expect(localStorage.getItem("dbsay-sidebar-pinned")).toBe("true");
+});
+
+test("an analyst sees the sections they can use, and how many changes wait", async () => {
+  stub({ "GET /v1/writes": { status: 200, body: [{ id: "w1" }, { id: "w2" }] } });
+  renderAt("/usage");
+
+  const nav = await screen.findByRole("navigation", { name: "Main" });
+  expect(await within(nav).findByRole("link", { name: /Approvals.*2 waiting/ })).toBeInTheDocument();
+  expect(within(nav).getByRole("link", { name: "Dashboards" })).toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: "Usage" })).not.toBeInTheDocument();
 });

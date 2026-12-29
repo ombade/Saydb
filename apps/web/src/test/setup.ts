@@ -16,5 +16,8 @@ afterEach(() => {
 Object.defineProperty(window, "matchMedia", {
   configurable: true,
   writable: true,
-  value: () => ({ matches: true }),
+  value: () => Object.assign(new EventTarget(), { matches: true, addListener: vi.fn() }),
 });
+
+// jsdom lays nothing out, so it has no scrolling either.
+Element.prototype.scrollIntoView = vi.fn();

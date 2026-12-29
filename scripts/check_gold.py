@@ -1,6 +1,6 @@
 """Check the reference SQL of the eval datasets against the sample databases.
 
-Usage: python scripts/check_gold.py pagila [sakila scale writes] [--show 5]
+Usage: python scripts/check_gold.py pagila [sakila scale shop writes] [--show 5]
 
 Questions: every gold query goes through the guard and runs on the read credential. It fails if it
 is rejected, raises an error, returns no rows without being tagged "empty", or uses other tables
@@ -20,6 +20,7 @@ from pathlib import Path
 import psycopg
 import pymysql
 from dbsay.adapters.base import ReadLimits
+from dbsay.adapters.mongodb.adapter import MongoDBAdapter
 from dbsay.adapters.sql.common import run_read
 from dbsay.adapters.sql.introspect_mysql import introspect_mysql
 from dbsay.adapters.sql.introspect_pg import introspect_postgres
@@ -31,19 +32,26 @@ from dbsay.evals.dataset import (
     load_verified_queries,
     load_write_cases,
 )
-from dbsay.evals.local import Database, connect_mysql, connect_postgres, load_settings
+from dbsay.evals.local import Database, connect_mysql, connect_postgres, load_settings, shop_adapter
 from dbsay.evals.models import Question, WriteCase
 from dbsay.guard import GuardContext, check
 from dbsay.guard.fanout import KeyFacts
 from dbsay.guard.writes import parse_write
-from dbsay.models import RawTable
+from dbsay.models import Dialect, RawTable
 from dbsay.writes.models import WriteLimits
 from dbsay.writes.preview import build_preview
 
-Connection = psycopg.Connection | pymysql.Connection
+Connection = psycopg.Connection | pymysql.Connection | MongoDBAdapter
 
 ROW_CAP = 10_000
-DEFAULT_SCHEMAS: dict[Database, str] = {"pagila": "public", "scale": "public", "sakila": "sakila"}
+DEFAULT_SCHEMAS: dict[Database, str] = {
+    "pagila": "public",
+    "scale": "public",
+    "sakila": "sakila",
+    "shop": "shop",
+}
+
+DIALECTS: dict[Database, Dialect] = {"sakila": "mysql", "shop": "mongodb"}
 
 
 def connect(database: Database) -> Connection:
@@ -51,24 +59,30 @@ def connect(database: Database) -> Connection:
     settings = load_settings()
     if database == "sakila":
         return connect_mysql(settings)
+    if database == "shop":
+        return shop_adapter(settings)
     return connect_postgres(settings, database)
 
 
 def read_context(connection: Connection, database: Database) -> GuardContext:
     """Return what the guard needs to check a question. For scale that is every schema."""
     default_schema = DEFAULT_SCHEMAS[database]
-    if isinstance(connection, pymysql.Connection):
+    if isinstance(connection, MongoDBAdapter):
+        with connection.source() as source:
+            tables = list(source.tables())
+    elif isinstance(connection, pymysql.Connection):
         tables = list(introspect_mysql(connection, [default_schema]))
     else:
         schemas = None if database == "scale" else [default_schema]
         tables = list(introspect_postgres(connection, schemas))
-    connection.rollback()
+    if not isinstance(connection, MongoDBAdapter):
+        connection.rollback()
     return GuardContext(
         tables=_columns(tables),
         default_schema=default_schema,
         row_cap=ROW_CAP,
         key_facts=KeyFacts.from_tables(tables),
-        dialect="mysql" if database == "sakila" else "postgres",
+        dialect=DIALECTS.get(database, "postgres"),
     )
 
 
@@ -125,7 +139,11 @@ def check_read(
     if decision.guarded is None:
         return f"rejected by the guard: {'; '.join(decision.reasons)}"
     try:
-        result = run_read(connection, decision.guarded, ReadLimits(row_cap=ROW_CAP))
+        limits = ReadLimits(row_cap=ROW_CAP)
+        if isinstance(connection, MongoDBAdapter):
+            result = connection.run_read(decision.guarded, limits)
+        else:
+            result = run_read(connection, decision.guarded, limits)
     except DbSayError as error:
         return error.message
     print(f"{item_id}  {len(result.rows)} rows  {text}")

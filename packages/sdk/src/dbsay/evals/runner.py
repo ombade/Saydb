@@ -29,6 +29,7 @@ from dbsay.evals.local import (
     connect_postgres,
     load_columns,
     load_settings,
+    shop_adapter,
 )
 from dbsay.evals.metrics import summarise
 from dbsay.evals.models import (
@@ -120,7 +121,7 @@ def run(
 def _variants(
     settings: Settings, header: DatasetHeader, count: int, seed: int, prefix: str
 ) -> Iterator[Sequence[str]]:
-    if not count or header.db == "sakila":  # run() has refused variants of MySQL
+    if not count or header.db == "sakila" or header.db == "shop":  # run() has refused these
         yield ()
         return
     with connect_postgres(settings, header.db, "admin") as admin:
@@ -258,6 +259,11 @@ class Scorer:
     ) -> None:
         self._settings = settings
         self._database = database
+        if database == "shop":
+            self._shop = shop_adapter(settings)
+            self._base = "shop"
+            self._targets = [self._load_shop()]
+            return
         self._base = "sakila" if database == "sakila" else BASE_SCHEMA
         self._connection = connect(settings, database)
         try:
@@ -270,7 +276,8 @@ class Scorer:
         return self
 
     def __exit__(self, *_: object) -> None:
-        self._connection.close()
+        if self._database != "shop":
+            self._connection.close()
 
     def score(self, question: Question, answer: Answer) -> tuple[SchemaCheck, ...]:
         """Check the base schema first, then each variant, and stop at the first that differs."""
@@ -323,9 +330,18 @@ class Scorer:
         decision = check(sql, target.context)
         if decision.guarded is None:
             raise GuardRejected("; ".join(decision.reasons))
+        if self._database == "shop":
+            return self._shop.run_read(decision.guarded, ReadLimits(row_cap=ROW_CAP))
         if isinstance(self._connection, psycopg.Connection) and self._connection.closed:
             self._connection = connect(self._settings, self._database)
         return run_read(self._connection, decision.guarded, ReadLimits(row_cap=ROW_CAP))
+
+    def _load_shop(self) -> _Target:
+        with self._shop.source() as source:
+            found = list(source.tables())
+        columns = {t.ref: {c.name: c.data_type for c in t.columns} for t in found}
+        context = GuardContext(columns, default_schema="shop", row_cap=ROW_CAP, dialect="mongodb")
+        return _Target("shop", context)
 
     def _load_target(self, schema: str) -> _Target:
         """Leave out partitions, as ingestion does. The variants have none."""

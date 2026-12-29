@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { to: "", label: "Ask", end: true },
+  { to: "sql", label: "SQL", end: false },
   { to: "schema", label: "Schema", end: false },
   { to: "glossary", label: "Glossary", end: false },
 ] as const;
@@ -43,7 +44,7 @@ export function ConnectionLayout() {
               )
             }
           >
-            {tab.label}
+            {tab.to === "sql" && connection.data.dialect === "mongodb" ? "Query" : tab.label}
           </NavLink>
         ))}
       </nav>

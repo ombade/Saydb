@@ -1,35 +1,87 @@
 import { useMutation } from "@tanstack/react-query";
-import { Check, ThumbsDown, ThumbsUp } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, LayoutDashboard, Pencil, RotateCw, SquarePen, ThumbsDown, ThumbsUp } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { api, unwrap } from "@/api/client";
-import { ResultsTable } from "@/ask/ResultsTable";
+import { Results } from "@/ask/Results";
+import { SchemaAnswerView } from "@/ask/SchemaAnswerView";
 import type { Turn } from "@/ask/turns";
 import { useIsAdmin } from "@/auth/session";
+import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { IconButton } from "@/components/ui/icon-button";
 import { Warning } from "@/components/ui/notice";
+import { Tooltip } from "@/components/ui/tooltip";
 import { useAddVerifiedQuery } from "@/connections/knowledge";
-import { Mascot } from "@/play/Mascot";
+import { useConnection } from "@/connections/queries";
+import { AddToDashboard } from "@/dashboards/AddToDashboard";
+import { Mascot, type Mood } from "@/play/Mascot";
 import { celebrate } from "@/play/motion";
+import { useRunSql } from "@/sql/queries";
+import { SqlCode } from "@/sql/SqlCode";
 
-/** One question with its steps and outcome. `onAnswer` asks a clarification's option. */
+/** One question with its steps and outcome. `onAnswer` asks a clarification's option,
+ * `onEdit` puts the question back in the box. */
 export function TurnView({
   turn,
   connectionId,
   onAnswer,
+  onEdit,
 }: {
   turn: Turn;
   connectionId: string;
   onAnswer: (text: string) => void;
+  onEdit: (text: string) => void;
 }) {
+  const article = useRef<HTMLElement>(null);
+  const { earlier } = turn;
+  const again = useRunSql(connectionId);
+  const result = turn.result ?? again.data;
+  useEffect(() => {
+    // A new question goes to the top of the screen, with room below for its answer.
+    if (!earlier) {
+      article.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+  }, [earlier]);
   return (
-    <article aria-label={turn.question} className="flex animate-enter flex-col gap-4">
-      <p className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">{turn.question}</p>
+    <article
+      ref={article}
+      aria-label={turn.question}
+      className="flex min-h-0 scroll-mt-20 animate-enter flex-col gap-4 last:min-h-[55vh]"
+    >
+      <div className="group/question flex max-w-[85%] items-center gap-1 self-end">
+        {/* Always there on touch screens, which have no hover. */}
+        <IconButton
+          label="Change and send again"
+          className="pointer-fine:opacity-0 pointer-fine:group-hover/question:opacity-100 pointer-fine:focus-visible:opacity-100"
+          onClick={() => {
+            onEdit(turn.question);
+          }}
+        >
+          <Pencil />
+        </IconButton>
+        <p className="min-w-0 rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-primary-foreground">{turn.question}</p>
+      </div>
       <Steps turn={turn} />
-      {turn.sql ? <SqlBlock sql={turn.sql} explanation={turn.explanation} /> : null}
-      {turn.result ? <ResultsTable {...turn.result} /> : null}
+      {turn.sql ? (
+        <SqlBlock sql={turn.sql} explanation={turn.explanation}>
+          {result && result.rows.length > 0 ? (
+            <AddAnswer
+              connectionId={connectionId}
+              title={turn.question}
+              sql={turn.sql}
+              columns={result.columns}
+              rows={result.rows}
+            />
+          ) : null}
+        </SqlBlock>
+      ) : null}
+      {turn.earlier && turn.status === "answered" && turn.sql ? (
+        <RunAgain run={again} sql={turn.sql} title={turn.question} />
+      ) : null}
+      {turn.result ? <Results title={turn.question} {...turn.result} /> : null}
       {turn.warnings.map((warning) => (
         <Warning key={warning.check}>
           {warning.message}
@@ -49,6 +101,9 @@ export function TurnView({
         <p className="text-sm text-muted-foreground">
           Glossary terms used: {turn.glossaryTerms.join(", ")}
         </p>
+      ) : null}
+      {turn.schemaAnswer ? (
+        <SchemaAnswerView answer={turn.schemaAnswer} connectionId={connectionId} onAsk={onAnswer} />
       ) : null}
       {turn.clarification ? (
         <div className="text-sm">
@@ -71,6 +126,14 @@ export function TurnView({
       ) : null}
       {turn.refusal ? (
         <p className="text-sm">The database doesn't hold this: {turn.refusal}</p>
+      ) : null}
+      {turn.proposedEarlier ? (
+        <p className="text-sm">
+          This proposed a change.{" "}
+          <Link to="/approvals" className="underline">
+            Open approvals
+          </Link>
+        </p>
       ) : null}
       {turn.proposal ? (
         <div className="rounded-md border border-border bg-card p-3 text-sm">
@@ -103,14 +166,15 @@ export function TurnView({
 
 function Steps({ turn }: { turn: Turn }) {
   const asking = turn.status === "asking";
+  const mood = moodOf(turn);
   return (
     <div className="flex items-center gap-3">
-      {asking ? <Mascot mood="thinking" className="size-12" /> : null}
+      {mood ? <Mascot mood={mood} className="size-12" /> : null}
       <ol aria-label="Steps" className="flex flex-col gap-1 text-xs text-muted-foreground">
         {turn.standalone && turn.standalone !== turn.question ? (
           <Step>Understood as: {turn.standalone}</Step>
         ) : null}
-        {turn.tables.length > 0 ? <Step>Tables: {turn.tables.join(", ")}</Step> : null}
+        {turn.tables.length > 0 && !turn.schemaAnswer ? <Step>Tables: {turn.tables.join(", ")}</Step> : null}
         {asking ? (
           <li aria-live="polite" className="text-sm text-foreground">
             {progressText(turn)}
@@ -119,6 +183,20 @@ function Steps({ turn }: { turn: Turn }) {
       </ol>
     </div>
   );
+}
+
+/** The mascot stays out of earlier answers, errors and proposed changes. */
+function moodOf(turn: Turn): Mood | null {
+  if (turn.status === "asking") {
+    return "thinking";
+  }
+  if (turn.earlier || turn.error || turn.proposal) {
+    return null;
+  }
+  if (turn.refusal || turn.clarification) {
+    return "puzzled";
+  }
+  return turn.status === "answered" || turn.schemaAnswer ? "happy" : null;
 }
 
 function Step({ children }: { children: ReactNode }) {
@@ -140,15 +218,95 @@ function progressText(turn: Turn): string {
   return "Finding the tables…";
 }
 
-function SqlBlock({ sql, explanation }: { sql: string; explanation: string }) {
+/** `children` are more actions for the row of buttons. */
+function SqlBlock({
+  sql,
+  explanation,
+  children,
+}: {
+  sql: string;
+  explanation: string;
+  children?: ReactNode;
+}) {
   return (
     <details open className="overflow-hidden rounded-lg border border-border bg-card text-sm">
       <summary className="px-4 py-3">{explanation || "SQL"}</summary>
       <div className="relative border-t border-border bg-muted/50">
-        <pre className="overflow-x-auto p-4 pr-14 text-xs leading-relaxed">{sql}</pre>
-        <CopyButton text={sql} label="Copy the SQL" className="absolute top-2 right-2" />
+        <SqlCode sql={sql} className="p-4 pr-32" />
+        <div className="absolute top-2 right-2 flex">
+          {children}
+          <Tooltip text="Open in the SQL editor">
+            <Button asChild variant="ghost" size="icon">
+              <Link to="sql" state={{ sql }} aria-label="Open in the SQL editor">
+                <SquarePen />
+              </Link>
+            </Button>
+          </Tooltip>
+          <CopyButton text={sql} label="Copy the SQL" />
+        </div>
       </div>
     </details>
+  );
+}
+
+function AddAnswer(answer: {
+  connectionId: string;
+  title: string;
+  sql: string;
+  columns: string[];
+  rows: unknown[][];
+}) {
+  const [open, setOpen] = useState(false);
+  const connection = useConnection(answer.connectionId);
+  if (connection.data?.dialect === "mongodb") {
+    return null; // dashboards need SQL
+  }
+  return (
+    <>
+      <IconButton
+        label="Add to dashboard"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        <LayoutDashboard />
+      </IconButton>
+      <AddToDashboard {...answer} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+/** An earlier answer keeps its SQL but not its rows; this gets them as they are now. */
+function RunAgain({
+  run,
+  sql,
+  title,
+}: {
+  run: ReturnType<typeof useRunSql>;
+  sql: string;
+  title: string;
+}) {
+  if (run.data) {
+    return (
+      <Results title={title} columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={run.isPending}
+        onClick={() => {
+          run.mutate({ sql });
+        }}
+      >
+        <RotateCw aria-hidden />
+        Run again
+      </Button>
+      <span>Rows aren't stored. Run it again to see them as they are now.</span>
+      {run.isError ? <ErrorNote error={run.error} /> : null}
+    </div>
   );
 }
 

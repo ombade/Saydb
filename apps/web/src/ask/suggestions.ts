@@ -1,5 +1,8 @@
 import type { Table } from "@/connections/knowledge";
 
+/** Answered from the stored schema, so it works on every database. */
+export const OVERVIEW_QUESTION = "Give me an overview of this database";
+
 /** Simple first questions about the biggest tables. They need no model call, and the answers
  * are easy to check. */
 export function suggestQuestions(tables: Table[]): string[] {

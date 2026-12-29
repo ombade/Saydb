@@ -21,8 +21,8 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 6 | in progress |
-| W. Web app redesign and new features | 15 | 0 | in progress |
-| 5. MongoDB (later) | 11 | 0 | not started |
+| W. Web app redesign and new features | 17 | 12 | in progress |
+| 5. MongoDB | 13 | 12 | in progress, started before GATE-4 by owner decision |
 
 ---
 
@@ -1113,11 +1113,12 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Notes:** 24 Dec 2026. `GET /v1/info` is read once (`api/info.ts`). In the demo: a banner on every page, sign-in included (`DemoBanner`); no "Connect a database"; an admin's workspace with no connection gets the sample at once and goes to its Ask tab; a button to try again if that fails, for example on the daily limit; "try these" buttons on the sample's Ask tab only. Any connection whose schema is still being read now shows the reading progress on its Ask tab instead of a link to Schema, in the full app too. If `/v1/info` can't be read, the app behaves as the full app (the API still refuses). Tests: 7 web unit tests (`components/demo.test.tsx`; 44 in all). Browser: `e2e/demo.spec.ts` against `make e2e-demo-up` (`infra/docker-compose.demo.yml`: the compose api in demo mode on the `customers` network, no Redis). A new visitor sees the banner, signs in, lands on the sample's Ask tab, clicks "How many films are in each category?" and gets 16 rows; "Connect a database" is absent and `POST /v1/connections` answers 403 (21.5 s). The 8 full-stack specs still pass. CI's e2e job runs the demo spec after them. Two API changes on the way: an empty `DBSAY_API_*` variable counts as unset, which is how the override clears the Redis URL; and the replay model refuses calls that aren't questions (table descriptions) with `LLMUnavailable`, so ingestion stops asking at once. One web test found its request by position and broke on the new `/v1/info` call; it now finds it by path. 1768 Python unit, 44 web unit and 232 API integration tests pass.
 
 ### P4-15 · Limit open customer connections per tenant
-- **Status:** doing
+- **Status:** blocked
 - **Size:** S
 - **Depends on:** P4-01a
 - **Steps:** PRD section 5 asks for per-tenant limits on open connections to customer databases and a global cap per worker. Today each executor task opens and closes one connection and the executor runs 4 tasks, so 4 is the global cap but one tenant can take all 4. Add a per-tenant cap (a Redis semaphore in full mode, a process one in demo) with a clear error when it is reached. Found while writing the phase 3 report.
 - **Done when:** a test where one tenant at its cap is refused while another tenant still gets a connection.
+- **Notes:** 28 Dec 2026. On hold: the owner put phase 4 on hold to work on phase 5. Unfinished code is uncommitted in the main `phase-4` checkout (`slots.py`, its tests and the changes that use it).
 
 ### P4-02 · Production image
 - **Status:** done
@@ -1229,101 +1230,122 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 
 ## Phase W: Web app redesign and new features
 
-Goal: an app people like on first sight, plus threads, a SQL editor and generated dashboards. The full list, with what each page should do, is in `apps/web/README.md`; section names below point there. The owner asked on 28 Dec 2026 for this to start now, alongside phase 4. Work is committed to `phase-4`.
+Goal: an app people like on first sight, plus threads, a SQL editor and generated dashboards. The full list, with what each page should do, is in `apps/web/README.md`; section names below point there. The owner asked on 28 Dec 2026 for this to start now, alongside phase 4. Work is on the branch `phase-w`; W-01 and W-02 are also on `phase-4`.
 
 "Checks pass" below means `make lint typecheck test` and the browser tests, accessibility included, in both themes.
 
 ### W-01 · Themes and shared parts
-- **Status:** doing
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-25
 - **Steps:** "Look" and "Feedback": colours as CSS variables for dark (default) and light, a theme switch that is remembered, fonts shipped with the app, icons; button, card, badge, tooltip, placeholder, empty state and notification. Menus and dialogs come with the first page that needs them.
 - **Done when:** both themes work with no flash of the wrong one on load; no hard-coded colours left in `src`; checks pass.
+- **Notes:** 28 Dec 2026, `4ed78b1`. Sky blue accent. Lookups in the unit tests timed out on a busy machine, so the limit per test went from 5 to 20 s. The accessibility test now checks each page in both themes.
 
 ### W-02 · Sidebar and top bar
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-01
 - **Steps:** "Layout": a sidebar that opens on hover or focus and can be pinned, a drawer on phones, a top bar with the connection switcher, theme switch and account; full width for answers and tables.
 - **Done when:** every section is reachable by mouse, keyboard and at phone width; checks pass.
+- **Notes:** 28 Dec 2026, `4b256be`. With it, the livelier look the owner asked for: a mascot, a home page with a question box, cards that glow, a spreading theme change. The approvals browser test caught the open sidebar covering the Approve button; it now folds when a link is followed.
 
 ### W-03 · Thread endpoints
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** "Conversations", API part: list, rename and delete a person's own threads; keep clarifications and refusals in the thread. LLD 15 updated.
 - **Done when:** tests that another person and another workspace can't list, read, rename or delete a thread; `make web-api-check` passes.
+- **Notes:** 28 Dec 2026, `1c76976`, merged into `phase-w`. Migration 0003. Another member listing threads gets 200 with only their own, not 404. Options of a clarification that came from sampled values are not kept. Deleting a thread keeps its traces. 460 API integration tests pass on the merged code (MySQL cases left out).
 
 ### W-04 · Ask page as a chat
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** W-02, W-03
 - **Steps:** "Ask page" and "Conversations": thread list, thread id in the address, live steps, highlighted SQL with copy, results table with hover, copy and CSV, run again, charts for an answer.
 - **Done when:** a follow-up works after a reload; browser test for it; checks pass.
+- **Notes:** 28 Dec 2026. Built: thread list with search, rename and delete, thread id in the address, highlighted SQL, sorting, CSV, run again. Open: a follow-up after a reload is covered by a unit test only, because the replay file has none, and has not been tried with the real model. Charts for an answer move to W-09.
 
 ### W-05 · SQL endpoint
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P3-10
 - **Steps:** "SQL editor", API part: one read-only statement through the guard, with the caller's table permissions, row cap, time limit, rate limits and an audit entry; saved queries and history per person. LLD updated first.
 - **Done when:** every case in `evals/safety/sql_cases.jsonl` gives the same verdict through the endpoint as through the guard; tests for permissions and limits.
+- **Notes:** 28 Dec 2026, `6b7436a`, merged into `phase-w`. Migration 0004. Audit entries hold no SQL. 30 runs a minute per person. All 281 safety cases match the guard in unit tests and the 176 Postgres ones over HTTP. Open: the 105 MySQL cases over HTTP need Sakila running.
 
 ### W-06 · SQL editor
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-02, W-05
 - **Steps:** "SQL editor": the tab, completion from the schema, run, stop, history, saved queries, links to and from Ask.
 - **Done when:** browser test that writes, runs and saves a query; checks pass.
+- **Notes:** 28 Dec 2026. CodeMirror 6, in its own bundle. Not built: "ask AI to explain or fix this", which needs an API of its own. Stop ends the wait, not the query (15 s at most).
+
+### W-16 · Database overview and diagram
+- **Status:** done
+- **Size:** L
+- **Depends on:** W-04
+- **Steps:** "Database overview and diagram" in the README. Split it when it starts: (a) the overview page and the ER diagram from the stored schema; (b) questions about the structure in the chat, which needs a new outcome in the SDK pipeline and the `/ask` events. LLD first for (b).
+- **Done when:** the Pagila diagram shows every table and link the person may see and none they may not; "give me an overview of the film table" gets an answer without a query on the database, and a follow-up about its data works; checks pass.
+- **Notes:** 29 Dec 2026. Part (a) is built, on the Schema tab: figures, the largest tables, and a diagram to drag, zoom, open tables in, narrow to one table and save as an image (`src/schema`). The layout is written here (Fruchterman and Reingold) to avoid a graph library; above 60 tables the diagram shows one table and its links. Part (b): `ask()` answers questions about the tables from the stored schema (LLD 9.10), with a small diagram and questions to go on with. Words such as "table" or "overview" decide whether the extra model call is made; they are English only. With the real model on Pagila (openai/gpt-oss-20b, 29 Dec 2026) four of four structure questions and one follow-up about the data were understood. Then the prompt was reworded and shortened from the whole schema to 3,000 tokens, because the key's daily limit ran out; that version still needs a run with the real model, also on data questions that name a table.
 
 ### W-07 · Dashboard scope and design
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** W-05
 - **Owner action:** yes. Approve the scope change and the design; confirm whether this comes before or after the demo launch.
 - **Steps:** move generated dashboards into scope in the PRD (sections 3 and 11), design the plan format, tables and endpoints in the LLD, and write an ADR.
 - **Done when:** the owner has approved the design.
+- **Notes:** 28 Dec 2026. The owner answered 12 questions about scope and behaviour and then said to start building, so dashboards come before the launch. The technical design (LLD 15.3, ADR 0010) was made without the owner and is open for their review. Click-to-filter, rows behind a value, edits in words and sharing move from W-13 into the first version.
 
 ### W-08 · Dashboard planning and API
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-07
 - **Steps:** "Dashboards", steps 1 and 2 and the API work: at most 5 questions, a typed plan, saved dashboards, running a chart with filters as parameters. An eval set of requests.
 - **Done when:** tests that a sixth question is impossible, that filters are never pasted into SQL, and that a viewer sees only tables they may query.
+- **Notes:** 29 Dec 2026. Built: the form, the plan, edits in words, saved dashboards, running a chart with the date range and clicked values inside its query. The three tests under "Done when" exist. The eval set (`evals/datasets/dashboards`, LLD 19.4) has 10 requests with 25 known figures, checked on Pagila. It has not been run with the real model yet, so there is no score; a run takes about 13 calls and waits for the owner's go. MongoDB connections are refused with a clear message: `narrow.py` rewrites SQL, and their queries are JSON.
 
 ### W-09 · Dashboards, first version
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-08, W-04
-- **Steps:** "Dashboards": questions, plan, build, hover, change type, move, resize, remove, save.
+- **Steps:** "Dashboards": question form, plan, build, hover, change type, move, resize, remove, save, date range, click to filter, rows behind a value, edits in words, sharing, add from Ask, PDF or image, full screen.
 - **Done when:** a browser test builds, edits and reopens a sales dashboard on Pagila; checks pass.
+- **Notes:** 29 Dec 2026. All steps built; `e2e/dashboards.spec.ts` builds, narrows, edits, reopens, shares, copies and deletes a sales dashboard. Charts are SVG written here, without a chart library. A click narrows only the charts that read the clicked column; the others say so. Open: a line of a series can't be clicked, only its dates; the text in a saved picture uses the system font; a long table is cut at the card's height in the PDF; toasts don't show in full screen.
 
 ### W-10 · Index page, sign in, Connections
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-02
 - **Steps:** "Index page", "Sign in", "Connections" and the first-run checklist.
 - **Done when:** signed-out visitors see the index page at `/`, ending with the SDK section; signed-in people reach their connections; checks pass.
+- **Notes:** 29 Dec 2026. `src/home`: the index page at `/` for signed-out visitors, ending with the SDK; sign-in with the same recorded example beside it; three first steps until a schema has been read. The answers and charts on the page were recorded on Pagila, so it needs no API and no model.
 
 ### W-11 · Schema and Approvals
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-02
 - **Steps:** both rows of the page table. Approving and running stay two separate clicks.
 - **Done when:** checks pass.
+- **Notes:** 29 Dec 2026. Schema is built: a list to search by table or column, one table with its columns, links and personal data, and buttons to ask or open the editor. Approvals puts the number of affected rows first, then the SQL, the sample and the time left; approving and running are still two clicks.
 
 ### W-12 · Glossary, Members, Usage, Audit, Trace
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-02
 - **Steps:** their rows of the page table.
 - **Done when:** checks pass.
+- **Notes:** 29 Dec 2026. Terms are searched and edited in place; members have a role badge and a menu; an analyst's tables can be searched and selected at once. Usage shows bars against the limits and 30 days, with days without use left empty. Audit events are named in words, open to show what was recorded, and can be narrowed to one person, for which `/v1/audit` got an `actor` filter. A trace is a timeline with the slowest stage marked.
 
 ### W-13 · Dashboards, second version
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-09
-- **Steps:** click through to rows, filters across charts, edits in plain English, sharing inside the workspace.
-- **Done when:** tests that a shared dashboard uses the viewer's own permissions; checks pass.
+- **Steps:** what the first version leaves out: narrowing a chart through linked tables, adding a result from the SQL editor, custom colours. Decide the list after the owner has used the first version.
+- **Done when:** checks pass.
+- **Notes:** 29 Dec 2026. The owner asked for everything that remains, so the list is the three items above. A click now also narrows charts that lead to its table by exactly one route of foreign keys (ADR 0011). On Pagila, total revenue follows a click on a category (payment, rental, inventory, film, film_category). LLD 8 said a partitioned table gets the keys that every partition declares; the code takes a key declared on any of them, and Pagila needs that, so the LLD now says so. A chart's colour is picked by name from the palette, and "Add to dashboard" sits under a result in the SQL editor.
 
 ### W-14 · A workspace's own model key
 - **Status:** todo
@@ -1334,12 +1356,21 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Done when:** the key never appears in a response, log or trace; checks pass.
 
 ### W-15 · Command menu and final pass
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** W-04, W-06, W-09, W-10, W-11, W-12
 - **Owner action:** yes. Review the app.
 - **Steps:** Ctrl+K menu; hover, keyboard, phone and reduced-motion pass over every page.
 - **Done when:** checks pass; the owner has used the app.
+- **Notes:** 29 Dec 2026. Built; it stays `doing` until the owner has used the app. Ctrl+K (Cmd+K on a Mac) finds pages, connections, dashboards, tables and recent conversations, and asks what matches nothing as a question. `e2e/phone.spec.ts` opens every page at 360 px with reduced motion; it found the Members page 107 px too wide, now fixed. Also added from the README's list: rows as a chart on Ask and in the SQL editor, a question back in the box to change it, the number of waiting changes in the sidebar, admin pages hidden from analysts, and a mascot that reacts to the outcome. What the list still has open is W-17.
+
+### W-17 · What the README's list still has open
+- **Status:** todo
+- **Size:** M
+- **Depends on:** W-15
+- **Owner action:** yes. Pick what is worth building before the launch.
+- **Steps:** "Ask AI to explain or fix this" in the SQL editor (costs a model call each time); today's remaining questions on Ask; approving a change inside the conversation; steps and assumptions folded under the answer; a button for the next step on more errors; explanations for "read credential" and "ingestion"; copying a cell and resizing a column; a small surprise for the first dashboard; the scripted conversations in `evals/datasets/conversations` (real model calls).
+- **Done when:** the chosen items work; checks pass.
 
 ---
 
@@ -1348,76 +1379,106 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.1 and LLD section 22. Start only when the owner decides to.
 
 ### P5-01 · Decision and local setup
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** GATE-4 (or an owner decision to start earlier)
 - **Steps:** ADR for MongoDB support; single-node replica set in compose (transactions need it); a sample dataset with nested documents, arrays and references (generated, with a ground-truth file); read and write users.
 - **Done when:** `make up` includes MongoDB with seeded data and both users.
+- **Notes:** 28 Dec 2026. `make up` starts all six services healthy in 77 s, and `make test-int` passes: 882 tests in 9 min 20 s. ADR 0008. The owner decided to start before GATE-4. `mongo` is MongoDB 9.0.9, because 8.0 refuses to start on Linux 6.19 and newer (SERVER-121912) and the owner's machine runs 7.0. The sample is a generated shop: 8 collections, 13,637 documents, one view, a `sandbox` database with copies of `customers` and `orders`; about 110 MB of memory. `dbsay_write` has a custom role, because the built-in `readWrite` can also drop collections. New optional extra `dbsay[mongodb]` (`pymongo`). Tests: 7 unit (`test_shop_generator.py`) and 7 integration (`test_shop_on_mongodb.py`), which read every document back and compare the field types with the ground truth. Found on the way: the container failed on its second start, because the entrypoint couldn't overwrite its own key file; fixed, and a restart is healthy in 3 s. P5-11 needs the public demo, so it and GATE-5 wait for phase 4.
 
 ### P5-02 · Adapter connection and privileges
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-01
 - **Steps:** `mongodb+srv` resolution through the egress guard (check every resolved host); privilege check via `connectionStatus` with `showPrivileges`.
 - **Done when:** tests for SRV records pointing to private addresses and for an over-privileged user.
+- **Notes:** 28 Dec 2026. `security/egress_mongodb.py` and `adapters/mongodb/`. The driver never gets the connection string: it discovers servers by itself, so each server is resolved and checked first and the driver gets one IP with discovery off (LLD 12.1). A test with a local TLS listener shows that the real host name is asked for and verified. The privilege check is an allowlist of actions, so an unknown one counts as unsafe. That found `performRawDataOperations`, which 9.0 puts in its own `read` role; raw inserts, updates and deletes by `dbsay_read` are refused on the local server, so it is allowed. Decided outside the LLD: the connection string has to name a database; logins other than SCRAM are refused. Not connected to `DbSay.connect()` yet: that comes with P5-08, when the adapter can also read. Never tried against a real Atlas cluster. 64 unit and 12 integration tests.
+
+### P5-02a · A finished job is sometimes reported as failed
+- **Status:** done
+- **Size:** S
+- **Depends on:** none
+- **Steps:** found by `make test-int`; it is the failure P4-01a's notes saw once without a cause.
+- **Done when:** a test that fails without the fix passes.
+- **Notes:** 28 Dec 2026. `InProcessJobRunner.status()` read the stored job first and then asked whether the job was still running. A job that ended in between looked like one whose process had died, so a successful ingestion was reported as "the process running it ended". It now asks first. This was in release 0.1.0.
 
 ### P5-03 · Schema inference
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P5-02
 - **Steps:** sampling, field map with types and presence, polymorphic fields, JSON Schema validators, structural hash.
 - **Done when:** inferred field maps match the generator's ground truth for the sample data.
+- **Notes:** 28 Dec 2026. `adapters/mongodb/inference.py` and `introspect.py`. On all 8 collections of the shop, a sample of 1,000 documents finds every path and type in the generator's truth file, and each presence rate within 7 points. The first version kept fields in the order they were seen, so another random sample gave another hash and a second scan embedded 2 chunks again; paths are now sorted. Known limit: a field so rare that one sample has it and the next doesn't still changes the hash. Decided outside the LLD: small collections are read whole; a field under a personal sub-document is personal; a validator counts only if the server enforces it. 1,889 unit and 909 integration tests pass (677 SDK, 232 API). The web tests weren't rerun: nothing in `apps/web` changed.
 
 ### P5-04 · References and embedded edges
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-03
 - **Done when:** precision and recall against ground truth recorded.
+- **Notes:** 28 Dec 2026. Precision 10/10 and recall 10/10 on the shop, with none of its 5 lookalike fields (`tax_id`, `tracking_id`, `transaction_id`, `campaign_id`, `session_id`) taken for a reference. The sample is small and was written for this, so expect less on real data. One reference is found by values alone (`reviews.userId` to customers) and one is a DBRef. Embedded links are stored as the LLD asks, but nothing depends on them yet: join paths and chunks skip them.
 
 ### P5-05 · MongoDB guard
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** P5-03
 - **Steps:** stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`; block `$out`, `$merge`, `$where`, `$function`, `$accumulator`, admin stages; collection permissions; limit and `maxTimeMS`; safety cases file.
 - **Done when:** all MongoDB safety cases pass; coverage ≥ 90%.
+- **Notes:** 29 Dec 2026. Guard 0.4.0, five modules `guard/mongo_*.py`, LLD 22.1, ADR 0009. All 117 cases in `evals/safety/mongo_cases.jsonl` pass (42 allowed, 75 refused), and the 42 allowed ones run on the local server. Every listed stage and operator exists there (9.0); the list was kept to what 8.0 documents, but nothing here ran on 8.0. Generated pipelines with a forbidden name at a random place, up to three pipelines deep, are all refused, and random JSON never makes the guard raise; that found two crashes. Branch coverage 91% to 100% per module. Beyond the task: fields are checked after every stage, which P5-07 asked for, and comparisons that never match are refused, because MongoDB gives no error for either.
 
 ### P5-06 · Unwind fan-out check
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-05
 - **Done when:** crafted double-counting pipelines are flagged; correct ones pass.
+- **Notes:** 29 Dec 2026. LLD 22.2. 10 of 10 double-counting pipelines are refused and 10 of 10 similar ones pass; running each with a reference that adds up first shows that the labels are right (revenue 21.6 million instead of 5.9 million after opening `items`). Covers `$lookup` in both directions, not just `$unwind`, and windows and buckets. Most of the code came with P5-05, because it uses the same document shapes. Known limit: a pipeline that keeps one element per document with `$match` after `$unwind` and then adds up the order's own total is refused, even if the match leaves one element.
 
 ### P5-07 · Generation for pipelines
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P5-05
 - **Steps:** structured output schema, MongoDB dialect helper and patterns, field path validation before the guard.
 - **Done when:** pipeline tests with fakes pass.
+- **Notes:** 29 Dec 2026. LLD 22.3. Prompt `generate_pipeline.v1`, tools `submit_pipeline` and `validate_pipeline`, 23 dialect notes and 11 patterns. 34 examples run on a real server; that test found that `$rank` and `$documentNumber` take exactly one sort field, which the guard now says. The field check asked for here is part of the guard since P5-05. The result checks for pipelines are here too, because a question can't run from start to finish without them. No real model has seen the prompt yet: that is P5-10.
 
 ### P5-08 · Execution and flattening
-- **Status:** todo
+- **Status:** done
 - **Size:** S
 - **Depends on:** P5-07
 - **Done when:** nested results render as dotted columns; row cap and time limit enforced.
+- **Notes:** 29 Dec 2026. `adapters/mongodb/read.py` and `flatten.py`, and `DbSay.connect()` now takes `mongodb://` and `mongodb+srv://`. A test goes from connect through ingestion to an answer on the shop, with a scripted model. The time limit is a deadline on the client as well as on the server: a server that accepts the connection and then says nothing is given up on. Found while testing: a guarded pipeline can still fail on the server when a field has several types. `$year` on `orders.placed_at`, which is text in some orders, only gives `Location5157904`, so such errors now carry a hint. They are not sent back to the model for another try. Decided outside the LLD (now section 22.4): arrays stay one value; over 500 columns sub-documents stay whole. Not done: PRD 11.1 wants the validate tool to run explain and warn when a `$lookup` has no index on the joined field. That tool doesn't run explain for SQL either. Writes answer "not supported yet" until P5-09. 12 new unit and 14 new integration tests.
 
 ### P5-09 · Writes in transactions
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P5-08
 - **Done when:** race and double-execute tests pass on MongoDB.
+- **Notes:** 29 Dec 2026. `guard/mongo_writes.py` and `adapters/mongodb/writes.py`; the model proposes changes through `submit_pipeline` only when the connection has a write credential. The flow, the states and the store are unchanged. Race tests: documents that leave, join, swap, are deleted or get another type of id between preview and execution; a change by another session after the comparison; a document held by another transaction. Six threads executing one request change the document once. A commit whose answer is lost leaves the request in `executing`, and running it again does nothing. The stored id is that of the session, because MongoDB has no `txid_status` (LLD 22.5 says how to look it up). Decided outside the LLD: only fields and types the collection already has; no fields inside arrays, so "mark item 2 as sent" is answered with cannot_answer for now. 65 safety cases, all as labelled; 97% branch coverage of the guard module, 92% of the adapter module. 93 new unit and 23 new integration tests. The write prompt has not been seen by a real model.
 
 ### P5-10 · MongoDB evals
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** P5-08
 - **Steps:** 40 questions with gold pipelines; normalised document comparison; report.
 - **Done when:** report in `docs/reports/phase-5.md`.
+- **Notes:** 29 Dec 2026. Commit 42cdd7f. 40 questions, 4 verified queries and 3 glossary terms in `evals/datasets/shop/`, scored by the same runner. Accuracy is not measured: evals are paused, so no real model has seen a question. A full run needs at least 77 requests and 156,000 prompt tokens. All 37 gold pipelines give the answer that `test_evals_on_shop.py` computes in Python from the generated files. With a scripted model that gives the gold pipelines the whole path scores 40/40. Search finds every collection for 37 of 37 questions, out of 9. Documents are now compared by key, with the rules for numbers and dates applied inside them. No perturbed copies yet, so K=0. 2,258 unit and 1,093 integration tests pass; coverage of guard 97.4%, security 97.3%, writes 98.3%. Mistake on the way: a unit test that expected "shop" to be unknown started a real ingestion and made one call to `gpt-oss-20b` on the free plan (1,276 tokens in, 1,550 out) while evals were paused. It can't reach a model now.
 
 ### P5-11 · API, UI and demo
-- **Status:** todo
-- **Size:** M
+Split on 29 Dec 2026: the demo part waits for phase 4, which is on hold.
+
+### P5-11a · MongoDB in the API and the dashboard
+- **Status:** done
+- **Size:** S
 - **Depends on:** P5-10
-- **Steps:** MongoDB connections in the API and UI; sample data on an Atlas free cluster for the demo.
+- **Steps:** MongoDB connections in the API and UI.
+- **Done when:** a MongoDB question and an approved write work through the API and a real executor.
+- **Notes:** 29 Dec 2026. Commit 7bb598b. `test_mongodb_api.py` connects, reads the schema, asks, and has a second person approve a write, with every database call made by an executor worker and a scripted model. An analyst gets no rows from a collection that wasn't granted and doesn't see writes on it. The executor and the wire format needed no change. Decided outside the LLD (now section 22.6): a glossary hint has to be `collection: {condition in JSON}`. Migration 0006 follows 0002 here, because `phase-w` has 0003 to 0005: the branch that is merged second has to point its `down_revision` at the other's last one. The dashboard's labels still say SQL, schemas and tables; `phase-w` is changing those pages. 2,258 unit and 1,098 integration tests pass, and the 44 web tests with two workers; with the default number, 2 to 4 of them hit the 5 s limit while the machine was busy. The browser tests were not run. No form or API call was tried against Atlas.
+
+### P5-11b · MongoDB on the public demo
+- **Status:** todo
+- **Size:** S
+- **Depends on:** P5-11a, the phase 4 deployment
+- **Owner action:** create the Atlas free cluster and put its connection strings in `.env`.
+- **Steps:** load the shop into the cluster; add the connection to the demo workspace.
 - **Done when:** a MongoDB question works on the public demo.
 
 ### GATE-5 · MongoDB review

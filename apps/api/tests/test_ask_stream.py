@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from dbsay.errors import LLMUnavailable
 from dbsay.observability.trace import Span
-from dbsay.types import Answer, Clarification, Refusal
+from dbsay.types import Answer, Clarification, Refusal, SchemaAnswer
 from dbsay_api.connections.ask import Result, span_events, sse, stream_events
 
 NOW = datetime(2026, 12, 22, tzinfo=UTC)
@@ -98,6 +98,22 @@ def test_a_clarification_ends_the_stream():
 
     assert events[-1][0] == "clarification"
     assert events[-1][1]["options"] == ["Store 1", "Store 2"]  # type: ignore[index]
+
+
+def test_an_answer_about_the_schema_ends_the_stream():
+    about = SchemaAnswer(
+        question="what is in film?",
+        rewritten_question="What is in the film table?",
+        text="Films for rent.",
+        tables=("public.film",),
+        follow_ups=("How many films are there?",),
+        trace_id="t1",
+    )
+
+    name, data = parse(list(stream_events(running(about), {})))[-1]
+
+    assert name == "schema_answer"
+    assert (data["text"], data["tables"]) == ("Films for rent.", ["public.film"])  # type: ignore[index]
 
 
 def test_a_refusal_ends_the_stream():

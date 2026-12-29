@@ -37,4 +37,5 @@ evals/reports/*
 .DS_Store
 infra/sample-data/downloads/
 infra/sample-data/scale/generated/
+infra/sample-data/shop/generated/
 .hypothesis/

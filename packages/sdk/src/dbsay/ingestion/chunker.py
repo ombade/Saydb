@@ -28,6 +28,7 @@ def chunk_table(
         if link.source == table.ref
         and len(link.source_columns) == 1
         and link.confirmed is not False
+        and link.kind != "embedded"
     }
     name = str(table.ref)
     chunks = [Chunk(id=f"table:{name}", kind="table", ref=name, text=_table_text(table, links))]

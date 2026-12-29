@@ -8,17 +8,20 @@ const MAX_LENGTH = 2_000;
 /** The box questions are typed in. Enter asks, Shift+Enter starts a new line. */
 export function QuestionBox({
   placeholder,
+  initial = "",
   onAsk,
   onStop,
   children,
 }: {
   placeholder: string;
+  /** Text to start with. The box then takes the focus. */
+  initial?: string;
   onAsk: (question: string) => void;
   /** Given while a question is running: Ask becomes Stop. */
   onStop?: () => void;
   children?: ReactNode;
 }) {
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(initial);
   const send = () => {
     if (question.trim() !== "" && onStop === undefined) {
       onAsk(question.trim());
@@ -39,6 +42,7 @@ export function QuestionBox({
       <textarea
         id="question"
         value={question}
+        autoFocus={initial !== ""}
         rows={1}
         maxLength={MAX_LENGTH}
         placeholder={placeholder}

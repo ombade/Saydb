@@ -221,6 +221,20 @@ def test_self_confirmation_then_one_run_however_often_execute_is_sent(team: Team
     assert active_of_linda(shop) == 0
 
 
+def test_a_proposal_stays_in_its_thread_without_the_sample_rows(team: Team, shop: str):
+    connection = connect_shop(team, shop, "self_confirmation")
+    proposal = propose(team, team.admin, connection)
+    assert proposal["sample_rows"]
+
+    [thread] = team.admin.get(f"/v1/connections/{connection}/conversations").json()["conversations"]
+    shown = team.admin.get(f"/v1/conversations/{thread['id']}").json()
+
+    [turn] = shown["turns"]
+    assert (turn["outcome"], turn["sql"]) == ("write_proposal", proposal["sql"])
+    assert turn["write_request_id"] == proposal["write_request_id"]
+    assert "sample_rows" not in turn
+
+
 def test_second_person_rule(team: Team, shop: str):
     connection = connect_shop(team, shop, "second_person")
     proposal = propose(team, team.analyst, connection)

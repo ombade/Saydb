@@ -15,6 +15,7 @@ const DIALECTS: Record<string, string> = {
   postgresql: "PostgreSQL",
   postgres: "PostgreSQL",
   mysql: "MySQL",
+  mongodb: "MongoDB",
 };
 
 /** The database kind the connection string names, or null while it names none we know. */
@@ -74,7 +75,7 @@ export function NewConnectionPage() {
           note={
             dialect
               ? `${dialect}. Questions use this one; it should only be able to read.`
-              : "postgresql://user:password@host:5432/database or mysql://…"
+              : "postgresql://user:password@host:5432/database, mysql://… or mongodb+srv://…"
           }
         >
           <Input

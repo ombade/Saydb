@@ -8,9 +8,11 @@ from dbsay.evals import ingest as eval_ingest
 pytestmark = pytest.mark.unit
 
 
-def test_unknown_database_is_refused():
-    with pytest.raises(ValueError, match="no sample database 'shop'"):
-        eval_ingest.ingest_database("shop")  # type: ignore[arg-type]
+def test_unknown_database_is_refused(monkeypatch: pytest.MonkeyPatch):
+    # If the name ever becomes a real sample database, this must not start a paid ingestion.
+    monkeypatch.setattr(eval_ingest, "_ingest", lambda *_: pytest.fail("started an ingestion"))
+    with pytest.raises(ValueError, match="no sample database 'store'"):
+        eval_ingest.ingest_database("store")  # type: ignore[arg-type]
 
 
 def test_files_the_schema_under_the_database_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Any):

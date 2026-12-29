@@ -9,6 +9,8 @@ from pydantic import BaseModel, ValidationError
 
 from dbsay.evals.local import REPO_ROOT
 from dbsay.evals.models import (
+    DashboardCase,
+    DashboardDataset,
     Dataset,
     DatasetHeader,
     GlossaryEntry,
@@ -63,6 +65,16 @@ def load_write_cases(name: str = "writes", root: Path = DATASETS) -> WriteDatase
     return WriteDataset(header=header, cases=tuple(cases))
 
 
+def load_dashboard_cases(name: str = "dashboards", root: Path = DATASETS) -> DashboardDataset:
+    """Return the header and dashboard requests. Raises ValueError naming the line that is
+    wrong."""
+    path = root / name / "cases.jsonl"
+    if not path.is_file():
+        raise ValueError(f"no dashboard cases {name!r}: {path} does not exist")
+    header, cases = _load(path, DashboardCase)
+    return DashboardDataset(header=header, cases=tuple(cases))
+
+
 def load_glossary(name: str, root: Path = DATASETS) -> tuple[GlossaryEntry, ...]:
     """Return the terms, or nothing if the dataset has no glossary.
 
@@ -97,7 +109,7 @@ def load_verified_queries(name: str, root: Path = DATASETS) -> tuple[VerifiedQue
     return tuple(queries)
 
 
-def _load[Item: (Question, WriteCase)](
+def _load[Item: (Question, WriteCase, DashboardCase)](
     path: Path, model: type[Item]
 ) -> tuple[DatasetHeader, Sequence[Item]]:
     lines = path.read_text(encoding="utf-8").splitlines()

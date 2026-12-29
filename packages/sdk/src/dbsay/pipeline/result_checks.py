@@ -13,6 +13,7 @@ from sqlglot.optimizer.scope import Scope, traverse_scope
 from dbsay.adapters.base import ReadResult
 from dbsay.guard import GuardedQuery
 from dbsay.models import DistinctValues, TableRef
+from dbsay.pipeline.mongo_result_checks import check_pipeline_result
 from dbsay.types import ResultWarning
 
 EXPLOSION_FACTOR = 2
@@ -29,6 +30,10 @@ def check_result(
     dialect: str = "postgres",
 ) -> list[ResultWarning]:
     """Run the five checks, blocking warnings first. Missing estimates or values skip a check."""
+    if guarded.language == "mongo_pipeline":
+        return check_pipeline_result(
+            guarded, result, row_estimates=row_estimates, distinct=distinct
+        )
     statement = sqlglot.parse_one(guarded.sql, read=dialect)
     if not isinstance(statement, exp.Query):
         raise TypeError("check_result only accepts a read")

@@ -1,5 +1,5 @@
 # The public demo's API on Render's free plan (LLD 21.3, P4-05).
-# In Render: New > Blueprint, pick this repository and this branch. Render asks once for each
+# In Render: New > Blueprint, pick this repository and the branch `main`. Render asks once for each
 # value marked `sync: false`; `uv run python scripts/setup_neon.py` puts them all in .env, and
 # docs/deploy/accounts.md says which name goes where.
 services:
@@ -8,7 +8,7 @@ services:
     runtime: docker
     plan: free
     region: ohio
-    branch: phase-4
+    branch: main
     # Render builds the last stage, `production`.
     dockerfilePath: ./infra/deploy/api.Dockerfile
     dockerContext: .
@@ -19,6 +19,9 @@ services:
         value: production
       - key: DBSAY_API_MODE
         value: demo
+      # Visitors may connect their own databases (owner's decision, 29 Dec 2026).
+      - key: DBSAY_API_ALLOW_BYODB
+        value: "true"
       - key: DBSAY_API_GITHUB_REDIRECT_URI
         value: https://saydb.vercel.app/api/v1/auth/github/callback
       - key: DBSAY_API_LLM_BASE_URL

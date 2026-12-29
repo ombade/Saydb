@@ -100,7 +100,7 @@ def full_schema(options: SystemOptions) -> LoadedSystem:
     if options.cache:
         client = CachedLLMClient(client, LLM_CACHE)
     database = options.dataset.header.db
-    if database == "sakila":
+    if database == "sakila" or database == "shop":
         raise ValueError("the baseline only knows Postgres so far")
     with connect_postgres(load_settings(), database) as connection:
         tables = list(introspect_postgres(connection, ["public"]))

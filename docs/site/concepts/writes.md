@@ -3,7 +3,7 @@
 Writes are off by default. dbsay only changes data when all of these hold:
 
 - you set `write_dsn`, a second connection string for a role with `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables it may change;
-- the database is PostgreSQL (MySQL writes raise `WritesDisabled` in 0.1);
+- the database is PostgreSQL, or MongoDB on a replica set (from the release after 0.1.0). MySQL writes raise `WritesDisabled`;
 - the statement passes the guard's write rules;
 - someone approved the exact statement after seeing its preview;
 - the rows it touches are the ones the preview showed.
@@ -39,6 +39,8 @@ COMMIT
 The SQL is checked by the guard again and its hash compared with the approved one before the transaction starts. Every state change of the request is a compare-and-set, so running `execute_write` twice runs the write once and returns the first result.
 
 If the connection drops during `COMMIT`, nobody knows whether the change was saved. The request stays in `executing`, is never retried, and `execute_write` raises `WriteOutcomeUnknown`. The transaction id is stored, so `txid_status()` on the database can tell.
+
+On MongoDB the steps are the same in a snapshot transaction, and the ids of the documents are compared. The stored id is that of the session, because MongoDB has no `txid_status()`. What a change may contain is on the [MongoDB page](../mongodb.md#writes).
 
 ## Limits
 

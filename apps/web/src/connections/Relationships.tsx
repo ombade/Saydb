@@ -2,8 +2,8 @@ import { ErrorNote } from "@/components/ErrorNote";
 import { Button } from "@/components/ui/button";
 import { type Relationship, useDecideRelationship } from "@/connections/knowledge";
 
-/** Inferred relationships first, as they are the ones an admin decides on. Declared ones come
- * from the database and can't be changed here. */
+/** Inferred relationships are in view, as they are the ones an admin decides on. Declared ones
+ * come from the database, can't be changed here, and are folded away. */
 export function Relationships({
   connectionId,
   relationships,
@@ -14,15 +14,48 @@ export function Relationships({
   editable: boolean;
 }) {
   const decide = useDecideRelationship(connectionId);
-  const ordered = [...relationships].sort(
-    (left, right) => Number(left.kind !== "inferred") - Number(right.kind !== "inferred"),
+  const inferred = relationships.filter(({ kind }) => kind === "inferred");
+  const declared = relationships.filter(({ kind }) => kind !== "inferred");
+  const table = (links: Relationship[]) => (
+    <LinkTable
+      links={links}
+      editable={editable}
+      busy={decide.isPending}
+      onDecide={(id, confirmed) => {
+        decide.mutate({ id, confirmed });
+      }}
+    />
   );
   return (
     <section aria-labelledby="relationships">
-      <h2 id="relationships" className="mb-2 font-medium">
+      <h2 id="relationships" className="mb-2 text-lg font-semibold">
         Relationships ({relationships.length})
       </h2>
       {decide.isError ? <ErrorNote error={decide.error} /> : null}
+      {inferred.length > 0 ? table(inferred) : null}
+      {declared.length > 0 ? (
+        <details className="mt-3 rounded-xl border border-border bg-card text-sm">
+          <summary className="px-4 py-3">{declared.length} declared in the database</summary>
+          <div className="border-t border-border px-4 py-2">{table(declared)}</div>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
+function LinkTable({
+  links,
+  editable,
+  busy,
+  onDecide,
+}: {
+  links: Relationship[];
+  editable: boolean;
+  busy: boolean;
+  onDecide: (id: string, confirmed: boolean) => void;
+}) {
+  return (
+    <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="text-xs text-muted-foreground">
           <tr>
@@ -33,7 +66,7 @@ export function Relationships({
           </tr>
         </thead>
         <tbody>
-          {ordered.map((link) => {
+          {links.map((link) => {
             const name = `${link.source}(${link.source_columns.join(", ")}) to ${link.target}(${link.target_columns.join(", ")})`;
             return (
               <tr key={link.id} aria-label={name} className="border-t border-border">
@@ -53,9 +86,9 @@ export function Relationships({
                     <Decision
                       link={link}
                       editable={editable}
-                      busy={decide.isPending}
+                      busy={busy}
                       onDecide={(confirmed) => {
-                        decide.mutate({ id: link.id, confirmed });
+                        onDecide(link.id, confirmed);
                       }}
                     />
                   ) : null}
@@ -65,7 +98,7 @@ export function Relationships({
           })}
         </tbody>
       </table>
-    </section>
+    </div>
   );
 }
 
