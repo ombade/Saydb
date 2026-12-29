@@ -214,3 +214,39 @@ def test_a_chart_without_a_date_takes_it_from_one_on_the_same_table():
     planned, _ = plan({"title": "Sales", "charts": [undated, GOOD]})
 
     assert {chart.date_column for chart in planned.charts} == {"public.payment.payment_date"}
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_a_chart_on_an_undated_view_is_asked_for_once_more(dated: bool):
+    totals = TableRef(schema="public", name="totals")
+    view = RawTable(
+        ref=totals,
+        kind="view",
+        columns=(RawColumn(name="total", data_type="numeric", nullable=True),),
+    )
+    context = GuardContext(
+        tables={RAW["payment"].ref: COLUMNS["payment"], totals: {"total": "numeric"}}
+    )
+    known = Known(
+        tables=(TableDetails(table=RAW["payment"]), TableDetails(table=view)),
+        glossary=(),
+        context=context,
+        max_context_tokens=8_000,
+    )
+    on_view: dict[str, Any] = {
+        **GOOD,
+        "title": "Totals",
+        "sql": "select sum(total) as revenue from totals",
+    }
+    on_view["date_column"] = None
+    better = {**GOOD, "title": "Totals"} if dated else on_view
+    client = FakeLLMClient(
+        [json.dumps({"title": "S", "charts": [GOOD, on_view]}), json.dumps({"charts": [better]})]
+    )
+
+    planned = plan_charts(client, "Sales", (), known, TODAY, QuestionBudget())
+
+    assert "1. Totals" in client.requests[1][-1].content
+    assert [chart.title for chart in planned.charts] == ["Total revenue", "Totals"]
+    assert (planned.charts[1].date_column is not None) is dated
+    assert not planned.left_out

@@ -43,6 +43,7 @@ from dbsay.pipeline.conversation import Conversation
 from dbsay.pipeline.generate import Draft, Knowledge, Question, Refusal, generate
 from dbsay.pipeline.result_checks import check_result
 from dbsay.pipeline.understand import Calendar, Verdict, check_completeness, rewrite
+from dbsay.retrieval.context import schema_context
 from dbsay.retrieval.hybrid import RetrievedTables, Retriever
 from dbsay.retrieval.knowledge import FoundKnowledge, KnowledgeBase
 from dbsay.store.base import StateStore
@@ -436,7 +437,16 @@ class Pipeline:
                 glossary.update({term.term: term for term in found.glossary})
             outputs["tables"] = [str(table) for table in tables]
             outputs["glossary"] = list(glossary)
-        details = (self._catalog.table_details(table) for table in tables)
+        details = [self._catalog.table_details(table) for table in tables]
+        rest = [
+            self._catalog.table_details(table)
+            for table in sorted(filter(context.permits, context.tables), key=str)
+            if table not in tables
+        ]
+        # A dashboard needs more than one question does. If the whole schema fits, show it all.
+        everything = [item for item in (*details, *rest) if item is not None]
+        if schema_context(everything, context, self._config.max_context_tokens)[1] == []:
+            details = [*details, *rest]
         return Known(
             tables=tuple(item for item in details if item is not None),
             glossary=tuple(glossary.values()),

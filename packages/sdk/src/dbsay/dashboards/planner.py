@@ -163,6 +163,7 @@ def plan_charts(
     )
     charts = _with_dates([chart for chart in checked if isinstance(chart, Chart)], known.context)
     failed = [item for item in checked if isinstance(item, LeftOut)]
+    charts = _off_views(client, messages, reply.text, charts, known, budget, model)
     if not charts:
         raise GenerationFailed(
             "no chart could be planned for this request",
@@ -182,6 +183,77 @@ def plan_charts(
         assumptions=tuple(_cut(text, MAX_REASON) for text in plan.assumptions[:MAX_PLANNED]),
         period=plan.period,
     )
+
+
+def _off_views(
+    client: LLMClient,
+    messages: list[Message],
+    reply: str,
+    charts: list[Chart],
+    known: Known,
+    budget: QuestionBudget,
+    model: str | None,
+) -> list[Chart]:
+    """Ask once for a dated version of charts that read a view without a date.
+
+    Models like a view that already has the totals, but the date range can't narrow it, so half
+    a dashboard would ignore the range. A chart that doesn't come back dated stays as it was.
+    """
+    views = {str(item.table.ref) for item in known.tables if "view" in item.table.kind}
+    undated = [
+        index
+        for index, chart in enumerate(charts)
+        if chart.date_column is None and views & _tables_read(chart.sql, known.context)
+    ]
+    if not undated or not any(chart.date_column for chart in charts):
+        return charts
+    titles = "\n".join(
+        f"{number}. {charts[index].title}" for number, index in enumerate(undated, 1)
+    )
+    again = _again(
+        client,
+        messages,
+        reply,
+        "These charts read a view that has no date, so the dashboard's date range can't narrow"
+        f" them:\n{titles}\n\nSend only these charts again, in this order, in charts. Read the"
+        " tables behind the view instead, and fill in date_column.",
+        budget,
+        model,
+    )
+    result = list(charts)
+    for index, draft in zip(undated, again, strict=False):
+        chart = _checked(draft, known.context)
+        if isinstance(chart, Chart) and chart.date_column is not None:
+            result[index] = chart
+    return result
+
+
+def _tables_read(sql: str, context: GuardContext) -> set[str]:
+    guarded = check(sql, context).guarded
+    return {str(table) for table in guarded.tables} if guarded else set()
+
+
+def _again(
+    client: LLMClient,
+    messages: list[Message],
+    reply: str,
+    request: str,
+    budget: QuestionBudget,
+    model: str | None,
+) -> list[_Chart]:
+    """Send some charts back to the model. Nothing if it can't answer: what the caller has
+    already is still worth showing."""
+    sent = [
+        *messages,
+        Message(role="assistant", content=reply),
+        Message(role="user", content=request),
+    ]
+    try:
+        again = client.complete(sent, budget=budget, response_schema=RepairReply, model=model)
+    except (BudgetExceeded, GenerationFailed, LLMUnavailable):
+        return []
+    assert isinstance(again.parsed, RepairReply)  # noqa: S101 - the client checked it
+    return again.parsed.charts
 
 
 def _with_dates(charts: Sequence[Chart], context: GuardContext) -> list[Chart]:
@@ -328,21 +400,16 @@ def _check_all(
         for number, index in enumerate(broken, 1)
         if isinstance(result := results[index], LeftOut)
     )
-    repair = [
-        *messages,
-        Message(role="assistant", content=reply),
-        Message(
-            role="user",
-            content=f"These {len(broken)} charts were rejected:\n{problems}\n\n"
-            "Send only these charts again, corrected and in this order, in charts.",
-        ),
-    ]
-    try:
-        again = client.complete(repair, budget=budget, response_schema=RepairReply, model=model)
-    except (BudgetExceeded, GenerationFailed, LLMUnavailable):
-        return results  # the charts that passed are still worth showing
-    assert isinstance(again.parsed, RepairReply)  # noqa: S101 - the client checked it
-    for index, draft in zip(broken, again.parsed.charts, strict=False):
+    again = _again(
+        client,
+        messages,
+        reply,
+        f"These {len(broken)} charts were rejected:\n{problems}\n\n"
+        "Send only these charts again, corrected and in this order, in charts.",
+        budget,
+        model,
+    )
+    for index, draft in zip(broken, again, strict=False):
         results[index] = _checked(draft, known.context)
     return results
 

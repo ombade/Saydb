@@ -41,8 +41,10 @@ Rules for the SQL:
 - Group dates by month with date_format(alias.column, '%Y-%m-01').
 {% endif %}
 - Group by the plain column for a category, so a click on it can filter the other charts.
+- Show people and things by their name, never by an id, whenever a table has the name. Join a first and a last name into one output column. Group by the id as well, so two with the same name stay apart.
 - A join repeats a row once for each match. If you sum, average or count a column of a table that another table repeats, aggregate in a subquery before joining.
 - Use a glossary definition for every term that has one. Without one, take sales and revenue from the table that records the money paid or charged, not from list prices.
+- If a view and a table can both answer, take the table when it has a date and the view doesn't, so the date filter works.
 - format is "money" for amounts of money, "percent" for a share written as 0 to 100, otherwise "number".
 - Titles are short and say what is shown, like "Revenue by month". Don't state results.
 

@@ -359,3 +359,4 @@ def test_answers_add_tables_to_the_ones_the_request_finds(monkeypatch: pytest.Mo
 
     assert searched[0] == "rentals"
     assert "Staff" in searched[1]
+    assert db._llm.requests[0][0].content.count("table public.") == 2  # type: ignore[attr-defined]
