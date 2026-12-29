@@ -41,17 +41,7 @@ const SAMPLE = {
   latest_job: null,
 };
 
-test("the login page says it is a public demo", async () => {
-  stubApi({ "GET /v1/me": { status: 401 }, "GET /v1/info": { status: 200, body: DEMO } });
-
-  renderAt("/login");
-
-  expect(await screen.findByRole("complementary", { name: "Demo" })).toHaveTextContent(
-    "don't type anything private",
-  );
-});
-
-test("the full app shows no demo banner", async () => {
+test("the full app offers to connect a database", async () => {
   stubApi({
     "GET /v1/me": { status: 200, body: ADMIN },
     "GET /v1/info": { status: 200, body: FULL },
@@ -61,7 +51,6 @@ test("the full app shows no demo banner", async () => {
   renderAt("/");
 
   expect(await screen.findByRole("link", { name: "Connect a database" })).toBeVisible();
-  expect(screen.queryByRole("complementary", { name: "Demo" })).toBeNull();
 });
 
 test("a new demo workspace gets the sample and goes to it while the schema is read", async () => {

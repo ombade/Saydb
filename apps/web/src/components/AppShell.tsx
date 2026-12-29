@@ -1,6 +1,5 @@
 import { Outlet } from "react-router";
 
-import { DemoBanner } from "@/components/DemoBanner";
 import { usePinned } from "@/shell/pinned";
 import { Sidebar } from "@/shell/Sidebar";
 import { TopBar } from "@/shell/TopBar";
@@ -18,7 +17,6 @@ export function AppShell() {
       </a>
       <Sidebar pinned={pinned} onTogglePin={togglePin} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <DemoBanner />
         <TopBar />
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[110rem] flex-1 px-4 py-6 outline-none md:px-8 md:py-8">
           <Outlet />

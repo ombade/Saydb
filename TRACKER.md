@@ -1163,7 +1163,7 @@ Goal: a public demo on free tiers, and materials to show hiring managers.
 - **Status:** doing
 - **Size:** S
 - **Depends on:** P4-05
-- **Steps:** project, env vars, security headers, demo banner on.
+- **Steps:** project, env vars, security headers. No demo banner: the owner had it removed on 29 Dec 2026.
 - **Done when:** sign in and ask a question on the public URL.
 
 ### P4-08 · Nightly sandbox reset

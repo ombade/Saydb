@@ -4,7 +4,6 @@ import { expect, test } from "@playwright/test";
 test("a demo visitor gets the sample read and an answer to a suggested question", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/login");
-  await expect(page.getByRole("complementary", { name: "Demo" })).toContainText("Public demo");
 
   await page.getByLabel("Test sign-in (local only)").fill(`e2e-demo-${Date.now().toString()}`);
   await page.getByRole("button", { name: /^Sign in as/ }).click();

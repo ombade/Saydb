@@ -3,7 +3,6 @@ import { Navigate } from "react-router";
 
 import { keptInvite } from "@/auth/invite";
 import { useMe, useTestSignIn } from "@/auth/session";
-import { DemoBanner } from "@/components/DemoBanner";
 import { Button } from "@/components/ui/button";
 import { Mascot } from "@/play/Mascot";
 
@@ -18,7 +17,6 @@ export function LoginPage() {
   }
   return (
     <div className="flex min-h-screen flex-col">
-      <DemoBanner />
       <main className="glow flex flex-1 items-center justify-center p-6">
         <div className="cascade flex w-full max-w-sm flex-col gap-6 rounded-2xl border border-border bg-card p-8 shadow-xl shadow-black/10">
           <Mascot className="size-28 self-center" />
