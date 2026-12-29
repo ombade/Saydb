@@ -2158,9 +2158,12 @@ export interface components {
         /**
          * StoredChart
          * @description A chart and its size: `width` in twelfths of the page, `height` in steps of one card.
-         *     Charts flow in list order, so there are no positions.
+         *     Charts flow in list order, so there are no positions. `colour` is the palette colour of the
+         *     first series, picked by hand; the model never sets it.
          */
         StoredChart: {
+            /** Colour */
+            colour?: number | null;
             /** Date Column */
             date_column?: string | null;
             /**

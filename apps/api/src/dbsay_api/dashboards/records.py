@@ -85,11 +85,13 @@ class DateRange(Strict):
 
 class StoredChart(Chart):
     """A chart and its size: `width` in twelfths of the page, `height` in steps of one card.
-    Charts flow in list order, so there are no positions."""
+    Charts flow in list order, so there are no positions. `colour` is the palette colour of the
+    first series, picked by hand; the model never sets it."""
 
     id: ChartId
     width: int = Field(default=6, ge=3, le=12)
     height: int = Field(default=2, ge=1, le=3)
+    colour: int | None = Field(default=None, ge=1, le=8)
 
 
 class Contents(Strict):

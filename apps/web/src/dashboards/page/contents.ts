@@ -79,7 +79,7 @@ export function newIds(contents: Contents, count: number): string[] {
 }
 
 /** Applies what the model proposed. `ids` has one unused id per edit. A replaced chart keeps its
- * id, place and size. What doesn't fit on the dashboard comes back in `leftOut`. */
+ * id, place, size and colour. What doesn't fit on the dashboard comes back in `leftOut`. */
 export function applyEdits(
   contents: Contents,
   edits: DashboardEdit["edits"],
@@ -99,7 +99,13 @@ export function applyEdits(
     if (edit.action === "replace") {
       charts = charts.map((chart) =>
         chart.id === edit.target
-          ? { ...planned, id: chart.id, width: chart.width, height: chart.height }
+          ? {
+              ...planned,
+              id: chart.id,
+              width: chart.width,
+              height: chart.height,
+              colour: chart.colour,
+            }
           : chart,
       );
     } else if (charts.length >= MAX_CHARTS) {

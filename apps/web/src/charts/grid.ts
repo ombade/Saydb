@@ -1,14 +1,14 @@
 import { filterFor } from "@/charts/filters";
 import { columnLabel, dayNumber, type Format, isDateText, labelOf, toNumber, type Unit, unitOf } from "@/charts/format";
 import { rankOf } from "@/charts/order";
-import type { ChartData, ClickedValue, PlannedChart } from "@/dashboards/types";
+import type { ChartData, ClickedValue, StoredChart } from "@/dashboards/types";
 
 export const MAX_SERIES = 8;
 export const OTHER = "Other";
 /** Grey, so it doesn't pass for a series, and light enough not to stand out. */
 const OTHER_COLOUR = "color-mix(in oklab, var(--muted-foreground) 70%, var(--card))";
 
-export type Drawn = Pick<PlannedChart, "x" | "y" | "series" | "format">;
+export type Drawn = Pick<StoredChart, "x" | "y" | "series" | "format" | "colour">;
 
 export interface Category {
   label: string;
@@ -38,11 +38,16 @@ export interface Grid {
   format: Format;
   /** Whether adding figures up means something: averages and percentages don't add up. */
   adds: boolean;
+  /** The palette colour, from 1, that the first series gets. */
+  first: number;
 }
 
 const NOT_A_SUM = /(^|[_\s])(avg|average|mean|median|rate|ratio|min|max|share|pct|percent)([_\s]|$)/i;
 
-export const colourOf = (index: number) => `var(--chart-${index + 1})`;
+/** Colours keep the palette's order from `first` on, so that neighbours stay easy to tell apart. */
+export const colourOf = (index: number, first: number) => `var(--chart-${((index + first - 1) % MAX_SERIES) + 1})`;
+
+export const firstColour = (chart: Drawn) => chart.colour ?? 1;
 
 export function columnIndex(data: ChartData, name: string | null | undefined): number {
   return name === null || name === undefined ? -1 : data.columns.findIndex((column) => column.name === name);
@@ -74,6 +79,7 @@ export function gridOf(
     filter: filterFor(data.columns[x], raw),
   });
   const additive = adds(chart);
+  const first = firstColour(chart);
   let grid: Pick<Grid, "categories" | "series">;
   if (by === -1) {
     grid = {
@@ -81,7 +87,7 @@ export function gridOf(
       series: ys.map((y, index) => ({
         name: columnLabel(data.columns[y]?.name ?? ""),
         raw: null,
-        colour: colourOf(index),
+        colour: colourOf(index, first),
         other: false,
         values: rows.map((row) => toNumber(row[y])),
         filter: null,
@@ -105,7 +111,7 @@ export function gridOf(
       series: names.values.map((raw, index) => ({
         name: labelOf(raw, seriesUnit),
         raw,
-        colour: colourOf(index),
+        colour: colourOf(index, first),
         other: false,
         values: cells[index] ?? [],
         filter: filterFor(data.columns[by], raw),
@@ -116,11 +122,12 @@ export function gridOf(
   const ordered = time || sorted ? inOrder(grid) : grid;
   return {
     ...ordered,
-    series: folded(ordered.series, most, additive),
+    series: folded(ordered.series, most, additive, first),
     unit,
     time,
     format: chart.format,
     adds: additive,
+    first,
   };
 }
 
@@ -157,7 +164,7 @@ function inOrder({ categories, series }: Pick<Grid, "categories" | "series">) {
 }
 
 /** Keeps the largest `most` series, in the order they came, and adds the rest up. */
-function folded(series: Series[], most: number, additive: boolean): Series[] {
+function folded(series: Series[], most: number, additive: boolean, first: number): Series[] {
   if (series.length <= most) {
     return series;
   }
@@ -170,7 +177,10 @@ function folded(series: Series[], most: number, additive: boolean): Series[] {
     return known.length === 0 ? null : additive ? sum : sum / known.length;
   });
   return [
-    ...series.filter((line) => largest.has(line)).map((line, index) => ({ ...line, colour: colourOf(index) })),
+    ...series.filter((line) => largest.has(line)).map((line, index) => ({
+      ...line,
+      colour: colourOf(index, first),
+    })),
     {
       name: additive ? OTHER : `${OTHER} (average)`,
       raw: null,
@@ -206,7 +216,7 @@ export function partsOf(grid: Grid): Part[] | null {
   const sorted = parts.sort((a, b) => b.value - a.value);
   const kept = sorted.length > MAX_PARTS ? sorted.slice(0, MAX_PARTS - 1) : sorted;
   const rest = sorted.slice(kept.length);
-  const drawn = kept.map((part, index) => ({ ...part, colour: colourOf(index), other: false }));
+  const drawn = kept.map((part, index) => ({ ...part, colour: colourOf(index, grid.first), other: false }));
   return rest.length === 0
     ? drawn
     : [

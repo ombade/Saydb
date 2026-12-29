@@ -24,7 +24,7 @@ interface Answer {
   rows: unknown[][];
 }
 
-/** The dialog that puts an answer from Ask on a dashboard, new or existing. */
+/** The dialog that puts an answer from Ask, or a result of the SQL editor, on a dashboard, new or existing. */
 export function AddToDashboard({
   open,
   onOpenChange,

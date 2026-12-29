@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { applyEdits, duplicateChart, moveChart, resizeChart } from "@/dashboards/page/contents";
+import { applyEdits, changeChart, duplicateChart, moveChart, resizeChart } from "@/dashboards/page/contents";
 import { chart } from "@/dashboards/page/testing";
 import type { Contents, PlannedChart } from "@/dashboards/types";
 
@@ -42,6 +42,13 @@ test("edits add with a size by kind, replace in place, and remove", () => {
   expect(order(contents)).toBe("abn1");
   expect(contents.charts[1]).toMatchObject({ title: "Monthly", kind: "line", width: 4, height: 3 });
   expect(contents.charts[2]).toMatchObject({ width: 3, height: 1 });
+});
+
+test("a chart replaced in words keeps the colour someone picked", () => {
+  const picked = changeChart(three, "b", { colour: 5 });
+  const { contents } = applyEdits(picked, [{ action: "replace", target: "b", chart: planned }], ["n1"]);
+
+  expect(contents.charts[1]).toMatchObject({ title: "Total", colour: 5 });
 });
 
 test("a chart that doesn't fit any more is left out with the reason", () => {

@@ -24,6 +24,8 @@ import type {
 import { cn } from "@/lib/utils";
 
 const FULL = 12;
+/** These have a scale or no marks at all. */
+const NO_COLOURS: ChartKind[] = ["number", "table", "heatmap"];
 
 export interface CardChanges {
   change: (id: string, change: Partial<Omit<StoredChart, "id">>) => void;
@@ -119,6 +121,7 @@ export function ChartCard({
         <CardOptions
           title={chart.title}
           kinds={data ? otherKinds(chart, data) : []}
+          colour={chart.colour ?? 1}
           isFullWidth={chart.width === FULL}
           asTable={asTable}
           edits={
@@ -129,6 +132,11 @@ export function ChartCard({
               changeKind: (kind) => {
                 changes.change(chart.id, withKind(chart, kind, names, data?.rows ?? []));
               },
+              changeColour: NO_COLOURS.includes(chart.kind)
+                ? null
+                : (colour) => {
+                    changes.change(chart.id, { colour });
+                  },
               toggleFullWidth: () => {
                 changes.change(chart.id, { width: chart.width === FULL ? FULL / 2 : FULL });
               },

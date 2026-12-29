@@ -18,14 +18,16 @@ test("someone builds a dashboard, narrows it with a click and changes it in word
   const total = card(page, "Total revenue");
   await expect(total).toContainText("67,416.51");
 
-  // The total doesn't read categories, so it says that it still covers all of them.
+  // The total doesn't read categories, but every payment leads to its film and category.
   await card(page, "Revenue by category").getByRole("button", { name: /^Sports/ }).click();
-  await expect(total).toContainText("Not narrowed by Category");
-  await expect(total).toContainText("67,416.51");
+  await expect(total).toContainText("9,902.86");
   await page.getByRole("button", { name: "Clear Category: Sports" }).click();
+  await expect(total).toContainText("67,416.51");
 
   await card(page, "Revenue by month").getByRole("button", { name: /^Feb 2022/ }).click();
   await expect(total).toContainText("10,164.97");
+  // A film has no payment date, so this one says that it still covers every month.
+  await expect(card(page, "Films by rating")).toContainText(/Not narrowed by/);
   await page.getByRole("button", { name: "See the rows" }).click();
   await expect(page.getByRole("dialog").getByRole("row").nth(1)).toBeVisible();
   await page.keyboard.press("Escape");
@@ -48,6 +50,10 @@ test("the maker edits by hand, shares, copies and deletes a dashboard", async ({
 
   await choose(page, "Rentals by weekday", "Duplicate");
   await expect(page.getByRole("article")).toHaveCount(7);
+  await card(page, "Revenue by category").getByRole("button", { name: /^Options for/ }).click();
+  await page.getByRole("menuitem", { name: "Colour" }).click();
+  await page.getByRole("menuitemradio", { name: "Violet" }).click();
+  await expect(card(page, "Revenue by category").locator('[fill="var(--chart-7)"]').first()).toBeVisible();
   await card(page, "Films by rating").getByRole("button", { name: "Options for Films by rating" }).click();
   await page.getByRole("menuitem", { name: "Change type" }).click();
   await page.getByRole("menuitem", { name: /^Bar/ }).first().click();

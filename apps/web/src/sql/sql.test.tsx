@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
@@ -33,6 +33,8 @@ function stub(sql: Parameters<typeof stubApi>[0][string]) {
     "GET /v1/connections/c1": { status: 200, body: PAGILA },
     "GET /v1/connections/c1/schema": { status: 200, body: { version: 1, tables: [FILM], relationships: [] } },
     "POST /v1/connections/c1/sql": sql,
+    "GET /v1/dashboards": { status: 200, body: [] },
+    "POST /v1/dashboards": { status: 201, body: { id: "d1", title: "Stock", charts: [] } },
     "POST /v1/connections/c1/sql/saved": { status: 201, body: { id: "q1", name: "Films" } },
   });
 }
@@ -55,6 +57,28 @@ test("a query brought from an answer runs and shows its rows", async () => {
   expect(await screen.findByRole("cell", { name: "1000" })).toBeInTheDocument();
   const ran = requests.find((request) => request.url.endsWith("/sql"));
   expect(await ran?.json()).toEqual({ sql: "select count(*) as films from film" });
+});
+
+test("a result goes on a new dashboard with the SQL that was run", async () => {
+  const ran = { columns: ["films"], rows: [[1000]], truncated: false, sql: "", elapsed_ms: 4, warnings: [] };
+  const requests = stub({ status: 200, body: ran });
+  await openWith("select count(*) as films from film");
+  await userEvent.click(await screen.findByRole("button", { name: "Run" }));
+
+  await userEvent.click(await screen.findByRole("button", { name: "Add to dashboard" }));
+  await userEvent.type(await screen.findByLabelText("Name of the new dashboard"), "Stock");
+  await userEvent.type(screen.getByLabelText("Title of the chart"), "Films");
+  await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+  const made = () => requests.find((sent) => sent.method === "POST" && sent.url.endsWith("/v1/dashboards"));
+  await waitFor(() => {
+    expect(made()).toBeDefined();
+  });
+  expect(await made()?.json()).toMatchObject({
+    connection_id: "c1",
+    title: "Stock",
+    charts: [{ title: "Films", kind: "number", sql: "select count(*) as films from film", y: ["films"] }],
+  });
 });
 
 test("a refused statement shows the guard's reason and what to do", async () => {

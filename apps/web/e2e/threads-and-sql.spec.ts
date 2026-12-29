@@ -39,6 +39,12 @@ test("someone writes, runs and saves a query, and a write is refused", async ({ 
   await expect(page.getByText("3 rows", { exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "ACADEMY DINOSAUR" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Add to dashboard" }).click();
+  await page.getByLabel("Name of the new dashboard").fill("Film lengths");
+  await page.getByLabel("Title of the chart").fill("Three lengths");
+  await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByLabel("Name of the query").fill("Three films");
   await page.getByRole("button", { name: "Save query" }).click();

@@ -21,7 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
-| W. Web app redesign and new features | 16 | 10 | in progress |
+| W. Web app redesign and new features | 16 | 11 | in progress |
 | 5. MongoDB | 13 | 12 | in progress, started before GATE-4 by owner decision |
 
 ---
@@ -1338,11 +1338,12 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Notes:** 29 Dec 2026. Terms are searched and edited in place; members have a role badge and a menu; an analyst's tables can be searched and selected at once. Usage shows bars against the limits and 30 days, with days without use left empty. Audit events are named in words, open to show what was recorded, and can be narrowed to one person, for which `/v1/audit` got an `actor` filter. A trace is a timeline with the slowest stage marked.
 
 ### W-13 · Dashboards, second version
-- **Status:** todo
+- **Status:** done
 - **Size:** L
 - **Depends on:** W-09
 - **Steps:** what the first version leaves out: narrowing a chart through linked tables, adding a result from the SQL editor, custom colours. Decide the list after the owner has used the first version.
 - **Done when:** checks pass.
+- **Notes:** 29 Dec 2026. The owner asked for everything that remains, so the list is the three items above. A click now also narrows charts that lead to its table by exactly one route of foreign keys (ADR 0011). On Pagila, total revenue follows a click on a category (payment, rental, inventory, film, film_category). LLD 8 said a partitioned table gets the keys that every partition declares; the code takes a key declared on any of them, and Pagila needs that, so the LLD now says so. A chart's colour is picked by name from the palette, and "Add to dashboard" sits under a result in the SQL editor.
 
 ### W-14 · A workspace's own model key
 - **Status:** todo

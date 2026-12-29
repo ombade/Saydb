@@ -196,6 +196,20 @@ test("Ctrl+Z brings a removed chart back", async () => {
   expect(titles()).toEqual(["Chart a", "Chart b"]);
 });
 
+test("a chart can be given another colour, by name", async () => {
+  open(dashboard());
+  const shown = await card("Chart a");
+  await within(shown).findByTestId("view-a");
+  await userEvent.click(within(shown).getByRole("button", { name: "Options for Chart a" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Colour" }));
+  expect(await screen.findByRole("menuitemradio", { name: "Blue" })).toBeChecked();
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Violet" }));
+
+  await userEvent.click(within(shown).getByRole("button", { name: "Options for Chart a" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Colour" }));
+  expect(await screen.findByRole("menuitemradio", { name: "Violet" })).toBeChecked();
+});
+
 test("leaving the page saves a change that was still waiting", async () => {
   const { router, bodies } = open(dashboard());
   await userEvent.click(await screen.findByRole("button", { name: "Sales" }));

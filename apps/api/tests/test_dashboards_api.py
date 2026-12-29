@@ -281,17 +281,53 @@ def test_a_date_range_and_a_clicked_month_agree(team: Team):
     assert ranged["range_applied"] is True
 
 
-def test_a_clicked_value_narrows_only_charts_that_read_its_table(team: Team):
+def test_a_clicked_value_narrows_only_charts_that_lead_to_its_table(team: Team):
     dashboard = make(team.admin, team)["id"]
     clicked = [{"column": "public.category.name", "values": ["Action"]}]
 
     narrowed = run(team.admin, dashboard, "categories", filters=clicked).json()
-    other = run(team.admin, dashboard, "total", filters=clicked).json()
+    linked = run(team.admin, dashboard, "total", filters=clicked).json()
+    other = run(team.admin, dashboard, "staff", filters=clicked).json()
 
     assert [row[0] for row in narrowed["rows"]] == ["Action"]
     assert narrowed["narrowed_by"] == ["public.category.name"]
+    # A payment leads to one rental, copy and film, and the film to its categories.
+    assert linked["narrowed_by"] == ["public.category.name"]
+    assert linked["rows"] != figures(team.admin, dashboard, "total")
     assert other["narrowed_by"] == []
-    assert other["rows"] == figures(team.admin, dashboard, "total")
+    assert other["rows"] == figures(team.admin, dashboard, "staff")
+
+
+def test_a_clicked_value_reaches_a_linked_table(team: Team):
+    copies = {
+        "id": "copies",
+        "title": "Copies",
+        "kind": "number",
+        "sql": "select count(*) as copies from inventory",
+        "y": ["copies"],
+        "colour": 5,
+    }
+    by_category = {
+        **copies,
+        "id": "by_category",
+        "sql": "select count(*) as copies from inventory i"
+        " join film_category fc on fc.film_id = i.film_id"
+        " join category c on c.category_id = fc.category_id where c.name = 'Action'",
+    }
+    made = make(team.admin, team, charts=[copies, by_category])
+    clicked = [{"column": "public.category.name", "values": ["Action"]}]
+
+    body = run(team.admin, made["id"], "copies", filters=clicked).json()
+    behind = team.admin.post(
+        f"/v1/dashboards/{made['id']}/charts/copies/rows", json={"filters": clicked}
+    )
+
+    assert made["charts"][0]["colour"] == 5
+    assert body["narrowed_by"] == ["public.category.name"]
+    assert body["rows"] == figures(team.admin, made["id"], "by_category")
+    assert body["rows"] != figures(team.admin, made["id"], "copies")
+    assert behind.status_code == 200, behind.text
+    assert "category" in behind.json()["sql"]
 
 
 def test_filter_text_never_becomes_sql(team: Team):

@@ -111,7 +111,9 @@ def run_chart(
     filter that makes no sense, and what a read raises."""
     chart, editor = _open(found, principal, dashboard_id, chart_id)
     run = _Run(found, principal, editor, dashboard_id, chart_id)
-    sql, date_column, applied = _narrowed(chart, asked, run)
+    # First as it is, so a table the viewer may not read is refused before anything else is said.
+    run.check(chart.sql)
+    sql, date_column, applied = _narrowed(chart, chart.sql, asked, editor)
     guarded = run.check(sql)
     result = run.read(guarded)
     shape = {item.name: item for item in outputs(chart.sql, editor.context)}
@@ -141,11 +143,14 @@ def run_rows_behind(
     """At most 100 of the rows the chart adds up, with the same filters."""
     chart, editor = _open(found, principal, dashboard_id, chart_id)
     run = _Run(found, principal, editor, dashboard_id, chart_id)
-    sql, _, _ = _narrowed(chart, asked, run)
-    rows = rows_behind(sql, editor.context, MAX_ROWS_BEHIND + 1)
+    run.check(chart.sql)
+    rows = rows_behind(chart.sql, editor.context, MAX_ROWS_BEHIND + 1)
     if rows is None:
         raise InvalidRequest("this chart combines several queries, so it has no rows to list")
-    guarded = run.check(rows)
+    # The filters come second: one that follows links adds subqueries, and then the statement
+    # would no longer be the plain SELECT that rows_behind needs.
+    sql, _, _ = _narrowed(chart, rows, asked, editor)
+    guarded = run.check(sql)
     result = run.read(guarded)
     return RowsBehind(
         columns=list(result.columns),
@@ -166,11 +171,10 @@ def _open(
     return chart, open_editor(found, principal, dashboard.connection_id)
 
 
-def _narrowed(chart: Chart, asked: RunChart, run: "_Run") -> tuple[str, str | None, frozenset[str]]:
-    """The chart's SQL with the filters in it, the date column, and which filters it took."""
-    editor = run.editor
-    # First as it is, so a table the viewer may not read is refused before anything else is said.
-    run.check(chart.sql)
+def _narrowed(
+    chart: Chart, sql: str, asked: RunChart, editor: Editor
+) -> tuple[str, str | None, frozenset[str]]:
+    """`sql` with the filters in it, the chart's date column, and which filters it took."""
     date_column = chart.date_column or next(
         (item.column for item in outputs(chart.sql, editor.context) if item.unit), None
     )
@@ -178,7 +182,7 @@ def _narrowed(chart: Chart, asked: RunChart, run: "_Run") -> tuple[str, str | No
         filters = [_filter(item) for item in asked.filters]
         if asked.range is not None and date_column is not None:
             filters.append(_days(date_column, asked.range))
-        narrowed = narrow(chart.sql, filters, editor.context)
+        narrowed = narrow(sql, filters, editor.context)
     except (ValueError, OverflowError) as error:
         raise InvalidRequest(f"the filter can't be used: {error}") from None
     return narrowed.sql, date_column, narrowed.applied

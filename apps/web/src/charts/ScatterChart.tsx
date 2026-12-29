@@ -1,14 +1,14 @@
 import { axisWidth, BottomAxis, ValueAxis } from "@/charts/Axis";
 import { filterFor } from "@/charts/filters";
 import { columnLabel, formatShort, formatValue, labelOf, toNumber } from "@/charts/format";
-import { colourOf, columnIndex } from "@/charts/grid";
+import { colourOf, columnIndex, firstColour } from "@/charts/grid";
 import { Legend, legendLayout, pointShape } from "@/charts/Legend";
 import { DIM, FADE, RING } from "@/charts/marks";
 import { extent, linear, niceTicks } from "@/charts/scales";
 import { Stage } from "@/charts/Stage";
 import { useAppear } from "@/charts/useAppear";
 import { type MarkInfo, type MarksOptions, useMarks } from "@/charts/useMarks";
-import type { ChartData, PlannedChart } from "@/dashboards/types";
+import type { ChartData, StoredChart } from "@/dashboards/types";
 
 const MOST_COLOURS = 3;
 const RADIUS = 4.5;
@@ -23,7 +23,7 @@ export interface Point {
   row: unknown[];
 }
 
-export function pointsOf(chart: PlannedChart, data: ChartData): Point[] {
+export function pointsOf(chart: StoredChart, data: ChartData): Point[] {
   const [x, y, by] = [chart.x, chart.y[0], chart.series].map((name) => columnIndex(data, name));
   if (x === undefined || y === undefined || by === undefined) {
     return [];
@@ -52,7 +52,7 @@ export function pointsOf(chart: PlannedChart, data: ChartData): Point[] {
 }
 
 interface ScatterProps extends Omit<MarksOptions, "nearest"> {
-  chart: PlannedChart;
+  chart: StoredChart;
   data: ChartData;
   points: Point[];
   width: number;
@@ -62,7 +62,7 @@ interface ScatterProps extends Omit<MarksOptions, "nearest"> {
 export function ScatterChart({ chart, data, points, width, height, ...options }: ScatterProps) {
   const names = [...new Set(points.map((point) => point.series))].filter((name) => name !== null);
   const coloured = names.length > 1 && names.length <= MOST_COLOURS;
-  const keys = names.map((name, index) => ({ name, colour: colourOf(index) }));
+  const keys = names.map((name, index) => ({ name, colour: colourOf(index, firstColour(chart)) }));
   const legend = coloured ? legendLayout(keys, width) : null;
   const [xName, yName] = [columnLabel(chart.x ?? ""), columnLabel(chart.y[0] ?? "")];
 
@@ -147,7 +147,7 @@ export function ScatterChart({ chart, data, points, width, height, ...options }:
           <g key={index} {...marks.mark(index)}>
             <path
               d={pointShape(shape, info.x, info.y, marks.active === index ? RADIUS + 1.5 : RADIUS)}
-              fill={colourOf(shape)}
+              fill={colourOf(shape, firstColour(chart))}
               fillOpacity={0.8}
               stroke="var(--card)"
               strokeWidth={1}

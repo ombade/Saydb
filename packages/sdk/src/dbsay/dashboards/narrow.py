@@ -18,6 +18,7 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
+from dbsay.dashboards.routes import Route, only_route
 from dbsay.guard import GuardContext
 from dbsay.guard.models import Rejected
 from dbsay.guard.rules import parse_single_statement
@@ -81,8 +82,9 @@ class Output:
 def narrow(sql: str, filters: Sequence[Filter], context: GuardContext) -> Narrowed:
     """Add each filter wherever the statement reads its table. Raises BadFilter.
 
-    A filter on a table the statement doesn't read is left out of `applied`, and so is every
-    filter on a statement this module can't follow.
+    Values of a table the statement doesn't read are followed along foreign keys if there is one
+    way to do it (ADR 0011). Any other filter that can't be added is left out of `applied`, and
+    so is every filter on a statement this module can't follow.
     """
     statement = _parse(sql, context)
     if statement is None or not filters:
@@ -92,11 +94,14 @@ def narrow(sql: str, filters: Sequence[Filter], context: GuardContext) -> Narrow
         table, column, data_type = _column(item.column, context)
         # Built for every filter, so a bad value is reported even where nothing is narrowed.
         condition = _condition(item, column, data_type)
-        places = list(_places(statement, table, context))
+        optional = isinstance(item, ColumnRange)
+        places = [(*place, condition) for place in _places(statement, table, context)]
+        if not places and not optional:
+            places = _linked_places(statement, table, condition, context)
         if not places or not _in_every_branch(statement, places):
             continue
-        for select, source in places:
-            _add(select, source, condition, optional=isinstance(item, ColumnRange))
+        for select, source, added in places:
+            _add(select, source, added, optional=optional)
         applied.add(item.column)
     if not applied:
         return Narrowed(sql, frozenset())
@@ -204,9 +209,71 @@ def _places(
                 yield scope.expression, node
 
 
-def _in_every_branch(statement: exp.Query, places: Sequence[tuple[exp.Select, exp.Expr]]) -> bool:
+Place = tuple[exp.Select, exp.Expr, exp.Expr]  # the SELECT, its table, the condition to add
+
+
+def _linked_places(
+    statement: exp.Query, goal: TableRef, condition: exp.Expr, context: GuardContext
+) -> list[Place]:
+    """Every SELECT whose rows belong to rows of `goal`, with a condition that says so.
+
+    Empty if one of them could be linked in several ways: narrowing only the others would mix
+    two sets of rows.
+    """
+    places: list[Place] = []
+    for scope in _scopes(statement):
+        if not isinstance(scope.expression, exp.Select):
+            continue
+        tables = [
+            (node, table)
+            for node, source in scope.selected_sources.values()
+            if isinstance(source, exp.Table) and (table := _table(source, context)) is not None
+        ]
+        if not tables:
+            continue
+        found = only_route([table for _, table in tables], goal, context)
+        if found is None:
+            return []
+        start, route = found
+        node = next(node for node, table in tables if table == start)
+        places.append((scope.expression, node, _through(route, condition)))
+    return places
+
+
+def _through(route: Route, condition: exp.Expr) -> exp.Expr:
+    """`column in (select key from table where ...)`, once for each step. Unlike a join it
+    can't repeat a row, so sums stay right."""
+    first, *rest = route
+    below = _through(tuple(rest), condition) if rest else condition.copy()
+    source = exp.alias_(
+        exp.table_(
+            exp.to_identifier(first.table.name, quoted=True),
+            db=exp.to_identifier(first.table.schema_, quoted=True),
+        ),
+        "linked",
+        table=True,
+    )
+    for column in _own_columns(below):
+        column.set("table", exp.to_identifier("linked"))
+    key = exp.column(exp.to_identifier(first.key, quoted=True), table=exp.to_identifier("linked"))
+    inner = exp.select(key).from_(source).where(below)
+    return exp.In(
+        this=exp.column(exp.to_identifier(first.column, quoted=True)), query=inner.subquery()
+    )
+
+
+def _own_columns(condition: exp.Expr) -> list[exp.Column]:
+    """The columns of a condition that aren't inside a subquery of it."""
+    return [
+        column
+        for column in condition.find_all(exp.Column)
+        if column.find_ancestor(exp.Select) is None
+    ]
+
+
+def _in_every_branch(statement: exp.Query, places: Sequence[Place]) -> bool:
     """Narrowing one side of a UNION only would mix two different sets of rows."""
-    narrowed = {id(select) for select, _ in places}
+    narrowed = {id(select) for select, _, _ in places}
     for union in statement.find_all(exp.SetOperation):
         sides = [
             any(id(select) in narrowed for select in side.find_all(exp.Select))
@@ -220,7 +287,7 @@ def _in_every_branch(statement: exp.Query, places: Sequence[tuple[exp.Select, ex
 def _add(select: exp.Select, source: exp.Expr, condition: exp.Expr, *, optional: bool) -> None:
     """Put the condition in WHERE, or for a range in the ON of the source's own LEFT JOIN."""
     located = condition.copy()
-    for column in list(located.find_all(exp.Column)):
+    for column in _own_columns(located):
         column.set("table", _alias(source))
     join = source.parent
     if (

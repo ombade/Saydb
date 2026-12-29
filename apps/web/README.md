@@ -233,7 +233,7 @@ For a CEO sales overview on Pagila: "Which period?" (this year, last 12 months, 
 
 - [ ] Drag to move, resize, rename, remove and duplicate charts. Change chart type, colours and sorting without a new query.
 - [ ] Edit in plain English: "make this monthly", "add top 10 customers".
-- [ ] Add any answer from Ask, or any SQL editor result, to a dashboard.
+- [x] Add any answer from Ask, or any SQL editor result, to a dashboard.
 - [ ] Undo, and autosave.
 - [ ] Save, list, rename, duplicate and delete dashboards. Sharing inside the workspace comes after that.
 - [ ] A formula language like Power BI's DAX is not in the first version. Custom figures are defined in plain English or SQL, and shared definitions such as "revenue" live in the glossary.

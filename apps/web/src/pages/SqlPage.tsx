@@ -1,4 +1,4 @@
-import { Play, Save, Square } from "lucide-react";
+import { LayoutDashboard, Play, Save, Square } from "lucide-react";
 import { type SyntheticEvent, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useOutletContext } from "react-router";
 
@@ -11,6 +11,7 @@ import { Warning } from "@/components/ui/notice";
 import { useToast } from "@/components/ui/toast";
 import { useSchema } from "@/connections/knowledge";
 import type { ConnectionDetail } from "@/connections/queries";
+import { AddToDashboard } from "@/dashboards/AddToDashboard";
 import { Mascot } from "@/play/Mascot";
 import { useDraft, useRunSql, useSaveQuery } from "@/sql/queries";
 import { SqlEditor, type SqlEditorHandle } from "@/sql/SqlEditor";
@@ -112,14 +113,23 @@ function Workbench({ connection }: { connection: ConnectionDetail }) {
           </div>
         </div>
         <section aria-label="Result" className="min-h-0 flex-1 overflow-y-auto">
-          <Outcome run={run} stopped={stopped} />
+          <Outcome connection={connection} run={run} stopped={stopped} />
         </section>
       </div>
     </div>
   );
 }
 
-function Outcome({ run, stopped }: { run: ReturnType<typeof useRunSql>; stopped: boolean }) {
+function Outcome({
+  connection,
+  run,
+  stopped,
+}: {
+  connection: ConnectionDetail;
+  run: ReturnType<typeof useRunSql>;
+  stopped: boolean;
+}) {
+  const [adding, setAdding] = useState(false);
   if (run.isPending) {
     return (
       <div role="status" className="flex items-center gap-3 p-4 text-sm">
@@ -151,7 +161,34 @@ function Outcome({ run, stopped }: { run: ReturnType<typeof useRunSql>; stopped:
         <Warning key={warning.check}>{warning.message}</Warning>
       ))}
       <ResultsTable columns={run.data.columns} rows={run.data.rows} truncated={run.data.truncated} />
-      <p className="text-xs text-muted-foreground">Took {run.data.elapsed_ms.toLocaleString()} ms</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Took {run.data.elapsed_ms.toLocaleString()} ms</p>
+        {/* Dashboards need SQL. */}
+        {connection.dialect === "mongodb" ? null : (
+          <>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setAdding(true);
+              }}
+            >
+              <LayoutDashboard aria-hidden />
+              Add to dashboard
+            </Button>
+            <AddToDashboard
+              connectionId={connection.id}
+              title=""
+              // What was run, not what the editor holds now.
+              sql={run.variables.sql}
+              columns={run.data.columns}
+              rows={run.data.rows}
+              open={adding}
+              onOpenChange={setAdding}
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }

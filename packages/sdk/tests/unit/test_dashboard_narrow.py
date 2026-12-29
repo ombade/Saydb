@@ -1,6 +1,7 @@
 """Filters added inside a chart's query, and what a click on a chart means."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -9,7 +10,8 @@ import sqlglot
 from dbsay.dashboards import ColumnRange, ColumnValues, Output, narrow, outputs, rows_behind
 from dbsay.dashboards.narrow import BadFilter
 from dbsay.guard import GuardContext, check
-from dbsay.models import TableRef
+from dbsay.guard.fanout import KeyFacts
+from dbsay.models import ForeignKey, RawColumn, RawTable, TableRef
 from sqlglot import exp
 
 pytestmark = pytest.mark.unit
@@ -52,7 +54,7 @@ def test_a_date_range_goes_inside_the_aggregate_and_passes_the_guard():
     assert check(narrowed.sql, CONTEXT).ok
 
 
-def test_a_filter_on_a_table_the_chart_does_not_read_changes_nothing():
+def test_a_filter_on_a_table_no_known_link_leads_to_changes_nothing():
     narrowed = narrow(MONTHLY, [ACTION], CONTEXT)
 
     assert (narrowed.sql, narrowed.applied) == (MONTHLY, frozenset())
@@ -209,3 +211,121 @@ def test_rows_are_not_offered_for_a_query_with_parts():
 
     assert rows_behind(nested, CONTEXT, 100) is None
     assert rows_behind("select 1 as x", CONTEXT, 100) is None
+
+
+KEYS = {
+    "payment": ["payment_id"],
+    "rental": ["rental_id"],
+    "inventory": ["inventory_id"],
+    "film": ["film_id"],
+    "film_category": ["film_id", "category_id"],
+    "category": ["category_id"],
+    "customer": ["customer_id"],
+    "staff": ["staff_id"],
+    "store": ["store_id"],
+    "language": ["language_id"],
+}
+LINKS = {
+    "payment": ["rental_id rental", "customer_id customer", "staff_id staff"],
+    "rental": ["inventory_id inventory", "customer_id customer", "staff_id staff"],
+    "inventory": ["film_id film", "store_id store"],
+    "film": ["language_id language", "original_language_id language"],
+    "film_category": ["film_id film", "category_id category"],
+    "customer": ["store_id store"],
+    "staff": ["store_id store"],
+}
+
+
+def _link(text: str) -> ForeignKey:
+    column, target = text.split()
+    ref = TableRef(schema="public", name=target)
+    return ForeignKey(columns=(column,), target=ref, target_columns=(KEYS[target][0],))
+
+
+LINKED = GuardContext(
+    tables=TABLES,
+    key_facts=KeyFacts.from_tables(
+        RawTable(
+            ref=TableRef(schema="public", name=name),
+            kind="table",
+            columns=tuple(
+                RawColumn(name=column, data_type=data_type, nullable=True)
+                for column, data_type in TABLES[TableRef(schema="public", name=name)].items()
+            ),
+            primary_key=tuple(key),
+            foreign_keys=tuple(map(_link, LINKS.get(name, []))),
+        )
+        for name, key in KEYS.items()
+    ),
+)
+
+
+def test_a_click_reaches_a_chart_along_the_only_link_and_across_a_pairing_table():
+    narrowed = narrow(MONTHLY, [ACTION], LINKED)
+
+    assert narrowed.applied == {"public.category.name"}
+    assert where(narrowed.sql).startswith('p."rental_id" IN (SELECT linked."rental_id"')
+    read = {table.name for table in sqlglot.parse_one(narrowed.sql).find_all(exp.Table)}
+    assert read == {"payment", "rental", "inventory", "film", "film_category", "category"}
+    decision = check(narrowed.sql, LINKED)
+    assert decision.ok, decision
+
+
+@pytest.mark.parametrize(
+    ("sql", "column", "value"),
+    [
+        # Through the customer, the staff member or the rented copy: three different stores.
+        (MONTHLY, "public.store.store_id", 1),
+        # The language, or the original language.
+        ("select count(*) as films from film", "public.language.name", "English"),
+        # The staff member who took the payment, or the one who handed out the film.
+        (
+            "select count(*) as n from payment p join rental r on r.rental_id = p.rental_id",
+            "public.staff.first_name",
+            "Mike",
+        ),
+    ],
+)
+def test_a_click_that_could_be_followed_in_two_ways_changes_nothing(
+    sql: str, column: str, value: str | int
+):
+    assert narrow(sql, [ColumnValues(column, (value,))], LINKED).applied == frozenset()
+
+
+def test_a_rows_own_link_wins_over_a_detour():
+    narrowed = narrow(MONTHLY, [ColumnValues("public.customer.last_name", ("SMITH",))], LINKED)
+
+    assert where(narrowed.sql).startswith('p."customer_id" IN (')
+    assert "rental" not in narrowed.sql
+
+
+def test_the_nearest_of_the_tables_a_chart_joins_is_the_one_narrowed():
+    sql = (
+        "select f.title, count(*) as rentals from rental r"
+        " join inventory i on i.inventory_id = r.inventory_id"
+        " join film f on f.film_id = i.film_id group by f.title"
+    )
+
+    narrowed = narrow(sql, [ACTION], LINKED)
+
+    assert where(narrowed.sql).startswith('f."film_id" IN (')
+
+
+def test_a_table_the_viewer_may_not_read_is_neither_used_nor_overlooked():
+    def without(name: str) -> GuardContext:
+        hidden = TableRef(schema="public", name=name)
+        return replace(LINKED, allowed_tables=frozenset(TABLES) - {hidden})
+
+    store = ColumnValues("public.store.store_id", (1,))
+
+    assert narrow(MONTHLY, [ACTION], without("film_category")).applied == frozenset()
+    # A rental belongs to a store by its customer or its staff member. Hiding one of them must
+    # not turn the other into the answer.
+    rentals = "select count(*) as n from rental"
+    assert narrow(rentals, [store], without("customer")).applied == frozenset()
+
+
+def test_a_span_of_time_is_not_followed_along_links():
+    returned = ColumnRange("public.rental.rental_date", date(2022, 3, 1), date(2022, 4, 1))
+
+    assert narrow(MONTHLY, [returned], LINKED).applied == frozenset()

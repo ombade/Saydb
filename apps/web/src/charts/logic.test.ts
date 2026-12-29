@@ -100,6 +100,14 @@ describe("grid", () => {
     expect(grid?.series[8]).toMatchObject({ name: "Other", other: true, filter: null, values: [92 + 91] });
   });
 
+  it("starts at the chosen colour and wraps, without using one twice", () => {
+    const chart = chartOf("line", { x: "month", y: ["n"], series: "category", colour: 7 });
+    const grid = gridOf(chart, result([MONTH, CATEGORY, "n"], rows));
+    const colours = grid?.series.slice(0, 8).map((line) => line.colour);
+    expect(colours?.slice(0, 3)).toEqual(["var(--chart-7)", "var(--chart-8)", "var(--chart-1)"]);
+    expect(new Set(colours).size).toBe(8);
+  });
+
   it("does not add percentages up", () => {
     const chart = chartOf("line", { x: "month", y: ["n"], series: "category", format: "percent" });
     const grid = gridOf(chart, result([MONTH, CATEGORY, "n"], rows));

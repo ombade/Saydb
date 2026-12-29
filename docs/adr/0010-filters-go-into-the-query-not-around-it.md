@@ -18,7 +18,7 @@ Not chosen:
 
 - Placeholders such as `{{date_from}}` written by the model. It forgets them, and text substitution is what the guard exists to avoid.
 - Wrapping each table in a filtered subquery. It is simpler to write, but hides the keys the double-counting check needs.
-- Reaching a table the chart doesn't read by following foreign keys. A payment has a store through its staff member and through its customer, and the two differ. Choosing one silently would be a guess; this can come later as a question to the person.
+- Reaching a table the chart doesn't read by following foreign keys. A payment has a store through its staff member and through its customer, and the two differ. Choosing one silently would be a guess; this can come later as a question to the person. (ADR 0011 allows it where there is only one way.)
 - One table per chart. Charts are always read and saved together, and one document makes autosave and undo a single write.
 
 ## Consequences

@@ -3,6 +3,7 @@ import {
   Code,
   Copy,
   Image,
+  Palette,
   Pencil,
   RectangleHorizontal,
   SquareTerminal,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 
 import { KINDS } from "@/dashboards/builder/kinds";
-import { MenuItem, MenuLine, OptionsMenu, SubMenu } from "@/dashboards/page/MenuParts";
+import { ColourItems, MenuItem, MenuLine, OptionsMenu, SubMenu } from "@/dashboards/page/MenuParts";
 import type { ChartKind } from "@/dashboards/types";
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -20,6 +21,8 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export interface CardEdits {
   rename: () => void;
   changeKind: (kind: ChartKind) => void;
+  /** Null for a kind that has no colours to pick. */
+  changeColour: ((colour: number) => void) | null;
   toggleFullWidth: () => void;
   /** Null when the dashboard is full. */
   duplicate: (() => void) | null;
@@ -29,6 +32,7 @@ export interface CardEdits {
 export function CardOptions({
   title,
   kinds,
+  colour,
   isFullWidth,
   asTable,
   edits,
@@ -40,6 +44,8 @@ export function CardOptions({
   title: string;
   /** The other kinds this chart can be. */
   kinds: ChartKind[];
+  /** The palette colour of the first series, from 1. */
+  colour: number;
   isFullWidth: boolean;
   asTable: boolean;
   edits: CardEdits | null;
@@ -70,6 +76,11 @@ export function CardOptions({
                   {sentence(KINDS[kind].name)}
                 </MenuItem>
               ))}
+            </SubMenu>
+          ) : null}
+          {edits.changeColour ? (
+            <SubMenu Icon={Palette} label="Colour">
+              <ColourItems chosen={colour} onChoose={edits.changeColour} />
             </SubMenu>
           ) : null}
           <MenuItem Icon={RectangleHorizontal} onSelect={edits.toggleFullWidth}>
