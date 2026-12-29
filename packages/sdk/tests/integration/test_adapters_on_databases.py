@@ -8,7 +8,7 @@ from dbsay.adapters.base import DatabaseAdapter, ReadLimits
 from dbsay.adapters.registry import connection_id, open_adapter
 from dbsay.config import EgressConfig
 from dbsay.errors import EgressBlocked, QueryFailed, WritesDisabled
-from dbsay.evals.local import USERS, Database, load_settings
+from dbsay.evals.local import USERS, SqlDatabase, load_settings
 from dbsay.guard import GuardContext, GuardedQuery, check
 from dbsay.models import Dialect, TableRef
 from dbsay.writes.models import WriteLimits
@@ -16,11 +16,15 @@ from pydantic import SecretStr
 
 pytestmark = pytest.mark.integration
 
-LOCAL = EgressConfig(allow_cidrs=("127.0.0.0/8",), allowed_ports=(55432, 53306), require_tls=False)
 SCHEMAS: dict[Dialect, str] = {"postgres": "public", "mysql": "sakila"}
 
 
-def dsn(database: Database, role: str = "read") -> SecretStr:
+def local() -> EgressConfig:
+    ports = tuple(load_settings().ports.values())  # .env and the environment can move them
+    return EgressConfig(allow_cidrs=("127.0.0.0/8",), allowed_ports=ports, require_tls=False)
+
+
+def dsn(database: SqlDatabase, role: str = "read") -> SecretStr:
     settings = load_settings()
     scheme, name = ("mysql", "sakila") if database == "sakila" else ("postgresql", database)
     user = USERS[role]  # type: ignore[index]
@@ -31,7 +35,7 @@ def dsn(database: Database, role: str = "read") -> SecretStr:
 
 @pytest.fixture(params=["pagila", "sakila"])
 def adapter(request: pytest.FixtureRequest) -> Iterator[DatabaseAdapter]:
-    adapter = open_adapter(dsn(request.param), None, LOCAL)
+    adapter = open_adapter(dsn(request.param), None, local())
     yield adapter
     adapter.close()
 
@@ -119,7 +123,7 @@ def test_writes_need_a_write_credential(adapter: DatabaseAdapter):
 
 
 def test_mysql_has_no_writes_yet_even_with_a_write_credential():
-    adapter = open_adapter(dsn("sakila"), dsn("sakila", "write"), LOCAL)
+    adapter = open_adapter(dsn("sakila"), dsn("sakila", "write"), local())
     assert not adapter.writes_enabled
     with pytest.raises(WritesDisabled, match="not supported"):
         adapter.preview_write(
@@ -128,18 +132,18 @@ def test_mysql_has_no_writes_yet_even_with_a_write_credential():
 
 
 def test_postgres_takes_a_write_credential():
-    assert open_adapter(dsn("pagila"), dsn("pagila", "write"), LOCAL).writes_enabled
+    assert open_adapter(dsn("pagila"), dsn("pagila", "write"), local()).writes_enabled
 
 
 @pytest.mark.parametrize("database", ["pagila", "sakila"])
-def test_the_default_egress_settings_refuse_a_local_database(database: Database):
+def test_the_default_egress_settings_refuse_a_local_database(database: SqlDatabase):
     with pytest.raises(EgressBlocked):
         open_adapter(dsn(database), None, EgressConfig())
 
 
 def test_read_and_write_must_be_the_same_kind_of_database():
     with pytest.raises(Exception, match="different databases"):
-        open_adapter(dsn("pagila"), dsn("sakila", "write"), LOCAL)
+        open_adapter(dsn("pagila"), dsn("sakila", "write"), local())
 
 
 def test_a_connection_id_does_not_depend_on_the_password():
