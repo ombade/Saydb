@@ -42,6 +42,12 @@ test("the sign-in page has no accessibility violations", async ({ page }) => {
   expect(await violations(page)).toEqual([]);
 });
 
+test("the index page has no accessibility violations", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("article", { name: "Revenue by category" }).getByRole("figure")).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
 test("the main pages have no accessibility violations", async ({ page }) => {
   test.setTimeout(180_000);
   await signInAsNewAdmin(page, "e2e-axe");
@@ -54,6 +60,7 @@ test("the main pages have no accessibility violations", async ({ page }) => {
     [connection, "Pagila"],
     [`${connection}/sql`, "Pagila"],
     [`${connection}/schema`, "Tables (22)"],
+    [`${connection}/schema?view=diagram&table=public.film`, "Tables (22)"],
     [`${connection}/glossary`, "Terms"],
     ["/dashboards", "Your dashboards"],
     [dashboard, "Sales overview"],

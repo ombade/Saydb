@@ -21,7 +21,7 @@ Progress
 | 2. SDK | 29 | 24 | passed, P2-26 and evals open |
 | 3. Full stack | 29 | 28 | passed |
 | 4. Deploy and pitch | 17 | 3 | on hold |
-| W. Web app redesign and new features | 16 | 6 | in progress |
+| W. Web app redesign and new features | 16 | 8 | in progress |
 | 5. MongoDB | 13 | 12 | in progress, started before GATE-4 by owner decision |
 
 ---
@@ -1281,11 +1281,12 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Notes:** 28 Dec 2026. CodeMirror 6, in its own bundle. Not built: "ask AI to explain or fix this", which needs an API of its own. Stop ends the wait, not the query (15 s at most).
 
 ### W-16 · Database overview and diagram
-- **Status:** todo
+- **Status:** doing
 - **Size:** L
 - **Depends on:** W-04
 - **Steps:** "Database overview and diagram" in the README. Split it when it starts: (a) the overview page and the ER diagram from the stored schema; (b) questions about the structure in the chat, which needs a new outcome in the SDK pipeline and the `/ask` events. LLD first for (b).
 - **Done when:** the Pagila diagram shows every table and link the person may see and none they may not; "give me an overview of the film table" gets an answer without a query on the database, and a follow-up about its data works; checks pass.
+- **Notes:** 29 Dec 2026. Part (a) is built, on the Schema tab: figures, the largest tables, and a diagram to drag, zoom, open tables in, narrow to one table and save as an image (`src/schema`). The layout is written here (Fruchterman and Reingold) to avoid a graph library; above 60 tables the diagram shows one table and its links. Open: part (b), questions about the structure in the chat.
 
 ### W-07 · Dashboard scope and design
 - **Status:** done
@@ -1313,18 +1314,20 @@ Goal: an app people like on first sight, plus threads, a SQL editor and generate
 - **Notes:** 29 Dec 2026. All steps built; `e2e/dashboards.spec.ts` builds, narrows, edits, reopens, shares, copies and deletes a sales dashboard. Charts are SVG written here, without a chart library. A click narrows only the charts that read the clicked column; the others say so. Open: a line of a series can't be clicked, only its dates; the text in a saved picture uses the system font; a long table is cut at the card's height in the PDF; toasts don't show in full screen.
 
 ### W-10 · Index page, sign in, Connections
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-02
 - **Steps:** "Index page", "Sign in", "Connections" and the first-run checklist.
 - **Done when:** signed-out visitors see the index page at `/`, ending with the SDK section; signed-in people reach their connections; checks pass.
+- **Notes:** 29 Dec 2026. `src/home`: the index page at `/` for signed-out visitors, ending with the SDK; sign-in with the same recorded example beside it; three first steps until a schema has been read. The answers and charts on the page were recorded on Pagila, so it needs no API and no model.
 
 ### W-11 · Schema and Approvals
-- **Status:** todo
+- **Status:** done
 - **Size:** M
 - **Depends on:** W-02
 - **Steps:** both rows of the page table. Approving and running stay two separate clicks.
 - **Done when:** checks pass.
+- **Notes:** 29 Dec 2026. Schema is built: a list to search by table or column, one table with its columns, links and personal data, and buttons to ask or open the editor. Approvals puts the number of affected rows first, then the SQL, the sample and the time left; approving and running are still two clicks.
 
 ### W-12 · Glossary, Members, Usage, Audit, Trace
 - **Status:** todo

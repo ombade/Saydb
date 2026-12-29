@@ -84,16 +84,16 @@ Limits: no burst, joke or bounce near a write approval, a safety warning or an e
 
 A public page that explains dbsay before asking anyone to sign in. Sections, in order:
 
-- [ ] Top bar: name, links to the docs and GitHub, theme switch, sign in.
-- [ ] Opening: one line on what dbsay does, a short sentence under it, and two buttons: "Sign in with GitHub" and "Use the SDK". The public demo says "Try the demo" on the first.
-- [ ] A worked example beside or below it: a Pagila question, the tables found, the SQL, then the rows. Visitors can pick between a few questions. The answers are recorded, so the page needs no model call.
-- [ ] How it works, in four steps: connect, read the schema, ask, check the SQL and rows.
-- [ ] Features as cards that respond to hover: follow-up questions, clarifying questions, glossary and verified queries, writes with preview and approval, roles and table permissions, audit log and traces.
-- [ ] Dashboards get their own section here, with a live sample to hover over, once they work.
-- [ ] Safety: select-only role, every query checked by the guard, rows never sent to the model, personal data never sampled, writes only after approval.
-- [ ] Supported databases: PostgreSQL, MySQL and MongoDB. Dashboards need one of the first two.
-- [ ] Last section, the Python SDK: open source under Apache-2.0, `pip install "dbsay[cli]"` with a copy button, the short example from the root README in Python and shell tabs, and links to the quickstart and GitHub. Say that 0.1.0 is an alpha and needs Python 3.12 or later.
-- [ ] Footer: docs, GitHub, security policy, licence.
+- [x] Top bar: name, links to the docs and GitHub, theme switch, sign in.
+- [x] Opening: one line on what dbsay does, a short sentence under it, and two buttons: "Sign in with GitHub" and "Use the SDK". The public demo says "Try the demo" on the first.
+- [x] A worked example beside or below it: a Pagila question, the tables found, the SQL, then the rows. Visitors can pick between a few questions. The answers are recorded, so the page needs no model call.
+- [x] How it works, in four steps: connect, read the schema, ask, check the SQL and rows.
+- [x] Features as cards that respond to hover: follow-up questions, clarifying questions, glossary and verified queries, writes with preview and approval, roles and table permissions, audit log and traces.
+- [x] Dashboards get their own section here, with a live sample to hover over, once they work.
+- [x] Safety: select-only role, every query checked by the guard, rows never sent to the model, personal data never sampled, writes only after approval.
+- [x] Supported databases: PostgreSQL, MySQL and MongoDB. Dashboards need one of the first two.
+- [x] Last section, the Python SDK: open source under Apache-2.0, `pip install "dbsay[cli]"` with a copy button, the short example from the root README in Python and shell tabs, and links to the quickstart and GitHub. Say that 0.1.0 is an alpha and needs Python 3.12 or later.
+- [x] Footer: docs, GitHub, security policy, licence.
 
 Every claim on the page must match the root README. No accuracy figure for the full pipeline until it has been measured.
 
@@ -101,7 +101,7 @@ Every claim on the page must match the root README. No accuracy figure for the f
 
 Changes to how the features work for people, beyond how they look. This list is a first proposal, to be cut or extended.
 
-- [ ] First run: a short checklist (connect a database, read the schema, ask a question) that shows what is left.
+- [x] First run: a short checklist (connect a database, read the schema, ask a question) that shows what is left.
 - [ ] After connecting, go straight to reading the schema, then to Ask with suggested questions for that database. Today suggestions exist only for the sample.
 - [ ] Plain wording. "Read credential" and "ingestion" get a one-line explanation where they appear.
 - [ ] Show the answer first. Put the steps, assumptions and trace behind a "How this was answered" section. Warnings stay in view.
@@ -164,14 +164,14 @@ Asked for on 28 Dec 2026: see what is in a database at a glance, and ask about i
 
 Today: the Schema tab lists tables and links as text. A question about the structure, such as "give me an overview of the film table", goes down the same path as a data question and is not handled as one about the schema.
 
-- [ ] An "Overview" of each connection: how many tables and rows, the largest tables, how they group together, and which hold personal data. It comes from the stored schema, so opening it needs no model call and no query on the database.
-- [ ] A diagram of tables and their links (ER diagram): drag, zoom, search, and fit to screen. Links the database declares and links we inferred look different.
-- [ ] Hover a table to light up what it connects to; click it for its columns, keys, description and links. From there: "Ask about this table" and "Open in SQL editor".
-- [ ] Large databases open on groups or on one table and its neighbours, not on hundreds of boxes at once.
+- [x] An "Overview" of each connection: how many tables and rows, the largest tables, how they group together, and which hold personal data. It comes from the stored schema, so opening it needs no model call and no query on the database.
+- [x] A diagram of tables and their links (ER diagram): drag, zoom, search, and fit to screen. Links the database declares and links we inferred look different.
+- [x] Hover a table to light up what it connects to; click it for its columns, keys, description and links. From there: "Ask about this table" and "Open in SQL editor".
+- [x] Large databases open on groups or on one table and its neighbours, not on hundreds of boxes at once.
 - [ ] In the chat: "give me an overview of the database", "what is in the film table?", "how are customer and payment connected?" get a written answer with a small diagram. Follow-ups work in the same thread, and can move on to the data.
 - [ ] Those answers use table and column names, descriptions and row estimates only. No rows are read, and columns with personal data are named but never sampled.
-- [ ] People see only tables they may read, in the diagram and in answers. A link to a hidden table isn't shown.
-- [ ] Export the diagram as an image. The same information is available as a list, for screen readers.
+- [x] People see only tables they may read, in the diagram and in answers. A link to a hidden table isn't shown.
+- [x] Export the diagram as an image. The same information is available as a list, for screen readers.
 
 ### Dashboards built from a request
 

@@ -1236,12 +1236,12 @@ Pages (React Router, ADR 0005):
 | Route | What it shows |
 | --- | --- |
 | `/login` | GitHub sign-in |
-| `/` | connections list, "connect a database" |
+| `/` | signed out: the public index page; signed in: a question box, first steps, connections |
 | `/connections/new` | form with dialect, read DSN, optional write DSN, test button showing the privilege report and the fix script when needed |
 | `/c/[id]` | ask screen: conversation, streaming steps (rewritten question, tables used, SQL with explanation, results table, warnings), clarification chips, thumbs up/down, "show trace" |
 | `/c/[id]/sql` | SQL editor: tables to insert, saved queries, history, results |
 | `/dashboards`, `/dashboards/[id]` | the caller's and shared dashboards; one dashboard with its charts |
-| `/c/[id]/schema` | tables with descriptions (editable), PII flags, inferred relationships to confirm or remove, ingestion progress, refresh button |
+| `/c/[id]/schema` | figures, then a list or a diagram of the tables (`?view=`, `?table=`), with descriptions (editable), PII flags, inferred relationships to confirm or remove, ingestion progress, refresh button |
 | `/c/[id]/glossary` | terms and verified queries |
 | `/approvals` | pending writes with SQL, count, sample rows, cascades, triggers, countdown to expiry, approve/reject |
 | `/settings/members` | members, roles, table permissions |
@@ -1264,6 +1264,8 @@ Look and frame (W-01, W-02): colours are CSS variables in `src/index.css`, dark 
 Threads and SQL (W-04, W-06): the open thread is in the address, `/c/:id?thread=<id>`. A new conversation gets its id from the `started` event and stays mounted, so its stream isn't lost; opening a thread from the list or after a reload reads the stored turns, which have no rows, and "Run again" sends an answer's SQL to `POST .../sql`. `/c/:id/sql` is CodeMirror 6, loaded only when opened, with completion from the schema. Its unsaved text lives in the query cache, which signing out clears, not in browser storage. Stop ends the wait, not the query, which the time limit ends. The results table sorts the loaded rows and downloads them as CSV, made in the browser; text that a spreadsheet would run as a formula gets a leading apostrophe.
 
 Dashboards (W-09): `src/charts` draws the nine kinds as SVG on our own scales, with no chart library. `fit.ts` decides which kinds a result can be and turns one into another; `highlight.ts` writes the sentence under a title from the rows, in the browser, so no model sees them. `src/dashboards/builder` is the way from request to form to plan, and nothing runs before Build. `src/dashboards/page` is an open dashboard on a 12-column grid. Its changes go into a draft with undo, saved a moment later with the version they started from; a 409 `conflict` offers to load the newer one. A clicked value is sent as a filter with every other chart, and a chart whose `narrowed_by` leaves it out says so on its card (ADR 0010). Rows live only in the query cache. The PDF is the browser's print with its own styles; a picture is the chart's SVG drawn on a canvas.
+
+Index page and schema (W-10, W-11, W-16): `RequireSignIn` shows the index page at `/` to someone signed out. Its answers and chart figures are recorded in `src/home`, so it asks the API only for its mode. The Schema tab draws the stored schema in SVG (`src/schema`): `graph.ts` places the boxes with a force layout that has no randomness, so a schema always looks the same. Links an admin removed aren't drawn, and the API already leaves out tables the viewer may not read.
 
 State: TanStack Query for server data, URL for view state. SSE through `fetch` with a stream reader, which sends the session cookie and the `X-Requested-With` header. Results table virtualised for up to 1,000 rows. Errors show the `message` from the API and the trace id.
 
