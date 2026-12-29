@@ -1,0 +1,26 @@
+# Business terms for the shop, in the same form as Pagila's. sql_hint is JSON for MongoDB. It names its
+# collection, because that decides who may see the term. `wrapper` is only for the tests, which put
+# the hint's JSON into it to see that it runs.
+
+- id: net_sales
+  term: net sales
+  synonyms: [net revenue]
+  definition: >-
+    The sum of orders.total over orders that were paid: their status is paid, shipped or delivered.
+    Placed and cancelled orders don't count. Dated by orders.placed_at.
+  sql_hint: 'orders: {"status": {"$in": ["paid", "shipped", "delivered"]}}'
+  wrapper: '{"collection": "orders", "pipeline": [{"$match": {hint}}, {"$count": "orders"}]}'
+- id: regular
+  term: regular
+  synonyms: [regular customer, returning customer]
+  definition: >-
+    A customer with five or more orders that weren't cancelled.
+  sql_hint: 'orders: {"status": {"$ne": "cancelled"}}'
+  wrapper: '{"collection": "orders", "pipeline": [{"$match": {hint}}, {"$count": "orders"}]}'
+- id: web_order
+  term: web order
+  synonyms: [online order]
+  definition: >-
+    An order that wasn't sold in a store, so it has no store_id.
+  sql_hint: 'orders: {"store_id": {"$exists": false}}'
+  wrapper: '{"collection": "orders", "pipeline": [{"$match": {hint}}, {"$count": "orders"}]}'

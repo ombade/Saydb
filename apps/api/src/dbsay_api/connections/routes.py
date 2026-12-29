@@ -4,7 +4,7 @@ from typing import Annotated
 
 from dbsay.embeddings.base import Embedder
 from dbsay.errors import ConfigError
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import Connection
 
@@ -63,10 +63,27 @@ from dbsay_api.connections.schema import (
     edit_table,
     view_schema,
 )
+from dbsay_api.connections.sql_editor import SqlIn, SqlOut, run_sql
+from dbsay_api.connections.sql_library import (
+    HISTORY_LIMIT,
+    HistoryEntry,
+    SavedQueryIn,
+    SavedQueryOut,
+    SavedQueryRename,
+    clear_history,
+    delete_saved,
+    forget_run,
+    list_history,
+    list_saved,
+    rename_saved,
+    save_query,
+)
+from dbsay_api.connections.threads import MAX_TITLE, ThreadPage, list_threads
 from dbsay_api.databases import DatabaseOpener
+from dbsay_api.demo import refuse_own_database
 from dbsay_api.jobs import jobs_of
-from dbsay_api.limits import check_rate
-from dbsay_api.services import Services, services
+from dbsay_api.limits import check_rate, check_sql_rate
+from dbsay_api.services import Services, databases_of, services
 
 Found = Annotated[Services, Depends(services)]
 Admin = Annotated[Principal, Depends(require_role("admin"))]
@@ -74,18 +91,17 @@ TenantConnection = Annotated[Connection, Depends(tenant_connection)]
 
 
 def _databases(found: Services) -> DatabaseOpener:
-    if found.databases is None or found.keys is None:
-        raise ConfigError(
-            "the API can't reach customer databases",
-            hint="Set DBSAY_MASTER_KEY, and DBSAY_API_REDIS_URL to use the executor.",
-        )
-    return found.databases
+    return databases_of(found)
 
 
 def _embedder(found: Services) -> Embedder:
     if found.embedder is None:
         raise ConfigError("the API has no embedding model", hint="Set DBSAY_API_DATABASE_URL.")
     return found.embedder
+
+
+def _address(http: Request) -> str:
+    return http.client.host if http.client else "unknown"
 
 
 def connections_router() -> APIRouter:
@@ -96,6 +112,7 @@ def connections_router() -> APIRouter:
         """Check the address, the connection and the read credential's privileges, then store
         the connection with its DSNs encrypted. A credential that can change data is stored
         with a warning and a script that makes a select-only role, unless the API refuses it."""
+        refuse_own_database(found.settings)
         databases = _databases(found)
         assert found.keys is not None  # noqa: S101 - _databases checked it
         return create_connection(
@@ -111,6 +128,7 @@ def connections_router() -> APIRouter:
     def check(new: NewConnection, principal: Admin, found: Found) -> CheckOut:
         """What saving would find: the server and the read credential's privileges, with the
         fix script when it can do more than read. Nothing is stored."""
+        refuse_own_database(found.settings)
         databases = _databases(found)
         assert found.keys is not None  # noqa: S101 - _databases checked it
         return check_connection(
@@ -187,14 +205,107 @@ def connections_router() -> APIRouter:
         """Answer a question as server-sent events; see dbsay_api.connections.ask.
 
         Rate limits come first, before any lookup, then the workspace's daily budget."""
-        address = http.client.host if http.client else "unknown"
-        check_rate(found.buckets, found.settings, principal.user_id, address)
+        check_rate(found.buckets, found.settings, principal.user_id, _address(http))
         events = prepare_question(found, principal, connection_id, request)
         return StreamingResponse(
             events,
             media_type="text/event-stream",
             headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
         )
+
+    @router.get("/{connection_id}/conversations")
+    def conversations(
+        connection_id: str,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+        search: Annotated[
+            str | None, Query(max_length=MAX_TITLE, description="part of a title, case ignored")
+        ] = None,
+        cursor: Annotated[
+            str | None, Query(max_length=200, description="next_cursor of the previous page")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    ) -> ThreadPage:
+        """The caller's own threads on this connection, latest activity first."""
+        return list_threads(
+            connection, principal, connection_id, search=search, cursor=cursor, limit=limit
+        )
+
+    @router.post("/{connection_id}/sql")
+    def run_typed_sql(
+        connection_id: str, typed: SqlIn, principal: CurrentPrincipal, found: Found, http: Request
+    ) -> SqlOut:
+        """Run one read-only statement the caller typed, on the tables they may see.
+
+        A refused statement is 422 `guard_rejected` with `details.rule` and `details.hint`."""
+        check_sql_rate(found.buckets, found.settings, principal.user_id, _address(http))
+        return run_sql(found, principal, connection_id, typed.sql)
+
+    @router.get("/{connection_id}/sql/history")
+    def sql_history(
+        connection_id: str,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+        before: Annotated[
+            int | None, Query(ge=1, description="an entry id, for the next page")
+        ] = None,
+        limit: Annotated[int, Query(ge=1, le=HISTORY_LIMIT)] = 50,
+    ) -> list[HistoryEntry]:
+        """The caller's own statements that passed the guard, newest first."""
+        return list_history(connection, principal, connection_id, before, limit)
+
+    @router.delete("/{connection_id}/sql/history", status_code=204)
+    def clear_sql_history(
+        connection_id: str, principal: CurrentPrincipal, connection: TenantConnection
+    ) -> Response:
+        clear_history(connection, principal, connection_id)
+        return Response(status_code=204)
+
+    @router.delete("/{connection_id}/sql/history/{entry_id}", status_code=204)
+    def forget_sql_run(
+        connection_id: str,
+        entry_id: int,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+    ) -> Response:
+        forget_run(connection, principal, connection_id, entry_id)
+        return Response(status_code=204)
+
+    @router.get("/{connection_id}/sql/saved")
+    def saved_queries(
+        connection_id: str, principal: CurrentPrincipal, connection: TenantConnection
+    ) -> list[SavedQueryOut]:
+        """The caller's own saved queries, by name."""
+        return list_saved(connection, principal, connection_id)
+
+    @router.post("/{connection_id}/sql/saved", status_code=201)
+    def add_saved_query(
+        connection_id: str,
+        new: SavedQueryIn,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+    ) -> SavedQueryOut:
+        return save_query(connection, principal, connection_id, new)
+
+    @router.patch("/{connection_id}/sql/saved/{query_id}")
+    def rename_saved_query(
+        connection_id: str,
+        query_id: str,
+        change: SavedQueryRename,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+    ) -> SavedQueryOut:
+        return rename_saved(connection, principal, connection_id, query_id, change.name)
+
+    @router.delete("/{connection_id}/sql/saved/{query_id}", status_code=204)
+    def delete_saved_query(
+        connection_id: str,
+        query_id: str,
+        principal: CurrentPrincipal,
+        connection: TenantConnection,
+    ) -> Response:
+        delete_saved(connection, principal, connection_id, query_id)
+        return Response(status_code=204)
 
     @router.get("/{connection_id}/permissions")
     def permissions(

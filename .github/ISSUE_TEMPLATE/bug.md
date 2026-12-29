@@ -6,11 +6,11 @@ labels: bug
 
 **What you did**
 
-The question or code, and the database type (PostgreSQL or MySQL, with version).
+The question or code, and the database type (PostgreSQL, MySQL or MongoDB, with version).
 
 **What happened**
 
-The error code and message, or the SQL dbsay produced. `dbsay trace <id>` output helps.
+The error code and message, or the query dbsay produced. `dbsay trace <id>` output helps.
 Remove passwords, keys and data you can't share first.
 
 **What you expected**

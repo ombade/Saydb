@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { useWrites, type WriteState } from "@/writes/queries";
 import { WriteCard } from "@/writes/WriteCard";
@@ -28,8 +29,10 @@ export function ApprovalsPage() {
               setState(filter.state);
             }}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm",
-              state === filter.state ? "bg-muted font-medium" : "text-muted-foreground",
+              "rounded-md px-3 py-1.5 text-sm transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              state === filter.state
+                ? "bg-muted font-medium"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             {filter.label}
@@ -38,7 +41,7 @@ export function ApprovalsPage() {
       </div>
       {writes.isError ? <ErrorNote error={writes.error} /> : null}
       {writes.data?.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing here.</p>
+        <EmptyState title="Nothing here.">Changes that questions propose wait here until someone approves them.</EmptyState>
       ) : null}
       {writes.data?.map((write) => (
         <WriteCard key={write.id} write={write} />

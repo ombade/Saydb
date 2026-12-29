@@ -6,7 +6,11 @@ pipeline's three kinds of call are answered like this:
 
 - rewrite (`Rewritten`): the entry's question, unchanged;
 - completeness (`Verdict`): complete, or the entry's clarification;
-- generation (with tools): a `submit_sql` call with the entry's SQL.
+- about the database itself (`StructureReply`): the entry's `structure`, or "about the data";
+- generation (with tools): a `submit_sql` call with the entry's SQL;
+- a dashboard: the entry's `dashboard_form` (questions), `dashboard` (the plan) or
+  `dashboard_edit`, written as the model would reply;
+- anything else, such as table descriptions: `LLMUnavailable`.
 
 The entry is the one whose question appears last in the messages, so a follow-up in a
 conversation finds its own entry, not the earlier one. A question no entry matches is refused
@@ -17,9 +21,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dbsay.errors import ConfigError
+from dbsay.dashboards.planner import EditsReply, PlanReply, QuestionsReply
+from dbsay.errors import ConfigError, LLMUnavailable
 from dbsay.llm.base import LLMResponse, Message, ToolCall, ToolSpec
 from dbsay.llm.budget import QuestionBudget
+from dbsay.pipeline.structure import StructureReply
 from dbsay.pipeline.understand import Rewritten, Verdict
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -39,6 +45,10 @@ class Entry(BaseModel):
     question: str = Field(min_length=1)
     sql: str | None = None
     clarify: Clarify | None = None
+    structure: dict[str, Any] | None = None
+    dashboard_form: list[dict[str, Any]] | None = None
+    dashboard: dict[str, Any] | None = None
+    dashboard_edit: dict[str, Any] | None = None
 
 
 class ReplayLLMClient:
@@ -79,6 +89,21 @@ class ReplayLLMClient:
             return self._parsed(Rewritten(standalone_question=question, changed=False))
         if response_schema is Verdict:
             return self._parsed(_verdict(entry))
+        if response_schema is StructureReply:
+            about = entry.structure if entry else None
+            reply = {"about_structure": True, **about} if about else {"about_structure": False}
+            return self._parsed(StructureReply.model_validate(reply))
+        if response_schema is QuestionsReply:
+            asked = entry.dashboard_form if entry else None
+            return self._parsed(QuestionsReply.model_validate({"questions": asked or []}))
+        if response_schema is PlanReply and entry is not None and entry.dashboard is not None:
+            return self._parsed(PlanReply.model_validate(entry.dashboard))
+        if response_schema is EditsReply and entry is not None and entry.dashboard_edit is not None:
+            return self._parsed(EditsReply.model_validate(entry.dashboard_edit))
+        if response_schema is not None:
+            # Table descriptions and anything else that isn't a question. Ingestion stops asking
+            # after this and keeps the tables without descriptions.
+            raise LLMUnavailable("the replay model answers only the questions in its file")
         if entry is None or entry.sql is None:
             reason = json.dumps({"reason": "the replay file has no SQL for this question"})
             return _call("cannot_answer", reason)

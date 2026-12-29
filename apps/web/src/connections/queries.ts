@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
 
+export type Connection = components["schemas"]["ConnectionOut"];
 export type ConnectionDetail = components["schemas"]["ConnectionDetail"];
 export type NewConnection = components["schemas"]["NewConnection"];
 export type CheckOut = components["schemas"]["CheckOut"];

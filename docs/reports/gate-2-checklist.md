@@ -13,13 +13,13 @@ mkdir ~/dbsay-trial && cd ~/dbsay-trial
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install --index-url https://test.pypi.org/simple/ \
             --extra-index-url https://pypi.org/simple/ \
-            "dbsay[cli]==0.1.0rc1"
-python -c "import dbsay; print(dbsay.__version__)"   # prints 0.1.0rc1
+            "dbsay[cli]==0.1.0rc2"
+python -c "import dbsay; print(dbsay.__version__)"   # prints 0.1.0rc2
 dbsay --help
 ```
 
 - [ ] Installs without errors
-- [ ] Prints `0.1.0rc1`
+- [ ] Prints `0.1.0rc2`
 - [ ] `dbsay --help` lists the commands
 
 ## 2. Run the quickstart against local Pagila (about 15 minutes)

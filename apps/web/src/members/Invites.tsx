@@ -1,7 +1,9 @@
 import { useState } from "react";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { type Role, useCreateInvite, useInvites, useWithdrawInvite } from "@/members/queries";
 
 /** The link puts the token after `#`, so opening it sends the token to no server. */
@@ -16,14 +18,14 @@ export function Invites() {
   const withdraw = useWithdrawInvite();
   return (
     <section aria-labelledby="invites" className="flex flex-col gap-3">
-      <h2 id="invites" className="font-medium">
+      <h2 id="invites" className="text-lg font-semibold">
         Invite someone
       </h2>
       <div className="flex items-center gap-2 text-sm">
         <label htmlFor="invite-role">Role</label>
         <select
           id="invite-role"
-          className="rounded-md border border-input bg-background px-2 py-1"
+          className="h-8 rounded-md border border-input bg-background px-2"
           value={role}
           onChange={(event) => {
             setRole(event.target.value as Role);
@@ -50,9 +52,8 @@ export function Invites() {
         <ul aria-label="Open invites" className="flex flex-col gap-1 text-sm">
           {invites.data.map((invite) => (
             <li key={invite.id} className="flex items-center gap-2">
-              <span>
-                {invite.role}, expires {new Date(invite.expires_at).toLocaleDateString()}
-              </span>
+              <Badge>{invite.role}</Badge>
+              <span className="text-muted-foreground">open until {new Date(invite.expires_at).toLocaleDateString()}</span>
               <Button
                 size="sm"
                 variant="ghost"
@@ -72,32 +73,21 @@ export function Invites() {
 }
 
 function NewLink({ token, role }: { token: string; role: Role }) {
-  const [copied, setCopied] = useState(false);
   const link = inviteLink(token);
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
+    <div className="flex animate-enter flex-col gap-1.5 rounded-lg border border-primary/40 bg-card p-4 text-sm">
       <label htmlFor="invite-link">Invite link for an {role}</label>
-      <div className="flex gap-2">
+      <div className="flex gap-1">
         <input
           id="invite-link"
           readOnly
           value={link}
-          className="h-8 flex-1 rounded-md border border-input bg-muted px-2 font-mono text-xs"
+          className="h-9 min-w-0 flex-1 rounded-md border border-input bg-muted px-2 font-mono text-xs"
           onFocus={(event) => {
             event.target.select();
           }}
         />
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            void navigator.clipboard.writeText(link).then(() => {
-              setCopied(true);
-            });
-          }}
-        >
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        <CopyButton text={link} label="Copy the link" />
       </div>
       <p className="text-xs text-muted-foreground">
         Shown once. It works for one person, for seven days. Send it only to the person you mean.

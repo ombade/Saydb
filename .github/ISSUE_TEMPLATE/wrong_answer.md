@@ -6,11 +6,11 @@ labels: accuracy
 
 **Question asked**
 
-**SQL dbsay ran**
+**Query dbsay ran**
 
 **Why it's wrong**
 
-What the right answer or SQL would be, if you know.
+What the right answer or query would be, if you know.
 
 **Schema**
 
@@ -18,4 +18,4 @@ The tables involved (names and columns are enough), and any glossary terms you s
 
 **Versions**
 
-dbsay version, model name, PostgreSQL or MySQL.
+dbsay version, model name, PostgreSQL, MySQL or MongoDB.

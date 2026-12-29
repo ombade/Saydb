@@ -36,7 +36,7 @@ MATCH_SHARE = 0.2
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 PHONE = re.compile(r"\+?[\d\s().-]{9,20}")
 DATE_LIKE = re.compile(r"\d{4}-\d{2}-\d{2}.*")
-INTEGER_TYPE = re.compile(r"(?:tiny|small|medium|big)?int|serial|integer", re.IGNORECASE)
+INTEGER_TYPE = re.compile(r"(?:tiny|small|medium|big)?int|serial|integer|long", re.IGNORECASE)
 VARCHAR_LENGTH = re.compile(r"(?:character varying|varchar)\((\d+)\)", re.IGNORECASE)
 
 
@@ -47,6 +47,14 @@ def words(name: str) -> list[str]:
 
 
 def has_personal_name(table: str, column: str, data_type: str) -> bool:
+    """On MongoDB a field is personal if the sub-document it is in is: `address.city`."""
+    parent, _, field = column.rpartition(".")
+    if parent:
+        return has_personal_name(table, parent, "object") or _is_personal(parent, field, data_type)
+    return _is_personal(table, column, data_type)
+
+
+def _is_personal(table: str, column: str, data_type: str) -> bool:
     parts = words(column)
     if parts[-1:] == ["id"] and INTEGER_TYPE.match(data_type):
         return not NATIONAL_IDS.isdisjoint(parts)
@@ -65,7 +73,7 @@ def is_free_text(column: str, data_type: str) -> bool:
     if kind.startswith("json"):
         return True
     length = VARCHAR_LENGTH.match(kind)
-    long_text = kind in {"text", "mediumtext", "longtext", "character varying"} or (
+    long_text = kind in {"text", "mediumtext", "longtext", "character varying", "string"} or (
         length is not None and int(length[1]) > 255
     )
     return long_text and not FREE_TEXT_WORDS.isdisjoint(words(column))

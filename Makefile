@@ -4,7 +4,7 @@ WEB := corepack pnpm@10.34.10 --dir apps/web
 DATASET ?= pagila
 ARGS ?=
 
-.PHONY: setup hooks up up-full check-isolation web-dev e2e-up e2e web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
+.PHONY: setup hooks image up up-full check-isolation web-dev e2e-up e2e e2e-demo-up e2e-demo web-build web-api web-api-check down reset-db lint fmt typecheck test test-int eval clean
 
 setup: ## install Python dependencies and git hooks
 	uv sync --locked
@@ -15,9 +15,13 @@ setup: ## install Python dependencies and git hooks
 hooks: ## install the pre-commit and commit-msg hooks
 	uv run pre-commit install
 
+image: ## the production api image (P4-02): the model baked in, listens on $$PORT
+	docker build -f infra/deploy/api.Dockerfile -t dbsay-api:production .
+
 up: ## start the local databases, seeding them on first run
 	infra/sample-data/fetch.sh
 	uv run python infra/sample-data/scale/generate.py
+	uv run python infra/sample-data/shop/generate_shop.py
 	$(COMPOSE) up -d --wait
 
 up-full: up ## the databases plus the api, the pipeline worker and the executor (LLD 15.1)
@@ -44,7 +48,7 @@ fmt:
 
 typecheck:
 	uv run mypy --strict packages/sdk/src apps/api/src
-	uv run mypy packages/sdk/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py
+	uv run mypy packages/sdk/tests examples scripts scripts/hooks/commit-msg infra/sample-data/scale/generate.py infra/sample-data/shop/generate_shop.py
 	# Separately: both test folders have a top-level conftest, which mypy counts as one module.
 	uv run mypy apps/api/tests
 	$(WEB) typecheck
@@ -72,6 +76,13 @@ e2e-up: ## the full stack for browser tests: test sign-in on, questions answered
 e2e: ## browser tests against the stack `make e2e-up` started
 	E2E_PAGILA_READ_DSN="$$(uv run python scripts/e2e_env.py read)" \
 	E2E_PAGILA_WRITE_DSN="$$(uv run python scripts/e2e_env.py write)" $(WEB) exec playwright test
+
+e2e-demo-up: ## the same stack with the api in demo mode (LLD 21.3)
+	DBSAY_API_TEST_LOGIN=true DBSAY_API_LLM_REPLAY_FILE=/replay/replay.json \
+	$(COMPOSE) -f infra/docker-compose.demo.yml --profile full up -d --build --wait
+
+e2e-demo: ## browser tests of demo mode against the stack `make e2e-demo-up` started
+	E2E_DEMO=1 $(WEB) exec playwright test
 
 test-int: ## integration tests (needs make up)
 	uv run pytest -m integration

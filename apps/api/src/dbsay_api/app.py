@@ -20,10 +20,18 @@ from dbsay_api.auth.github import HttpGitHub
 from dbsay_api.auth.routes import auth_router, me_router
 from dbsay_api.connections.routes import connections_router
 from dbsay_api.conversations import conversations_router
+from dbsay_api.dashboards.routes import dashboards_router
 from dbsay_api.databases import DatabaseOpener, LocalOpener, RemoteOpener
+from dbsay_api.demo import MemoryCachedLLM, demo_router
 from dbsay_api.errors import install_error_handlers
 from dbsay_api.feedback import feedback_router
-from dbsay_api.health import ReadinessCheck, health_router
+from dbsay_api.health import (
+    DatabaseReady,
+    ModelReady,
+    ReadinessCheck,
+    RedisReady,
+    health_router,
+)
 from dbsay_api.jobs import jobs_router
 from dbsay_api.limits import MemoryBuckets, RedisBuckets, TokenBuckets
 from dbsay_api.members import invites_router, members_router
@@ -71,14 +79,21 @@ def services_from(settings: ApiSettings) -> Services:
 
 
 def _model(settings: ApiSettings) -> tuple[LLMConfig | None, LLMClient | None]:
-    """The real model when one is configured; the replay file instead, outside production."""
+    """The real model when one is configured; the replay file instead, outside production.
+    In demo mode replies are cached, and ingestion gets this same client, so the sample's
+    table descriptions come from the cache after the first visitor."""
     if settings.llm_replay_file:
         replay = LLMConfig(
             base_url="http://replay.invalid/v1", api_key=SecretStr("unused"), model=REPLAY_MODEL
         )
         return replay, ReplayLLMClient.from_file(settings.llm_replay_file)
     config = settings.llm()
-    return config, OpenAICompatClient(config) if config is not None else None
+    if config is None:
+        return None, None
+    client: LLMClient = OpenAICompatClient(config)
+    if settings.demo:
+        client = MemoryCachedLLM(client, settings.llm_cache_entries)
+    return config, client
 
 
 def _buckets(settings: ApiSettings) -> TokenBuckets:
@@ -128,9 +143,22 @@ def _jobs(
     return JobRunners(engine, handlers, celery)
 
 
+def readiness_of(services: Services) -> list[ReadinessCheck]:
+    """What `/readyz` checks: each part this process was set up with."""
+    checks: list[ReadinessCheck] = []
+    if services.engine is not None:
+        checks.append(DatabaseReady(services.engine))
+    if services.settings.redis_url is not None:
+        url = services.settings.redis_url.get_secret_value()
+        checks.append(RedisReady(Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2)))
+    if services.embedder is not None:
+        checks.append(ModelReady(services.embedder))
+    return checks
+
+
 def create_app(
     settings: ApiSettings | None = None,
-    readiness: Sequence[ReadinessCheck] = (),
+    readiness: Sequence[ReadinessCheck] | None = None,
     services: Services | None = None,
 ) -> FastAPI:
     """Build the API. Everything it depends on can be passed in, so tests build their own."""
@@ -150,12 +178,13 @@ def create_app(
     )
     app.state.services = services
     install_error_handlers(app)
-    app.include_router(health_router(readiness))
+    app.include_router(health_router(readiness_of(services) if readiness is None else readiness))
     app.include_router(auth_router())
     app.include_router(me_router())
     app.include_router(connections_router())
     app.include_router(jobs_router())
     app.include_router(conversations_router())
+    app.include_router(dashboards_router())
     app.include_router(writes_router())
     app.include_router(feedback_router())
     app.include_router(traces_router())
@@ -163,6 +192,7 @@ def create_app(
     app.include_router(audit_router())
     app.include_router(members_router())
     app.include_router(invites_router())
+    app.include_router(demo_router())
     # Added last runs first: the security headers go on every answer, even one a middleware
     # gives; the request id exists before any other middleware can fail; and CatchUnexpected
     # sits closest to the routes so its answer still gets the id and CORS.

@@ -48,3 +48,19 @@ export async function readSchema(page: Page, schemas = "public"): Promise<void> 
   const progress = page.getByRole("progressbar", { name: "Reading the schema" });
   await expect(progress).toHaveAttribute("aria-valuenow", "100", { timeout: 120_000 });
 }
+
+const SALES_REQUEST = "Build a dashboard for the CEO with an overview of sales";
+
+/** Build the recorded sales dashboard: goes through the form with its suggestions and the plan as it is. Ends on the dashboard. */
+export async function buildSalesDashboard(page: Page): Promise<void> {
+  await page.goto("/dashboards");
+  await page.getByRole("button", { name: SALES_REQUEST }).click();
+  await page.getByRole("button", { name: "Plan it" }).click();
+  await expect(page.getByRole("heading", { name: "A few quick questions" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Payments received" })).toBeChecked();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Here's my plan" })).toBeVisible();
+  await page.getByRole("button", { name: "Build 6 charts" }).click();
+  await expect(page).toHaveURL(/\/dashboards\/[0-9a-f-]+$/);
+  await expect(page.getByRole("heading", { name: "Sales overview" })).toBeVisible();
+}

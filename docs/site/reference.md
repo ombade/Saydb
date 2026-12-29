@@ -10,6 +10,8 @@ Everything here is importable from `dbsay`.
 
 ::: dbsay.Answer
 
+::: dbsay.SchemaAnswer
+
 ::: dbsay.Clarification
 
 ::: dbsay.Refusal

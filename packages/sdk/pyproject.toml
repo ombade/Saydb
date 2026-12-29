@@ -1,11 +1,11 @@
 [project]
 name = "dbsay"
-version = "0.1.0rc1"
+version = "0.1.0"
 description = "Ask a database questions in plain English and get checked SQL and real answers."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
-keywords = ["text-to-sql", "postgres", "mysql", "llm"]
+keywords = ["text-to-sql", "postgres", "mysql", "mongodb", "llm"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -41,6 +41,7 @@ Issues = "https://github.com/ombade/Saydb/issues"
 
 [project.optional-dependencies]
 cli = ["typer>=0.16"]
+mongodb = ["pymongo>=4.10,<5"] # egress_mongodb.py uses a private attribute
 mysql = ["pymysql[rsa]>=1.1"] # rsa: MySQL 8 password login without TLS
 evals = ["pymysql[rsa]>=1.1", "python-dotenv>=1.1"] # the harness reaches the local sample databases
 

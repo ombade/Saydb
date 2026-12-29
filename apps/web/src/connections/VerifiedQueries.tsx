@@ -1,54 +1,56 @@
+import { BadgeCheck, Trash2 } from "lucide-react";
 import { type SyntheticEvent, useState } from "react";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import {
   useAddVerifiedQuery,
   useRemoveVerifiedQuery,
   useVerifiedQueries,
 } from "@/connections/knowledge";
+import { SqlCode } from "@/sql/SqlCode";
 
 /** Questions with SQL an admin vouches for; the model sees the closest ones as examples. */
-export function VerifiedQueries({ connectionId }: { connectionId: string }) {
+export function VerifiedQueries({ connectionId, dialect }: { connectionId: string; dialect: string }) {
   const queries = useVerifiedQueries(connectionId, true);
   const remove = useRemoveVerifiedQuery(connectionId);
   return (
-    <section aria-labelledby="verified" className="flex flex-col gap-3">
-      <h2 id="verified" className="font-medium">
-        Verified queries
-      </h2>
+    <section aria-labelledby="verified" className="flex flex-col gap-4">
+      <div>
+        <h2 id="verified" className="text-lg font-semibold">
+          Verified queries
+        </h2>
+        <p className="text-sm text-muted-foreground">Questions with an answer you vouch for. New questions like them follow their example.</p>
+      </div>
       {queries.isError ? <ErrorNote error={queries.error} /> : null}
       {remove.isError ? <ErrorNote error={remove.error} /> : null}
       {queries.data?.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          None yet. Add one here, or mark an answer right on the Ask tab and save it.
-        </p>
+        <EmptyState title="None yet.">Add one here, or mark an answer right on the Ask tab and save it.</EmptyState>
       ) : null}
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-3">
         {queries.data?.map((query) => (
-          <li key={query.id} aria-label={query.question} className="rounded-md border border-border p-3 text-sm">
-            <div className="flex items-start gap-2">
-              <div className="min-w-0">
-                <p>{query.question}</p>
-                <pre className="mt-1 overflow-x-auto text-xs text-muted-foreground">{query.sql}</pre>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {query.source === "user_feedback" ? "From an answer marked right" : "Written by an admin"}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto"
-                aria-label={`Remove ${query.question}`}
+          <li key={query.id} aria-label={query.question} className="animate-enter overflow-hidden rounded-lg border border-border bg-card text-sm">
+            <div className="flex items-start gap-3 p-4">
+              <BadgeCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+              <p className="min-w-0 flex-1 font-medium">{query.question}</p>
+              <Badge>{query.source === "user_feedback" ? "From an answer marked right" : "Written by an admin"}</Badge>
+              <CopyButton text={query.sql} label={`Copy the query of ${query.question}`} />
+              <IconButton
+                label={`Remove ${query.question}`}
                 disabled={remove.isPending}
                 onClick={() => {
                   remove.mutate(query.id);
                 }}
               >
-                Remove
-              </Button>
+                <Trash2 />
+              </IconButton>
             </div>
+            <SqlCode sql={query.sql} dialect={dialect} className="border-t border-border bg-muted/50 p-4" />
           </li>
         ))}
       </ul>
@@ -74,7 +76,7 @@ function NewVerifiedQuery({ connectionId }: { connectionId: string }) {
     );
   };
   return (
-    <form onSubmit={submit} aria-label="New verified query" className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+    <form onSubmit={submit} aria-label="New verified query" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-sm">
       <p className="font-medium">Add a verified query</p>
       <label className="flex flex-col gap-1">
         Question

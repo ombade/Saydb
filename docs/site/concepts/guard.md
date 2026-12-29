@@ -1,4 +1,4 @@
-# The SQL guard
+# The guard
 
 Every query goes through the guard before it reaches your database: the ones the model writes, the ones its tools try, verified queries you save, and the previews of writes. Adapters accept only the guard's output, so there is no path around it.
 
@@ -22,6 +22,10 @@ The SQL that runs is written out again from the checked tree, without comments. 
 MySQL has a few extra checks: `/*! ... */` comments (the server runs them, the parser drops them), optimizer hints, `@` variables, and expressions that sqlglot and the server read differently. Every name is quoted in backticks.
 
 The guard has its own version, recorded in each trace and eval report.
+
+## On MongoDB
+
+A pipeline is JSON, so there is no SQL to parse. The guard walks every stage and expression, also in the pipelines inside `$lookup`, `$unionWith` and `$facet`, and follows what the documents look like after each stage. The rules above apply in their MongoDB form: size, strict JSON, a list of allowed stages and operators, collections the caller may read, fields that exist, repeated values after `$unwind` and `$lookup`, and the row cap. It also refuses comparisons between types that never match, because MongoDB answers those with nothing instead of an error. See [MongoDB](../mongodb.md#queries).
 
 ## What the guard doesn't replace
 

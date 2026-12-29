@@ -3,13 +3,16 @@ import { Navigate, useLocation } from "react-router";
 
 import { keptInvite } from "@/auth/invite";
 import { useMe } from "@/auth/session";
+import { Skeleton } from "@/components/ui/skeleton";
+import { IndexPage } from "@/home/IndexPage";
 
-/** Shows its children to a signed-in person and sends everyone else to /login. */
+/** Shows its children to a signed-in person. Everyone else gets the index page at `/`, and is
+ * sent to /login from any other address. */
 export function RequireSignIn({ children }: { children: ReactNode }) {
   const me = useMe();
   const location = useLocation();
   if (me.isPending) {
-    return <p className="p-8 text-sm text-muted-foreground">Loading…</p>;
+    return <Skeleton />;
   }
   if (me.isError) {
     return (
@@ -17,6 +20,9 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
         Can't reach the API: {me.error.message}
       </p>
     );
+  }
+  if (me.data === null && location.pathname === "/") {
+    return <IndexPage />;
   }
   if (me.data === null) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;

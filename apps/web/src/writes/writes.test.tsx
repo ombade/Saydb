@@ -53,7 +53,8 @@ test("someone other than the requester approves, naming the statement's hash", a
   });
   const approval = requests.find((request) => request.url.endsWith("/approve"));
   expect(await approval?.json()).toEqual({ sql_hash: "h1" });
-  expect(new URL(requests[1]?.url ?? "").searchParams.get("state")).toBe("previewed");
+  const listing = requests.find((request) => new URL(request.url).pathname.endsWith("/v1/writes"));
+  expect(new URL(listing?.url ?? "").searchParams.get("state")).toBe("previewed");
 });
 
 test("the requester can't approve their own change under second_person", async () => {

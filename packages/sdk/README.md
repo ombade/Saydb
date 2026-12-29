@@ -1,13 +1,15 @@
 # dbsay
 
-Ask questions about your own database in plain English and get answers you can check. dbsay finds the relevant tables, has a model draft the SQL with a few lookup tools, runs it through a syntax-tree guard on a select-only role, and returns the SQL, the rows and a short explanation. Writes run only after a preview and an explicit approval.
+Ask questions about your own database in plain English and get answers you can check. dbsay finds the relevant tables, has a model draft the query with a few lookup tools, runs it through a guard on a select-only role, and returns the query, the rows and a short explanation. Writes run only after a preview and an explicit approval.
 
-PostgreSQL and MySQL. Any model with an OpenAI-compatible chat API. Python 3.12 and later. Apache-2.0.
+PostgreSQL, MySQL and MongoDB. Any model with an OpenAI-compatible chat API. Python 3.12 and later. Apache-2.0.
+
+Status: 0.1.0 is an alpha. The accuracy of the full pipeline has not been measured yet, so check the SQL before you rely on an answer.
 
 ## Quickstart
 
 ```bash
-pip install "dbsay[cli]"          # add ,mysql for MySQL
+pip install "dbsay[cli]"          # add ,mysql for MySQL or ,mongodb for MongoDB
 ```
 
 dbsay needs a select-only database role and a model endpoint. Put the settings in `dbsay.toml` (or run `dbsay init`), and the key in the environment:
@@ -45,7 +47,9 @@ The same from the shell: `dbsay ingest`, then `dbsay ask "How many films are in 
 - Every query passes a guard that parses it, allows only known statements, functions, tables and columns, and caps the rows. The guard's rewrite is what runs.
 - Result rows never go to the model, and database errors are scrubbed of values first.
 - Personal-data columns are never sampled, logged or sent.
-- Writes need a second credential, a preview of the affected rows, an approval of the exact SQL, and a transaction that refuses if the rows changed.
+- Writes need a second credential, a preview of the affected rows, an approval of the exact statement, and a transaction that refuses if the rows changed.
+
+On MongoDB, `answer.sql` holds an aggregation pipeline as JSON: https://github.com/ombade/Saydb/blob/main/docs/site/mongodb.md
 
 Documentation, design and source: https://github.com/ombade/Saydb
 Security reports: https://github.com/ombade/Saydb/blob/main/SECURITY.md

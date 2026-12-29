@@ -22,7 +22,11 @@ from dbsay.errors import GenerationFailed, IngestionIncomplete, LLMUnavailable, 
 from dbsay.ingestion.chunker import chunk_table
 from dbsay.ingestion.describer import BATCH_TABLES, Description, batches, describe, link_names
 from dbsay.ingestion.hashing import structural_hash
-from dbsay.ingestion.relationships import declared_relationships, infer_relationships
+from dbsay.ingestion.relationships import (
+    declared_relationships,
+    embedded_relationships,
+    infer_relationships,
+)
 from dbsay.ingestion.sampling import ValueReader, profile_columns
 from dbsay.jobs.base import Cancelled
 from dbsay.llm import LLMClient
@@ -122,7 +126,11 @@ def ingest(
         tables.append(record)
         problems += [problem] if problem else []
     failed = len(problems)
-    links = [*declared_relationships(raw), *infer_relationships(raw, source.overlaps)]
+    links = [
+        *declared_relationships(raw),
+        *infer_relationships(raw, source.overlaps),
+        *embedded_relationships(raw),
+    ]
     links = keep_decisions(links, _earlier_links(store, connection_id), {t.ref for t in raw})
     store.save_relationships(version, links)
 
@@ -261,6 +269,7 @@ def _record(
                 nullable=column.nullable,
                 default=column.default,
                 comment=column.comment,
+                presence=column.presence,
                 pii=profile.pii,
                 distinct_values=profile.distinct.values if profile.distinct else None,
                 values_complete=profile.distinct.complete if profile.distinct else False,

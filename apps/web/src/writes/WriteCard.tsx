@@ -1,36 +1,61 @@
+import { Clock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ResultsTable } from "@/ask/ResultsTable";
 import { useMe } from "@/auth/session";
 import { ErrorNote } from "@/components/ErrorNote";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Warning } from "@/components/ui/notice";
+import { cn } from "@/lib/utils";
+import { SqlCode } from "@/sql/SqlCode";
 import { useApprove, useExecute, useReject, type WriteRequest } from "@/writes/queries";
 
-const STATE_TEXT: Record<string, string> = {
-  previewed: "Waiting for approval",
-  approved: "Approved, not run yet",
-  rejected: "Rejected",
-  expired: "Expired",
-  executing: "Running, or its outcome is unknown",
-  executed: "Done",
-  rolled_back: "Rolled back: the rows changed since the preview",
+const STATES: Record<string, { text: string; tone: BadgeTone }> = {
+  previewed: { text: "Waiting for approval", tone: "warning" },
+  approved: { text: "Approved, not run yet", tone: "accent" },
+  rejected: { text: "Rejected", tone: "neutral" },
+  expired: { text: "Expired", tone: "neutral" },
+  executing: { text: "Running, or its outcome is unknown", tone: "warning" },
+  executed: { text: "Done", tone: "success" },
+  rolled_back: { text: "Rolled back: the rows changed since the preview", tone: "danger" },
 };
+/** The countdown stands out when less than this is left. */
+const SOON = 2 * 60_000;
 
 /** One proposed change: what it would do, and the buttons the caller may use (LLD 11). */
 export function WriteCard({ write }: { write: WriteRequest }) {
   const label = `Change ${write.id.slice(0, 8)}`;
+  const state = STATES[write.state] ?? { text: write.state, tone: "neutral" };
   return (
-    <article aria-label={label} className="flex flex-col gap-3 rounded-md border border-border p-4 text-sm">
-      <div className="flex items-baseline gap-3">
+    <article aria-label={label} className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
         <h2 className="font-medium">{label}</h2>
-        <span className="text-muted-foreground">{STATE_TEXT[write.state] ?? write.state}</span>
+        <Badge tone={state.tone}>{state.text}</Badge>
         {write.state === "previewed" ? <Countdown until={write.expires_at} /> : null}
       </div>
-      <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{write.sql}</pre>
+      <Affected write={write} />
+      <SqlCode sql={write.sql} className="rounded-lg border border-border bg-muted/50 p-4" />
       <Preview write={write} />
       <Actions write={write} />
       {write.outcome ? <Outcome outcome={write.outcome} /> : null}
     </article>
+  );
+}
+
+/** The number that matters most, so it is the largest thing on the card. */
+function Affected({ write }: { write: WriteRequest }) {
+  const rows = write.preview.affected_rows;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2">
+      <strong className="text-4xl font-semibold tracking-tight tabular-nums">{rows.toLocaleString()}</strong>
+      <span className="text-base">{rows === 1 ? "row changes" : "rows change"}.</span>
+      <span className="text-muted-foreground">
+        {write.write_policy === "second_person"
+          ? "Someone other than the requester must approve it."
+          : "The requester or an admin approves it."}
+      </span>
+    </p>
   );
 }
 
@@ -39,22 +64,15 @@ function Preview({ write }: { write: WriteRequest }) {
   const columns = preview.sample_rows[0] ? Object.keys(preview.sample_rows[0]) : [];
   return (
     <div className="flex flex-col gap-2">
-      <p>
-        Changes <strong>{preview.affected_rows.toLocaleString()}</strong>{" "}
-        {preview.affected_rows === 1 ? "row" : "rows"}.
-        {write.write_policy === "second_person"
-          ? " Someone other than the requester must approve it."
-          : " The requester or an admin approves it."}
-      </p>
       {preview.cascades.length > 0 ? (
-        <p role="status" className="rounded-md border border-amber-300 p-2">
+        <Warning>
           Also deletes through foreign keys: {preview.cascades.join(", ")}
-        </p>
+        </Warning>
       ) : null}
       {preview.triggers.length > 0 ? (
-        <p role="status" className="rounded-md border border-amber-300 p-2">
+        <Warning>
           Triggers that will run: {preview.triggers.join(", ")}
-        </p>
+        </Warning>
       ) : null}
       {columns.length > 0 ? (
         <div>
@@ -157,7 +175,13 @@ function Countdown({ until }: { until: string }) {
   const minutes = Math.floor(left / 60_000);
   const seconds = Math.floor((left % 60_000) / 1_000);
   return (
-    <span className="ml-auto text-xs text-muted-foreground">
+    <span
+      className={cn(
+        "ml-auto flex items-center gap-1.5 text-sm tabular-nums",
+        left < SOON ? "font-medium text-warning" : "text-muted-foreground",
+      )}
+    >
+      <Clock aria-hidden className="size-4" />
       {left === 0
         ? "approval window closed"
         : `expires in ${minutes.toString()}:${seconds.toString().padStart(2, "0")}`}

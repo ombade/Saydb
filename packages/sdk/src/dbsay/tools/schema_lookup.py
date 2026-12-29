@@ -1,6 +1,7 @@
 """lookup_schema: everything known about the tables the model names."""
 
 import difflib
+import json
 from collections.abc import Iterator, Mapping
 from typing import Protocol
 
@@ -104,7 +105,7 @@ def describe_table(details: TableDetails, context: GuardContext) -> str:
     Leaves out relationships to tables the caller may not see, and the values of personal columns.
     """
     table = details.table
-    links = list(_links(details, context))
+    links = list(visible_links(details, context))
     return "\n".join(
         [
             _with_comment(f"{table.kind.replace('_', ' ')} {table.ref}", table.comment),
@@ -134,7 +135,8 @@ def _facts(details: TableDetails) -> Iterator[str]:
             yield f"unique: {', '.join(columns)}"
 
 
-def _links(details: TableDetails, context: GuardContext) -> Iterator[Relationship]:
+def visible_links(details: TableDetails, context: GuardContext) -> Iterator[Relationship]:
+    """Links that start at this table, without rejected ones and ones to a hidden table."""
     table = details.table
     for key in table.foreign_keys:
         if context.permits(key.target):
@@ -156,15 +158,28 @@ def _column(
     parts = [f"{column.name} {column.data_type}"]
     if not column.nullable:
         parts.append("not null")
+    if column.presence is not None and column.presence < 1:
+        parts.append(f"in {_share(column.presence)} of documents")
     parts += [_target(link) for link in links if link.source_columns == (column.name,)]
     profile = details.profiles.get(column.name)
     if profile is not None and profile.pii != "none":
         parts.append("personal data, values not shown")
     elif profile is not None and profile.distinct is not None:
         label = "values" if profile.distinct.complete else "some of the values"
-        literals = (exp.Literal.string(value).sql(dialect) for value in profile.distinct.values)
+        literals = (_literal(value, dialect) for value in profile.distinct.values)
         parts.append(f"{label}: {', '.join(literals)}")
     return _with_comment(", ".join(parts), column.comment)
+
+
+def _literal(value: str, dialect: Dialect) -> str:
+    """The value as a query would write it. MongoDB pipelines are JSON."""
+    if dialect == "mongodb":
+        return json.dumps(value, ensure_ascii=False)
+    return exp.Literal.string(value).sql(dialect)
+
+
+def _share(presence: float) -> str:
+    return "under 1%" if presence < 0.01 else f"{min(round(presence * 100), 99)}%"
 
 
 def _target(link: Relationship) -> str:

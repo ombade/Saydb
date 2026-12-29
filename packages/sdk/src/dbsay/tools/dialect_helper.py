@@ -16,6 +16,10 @@ EXAMPLE_TABLES = (
     "The examples use made-up tables (customers, orders, order_items, products, employees)."
     " Put in the real ones."
 )
+EXAMPLE_COLLECTIONS = (
+    "The examples use made-up collections (customers, orders with an items array, products,"
+    " employees). Put in the real ones."
+)
 
 
 class DialectEntry(Frozen):
@@ -36,6 +40,10 @@ def load_dialect_help(dialect: Dialect) -> list[DialectEntry]:
     return TypeAdapter(list[DialectEntry]).validate_python(yaml.safe_load(text))
 
 
+def example_note(dialect: Dialect) -> str:
+    return EXAMPLE_COLLECTIONS if dialect == "mongodb" else EXAMPLE_TABLES
+
+
 def dialect_help(
     dialect: Dialect, entries: Sequence[DialectEntry] | None = None, rank: Ranker = keyword_rank
 ) -> Tool[DialectArguments]:
@@ -47,7 +55,9 @@ def dialect_help(
         best = rank(arguments.topic, texts)[:MAX_ENTRIES]
         if not best:
             return f"nothing about {echo(arguments.topic)!r}. Topics: {topics}"
-        return "\n\n".join([EXAMPLE_TABLES, *(_describe(library[position]) for position in best)])
+        return "\n\n".join(
+            [example_note(dialect), *(_describe(library[position]) for position in best)]
+        )
 
     return Tool(
         name="dialect_help",

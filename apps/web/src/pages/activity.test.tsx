@@ -1,7 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
-import { detailText } from "@/pages/AuditPage";
+import { shownAs, summaryOf } from "@/pages/audit-events";
+import { everyDay } from "@/pages/UsagePage";
 import { renderAt, stubApi } from "@/test/render";
 
 const ANA = { user_id: "u-ana", tenant_id: "t1", role: "admin", memberships: [] };
@@ -23,13 +25,25 @@ test("usage shows today's numbers against the limits", async () => {
   });
   renderAt("/usage");
 
-  const left = (await screen.findByText("Questions left today")).parentElement;
-  expect(left).toHaveTextContent("988 of 1,000");
-  expect(screen.getByRole("cell", { name: "51,000" })).toBeInTheDocument();
+  const bar = await screen.findByRole("progressbar", { name: "Questions today" });
+  expect(bar).toHaveAttribute("aria-valuetext", "12 of 1,000");
+  expect(screen.getByText("988 left of 1,000")).toBeInTheDocument();
+  expect(screen.getByText("51,000", { selector: "td" })).toBeInTheDocument();
 });
 
-test("the audit log names members and shows each event", async () => {
-  stubApi({
+test("days without a question get an empty bar", () => {
+  const used = { day: "2026-12-01", questions: 3, llm_calls: 9, tokens: 100 };
+
+  const days = everyDay([used], "2026-12-23");
+
+  expect(days).toHaveLength(30);
+  expect(days[0]?.day).toBe("2026-11-24");
+  expect(days.at(-1)).toEqual({ day: "2026-12-23", questions: 0, llm_calls: 0, tokens: 0 });
+  expect(days).toContainEqual(used);
+});
+
+test("the audit log names members, narrows to one of them, and opens an event", async () => {
+  const requests = stubApi({
     "GET /v1/me": { status: 200, body: ANA },
     "GET /v1/members": {
       status: 200,
@@ -51,10 +65,55 @@ test("the audit log names members and shows each event", async () => {
   });
   renderAt("/audit");
 
-  const row = (await screen.findByRole("cell", { name: "approved" })).closest("tr");
+  const row = (await screen.findByRole("cell", { name: "Change approved" })).closest("tr");
   expect(row).not.toBeNull();
-  expect(within(row as HTMLElement).getByText("Ben")).toBeInTheDocument();
-  expect(within(row as HTMLElement).getByText("w1234567")).toBeInTheDocument();
+  expect(within(row as HTMLElement).getByRole("cell", { name: "Ben" })).toBeInTheDocument();
+  await userEvent.click(within(row as HTMLElement).getByRole("button"));
+  expect(screen.getByText("w1234567-0000")).toBeInTheDocument();
+
+  await userEvent.selectOptions(screen.getByLabelText("Who"), "Ben");
+  await waitFor(() => {
+    expect(requests.some((request) => request.url.includes("actor=u-ben"))).toBe(true);
+  });
+});
+
+test("a trace shows its stages with their times, and opens one", async () => {
+  const span = { inputs: {}, outputs: {}, prompts: [], models: [], llm_calls: 0, tool_calls: 0, input_tokens: 0, output_tokens: 0, error: null };
+  stubApi({
+    "GET /v1/me": { status: 200, body: ANA },
+    "GET /v1/traces/t1": {
+      status: 200,
+      body: {
+        id: "t1",
+        connection_id: "c1",
+        created_at: "2026-12-23T10:00:00Z",
+        caller: "u-ana",
+        question: "How many films?",
+        standalone_question: null,
+        outcome: "answer",
+        feedback: true,
+        spans: [
+          { ...span, name: "retrieve", started_at: "2026-12-23T10:00:00Z", duration_ms: 40 },
+          {
+            ...span,
+            name: "generate",
+            started_at: "2026-12-23T10:00:00.040Z",
+            duration_ms: 1960,
+            llm_calls: 2,
+            models: ["m-1"],
+            outputs: { sql: "select count(*) from film" },
+          },
+        ],
+      },
+    },
+  });
+  renderAt("/traces/t1");
+
+  expect(await screen.findByText("Marked right")).toBeInTheDocument();
+  expect(screen.getByText("2.0 s", { selector: "dd" })).toBeInTheDocument();
+  const slow = screen.getByRole("button", { name: /Write the query.*slowest/ });
+  await userEvent.click(slow);
+  expect(screen.getByText("m-1")).toBeInTheDocument();
 });
 
 test("write events show their statement and row count, not the whole request", () => {
@@ -63,8 +122,9 @@ test("write events show their statement and row count, not the whole request", (
     outcome: { affected_rows: 1, transaction_id: "8167" },
     sql_hash: "37f6",
   };
-  expect(detailText(details)).toBe(
-    "UPDATE sandbox.customer SET activebool = TRUE WHERE customer_id = 1 (1 rows)",
+  expect(summaryOf(details)).toBe(
+    "UPDATE sandbox.customer SET activebool = TRUE WHERE customer_id = 1 (1 row)",
   );
-  expect(detailText({ role: "analyst" })).toBe('{"role":"analyst"}');
+  expect(summaryOf({ role: "analyst", was: null })).toBe("role: analyst");
+  expect(shownAs("something.new").text).toBe("something.new");
 });

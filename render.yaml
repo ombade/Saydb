@@ -1,0 +1,49 @@
+# The public demo's API on Render's free plan (LLD 21.3, P4-05).
+# In Render: New > Blueprint, pick this repository and the branch `main`. Render asks once for each
+# value marked `sync: false`; `uv run python scripts/setup_neon.py` puts them all in .env, and
+# docs/deploy/accounts.md says which name goes where.
+services:
+  - type: web
+    name: dbsay-api
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    # Render builds the last stage, `production`.
+    dockerfilePath: ./infra/deploy/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DBSAY_API_ENVIRONMENT
+        value: production
+      - key: DBSAY_API_MODE
+        value: demo
+      # Visitors may connect their own databases (owner's decision, 29 Dec 2026).
+      - key: DBSAY_API_ALLOW_BYODB
+        value: "true"
+      - key: DBSAY_API_GITHUB_REDIRECT_URI
+        value: https://saydb.vercel.app/api/v1/auth/github/callback
+      - key: DBSAY_API_LLM_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: DBSAY_API_LLM_MODEL
+        value: openai/gpt-oss-120b
+      - key: DBSAY_API_LLM_SMALL_MODEL
+        value: openai/gpt-oss-20b
+      # Made by Render once and kept there: 32 random bytes in base64, which is what both need.
+      - key: DBSAY_API_JWT_SECRET
+        generateValue: true
+      - key: DBSAY_MASTER_KEY
+        generateValue: true
+      - key: DBSAY_API_DATABASE_URL
+        sync: false
+      - key: DBSAY_API_SAMPLE_READ_DSN
+        sync: false
+      - key: DBSAY_API_SAMPLE_WRITE_DSN
+        sync: false
+      - key: DBSAY_API_GITHUB_CLIENT_ID
+        sync: false
+      - key: DBSAY_API_GITHUB_CLIENT_SECRET
+        sync: false
+      - key: DBSAY_API_LLM_API_KEY
+        sync: false

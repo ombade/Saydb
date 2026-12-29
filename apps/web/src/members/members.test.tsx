@@ -38,7 +38,8 @@ test("an admin changes a member's role", async () => {
   renderAt("/settings/members");
 
   const row = await screen.findByRole("row", { name: "Ben" });
-  await userEvent.selectOptions(within(row).getByLabelText("Role of Ben"), "admin");
+  await userEvent.click(within(row).getByRole("button", { name: "Actions for Ben" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Make admin" }));
 
   await waitFor(() => {
     expect(requests.some((request) => request.method === "PATCH")).toBe(true);
@@ -56,7 +57,8 @@ test("removing a member asks once more before it happens", async () => {
   renderAt("/settings/members");
 
   const row = await screen.findByRole("row", { name: "Ben" });
-  await userEvent.click(within(row).getByRole("button", { name: "Remove Ben…" }));
+  await userEvent.click(within(row).getByRole("button", { name: "Actions for Ben" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Remove…" }));
   expect(requests.some((request) => request.method === "DELETE")).toBe(false);
   await userEvent.click(within(row).getByRole("button", { name: "Remove Ben" }));
 

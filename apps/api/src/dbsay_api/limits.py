@@ -1,14 +1,18 @@
-"""Rate limits and the daily budget for questions (LLD 13.2, 15).
+"""Rate limits, and the daily budget for questions (LLD 13.2, 15).
 
 Two checks run before a question:
 
-- a token bucket per member and one per client address, in Redis when the API has one (so every
+- a token bucket per member and one per client address (and in demo mode a daily one per
+  address), in Redis when the API has one (so every
   API process shares it) and in memory otherwise. The capacity is the per-minute rate, so a
   burst of that many questions goes through and then one more each `60 / rate` seconds;
 - the workspace's daily counters in `usage_daily`. A question is counted when it starts, in the
   same statement that checks the limit, so two at once can't both take the last one. Tokens and
   model calls are added from the trace when it finishes, so the question that crosses the token
   limit still completes and the next one is refused.
+
+Typed SQL and the charts of dashboards have token buckets of their own and no daily budget,
+since they make no model call.
 
 The address is hashed before it becomes a Redis key. Behind a proxy, run uvicorn with
 `--proxy-headers` and `--forwarded-allow-ips` so the address is the client's, not the proxy's.
@@ -98,17 +102,74 @@ class RedisBuckets:
 
 def check_rate(buckets: TokenBuckets, settings: ApiSettings, user_id: str, address: str) -> None:
     """Raises RateLimited when the member or the address asked too often in the last minute."""
-    checks = (
+    _check_minute(
+        buckets,
         (f"user:{user_id}", settings.questions_per_minute_user),
         (f"address:{_hashed(address)}", settings.questions_per_minute_address),
+        what="questions",
     )
+    if settings.demo:
+        check_daily_address(
+            buckets, "questions", address, settings.demo_questions_per_day_address, "questions"
+        )
+
+
+def check_sql_rate(
+    buckets: TokenBuckets, settings: ApiSettings, user_id: str, address: str
+) -> None:
+    """The same for typed SQL, in buckets of its own: running queries doesn't use up questions."""
+    _check_minute(
+        buckets,
+        (f"sql-user:{user_id}", settings.sql_per_minute_user),
+        (f"sql-address:{_hashed(address)}", settings.sql_per_minute_address),
+        what="queries",
+    )
+    if settings.demo:
+        check_daily_address(
+            buckets, "sql", address, settings.demo_sql_per_day_address, "SQL queries"
+        )
+
+
+def check_chart_rate(
+    buckets: TokenBuckets, settings: ApiSettings, user_id: str, address: str
+) -> None:
+    """The same for the charts of dashboards, which run several at a time."""
+    _check_minute(
+        buckets,
+        (f"chart-user:{user_id}", settings.charts_per_minute_user),
+        (f"chart-address:{_hashed(address)}", settings.charts_per_minute_address),
+        what="charts",
+    )
+    if settings.demo:
+        check_daily_address(
+            buckets, "chart", address, settings.demo_charts_per_day_address, "charts"
+        )
+
+
+def _check_minute(buckets: TokenBuckets, *checks: tuple[str, int], what: str) -> None:
     for key, per_minute in checks:
         wait = buckets.take(key, per_minute, per_minute / 60)
         if wait > 0:
             raise RateLimited(
-                f"too many questions in a minute; the limit is {per_minute}",
+                f"too many {what} in a minute; the limit is {per_minute}",
                 retry_after_s=max(1, math.ceil(wait)),
             )
+
+
+def check_daily_address(
+    buckets: TokenBuckets, kind: str, address: str, per_day: int, what: str
+) -> None:
+    """Raises RateLimited when `address` has used its `per_day` of `kind` in the last 24 hours.
+
+    A bucket that refills over a day, rather than counters reset at midnight: a demo visitor
+    can't double their share by asking just before and just after midnight.
+    """
+    wait = buckets.take(f"{kind}-day:{_hashed(address)}", per_day, per_day / 86_400)
+    if wait > 0:
+        raise RateLimited(
+            f"this address has used its {per_day} {what} for the day",
+            retry_after_s=max(1, math.ceil(wait)),
+        )
 
 
 def reserve_question(engine: Engine, tenant_id: str, settings: ApiSettings, today: date) -> None:

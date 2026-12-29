@@ -5,9 +5,9 @@ from dbsay.config import DbSayConfig, LLMConfig
 from dbsay.errors import DbSayError
 from dbsay.models import GlossaryTerm, TableRef, VerifiedQuery
 from dbsay.observability.trace import print_trace
-from dbsay.types import Answer, Clarification, Refusal, ResultWarning, WriteProposal
+from dbsay.types import Answer, Clarification, Refusal, ResultWarning, SchemaAnswer, WriteProposal
 
-__version__ = "0.1.0rc1"
+__version__ = "0.1.0"
 
 __all__ = [
     "Answer",
@@ -19,6 +19,7 @@ __all__ = [
     "LLMConfig",
     "Refusal",
     "ResultWarning",
+    "SchemaAnswer",
     "TableRef",
     "VerifiedQuery",
     "WriteProposal",

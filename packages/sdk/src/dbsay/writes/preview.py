@@ -109,11 +109,11 @@ def _sample(
 ) -> dict[str, Any]:
     sample: dict[str, Any] = {}
     for value, column in zip(row, columns, strict=True):
-        shown = _shown(value, column.name in personal)
+        visible = shown(value, column.name in personal)
         if column.role in {"before", "after"}:
-            sample.setdefault(column.name, {})[column.role] = shown
+            sample.setdefault(column.name, {})[column.role] = visible
         else:
-            sample[column.name] = shown
+            sample[column.name] = visible
     for assignment in write.assignments:
         sample[assignment.column].setdefault("after", "DEFAULT")
     return sample
@@ -124,7 +124,7 @@ def _insert_samples(
 ) -> list[dict[str, Any]]:
     personal = _personal_by_name(write, context)
     return [
-        {item.column: _shown(_literal(item), item.column in personal) for item in row}
+        {item.column: shown(_literal(item), item.column in personal) for item in row}
         for row in write.rows[: limits.sample_rows]
     ]
 
@@ -139,7 +139,7 @@ def _literal(item: Assignment) -> str | None:
     return item.value.sql(dialect=DIALECT)
 
 
-def _shown(value: Any, masked: bool) -> Any:  # noqa: ANN401 - whatever the driver returns
+def shown(value: Any, masked: bool) -> Any:  # noqa: ANN401 - whatever the driver returns
     """Return a value JSON can hold. An empty cell is shown even if the column is masked."""
     if value is None:
         return None

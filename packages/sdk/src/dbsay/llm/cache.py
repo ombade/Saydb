@@ -15,6 +15,45 @@ from dbsay.llm.budget import QuestionBudget
 CACHE_DIRECTORY = Path.home() / ".cache" / "dbsay" / "llm"
 
 
+def cache_key(
+    identity: dict[str, Any],
+    messages: list[Message],
+    tools: list[ToolSpec] | None,
+    response_schema: type[BaseModel] | None,
+    model: str | None,
+) -> str:
+    """A hash of everything that decides the reply: the client, the model, the messages, the
+    tools and the reply schema. Prompt names are left out; their text is in the messages."""
+    parts = {
+        **identity,
+        "model": model or identity.get("model"),
+        "messages": [message.model_dump(exclude={"prompt"}) for message in messages],
+        "tools": [tool.model_dump() for tool in tools or []],
+        # The schema itself, not its name: an old reply may not fit a changed schema.
+        "schema": response_schema.model_json_schema() if response_schema else None,
+    }
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def replay(
+    stored: LLMResponse,
+    messages: list[Message],
+    budget: QuestionBudget,
+    response_schema: type[BaseModel] | None,
+) -> LLMResponse:
+    """A stored reply as if the model had just given it. It counts against the budget like the
+    original call, so a question takes the same path through the pipeline either way."""
+    for _ in range(stored.llm_calls):
+        budget.charge_llm_call()
+    budget.add_tokens(stored.input_tokens, stored.output_tokens, stored.latency_ms)
+    parsed = None
+    if response_schema is not None and not stored.tool_calls:
+        parsed = response_schema.model_validate_json(stored.text)
+    return stored.model_copy(
+        update={"cached": True, "parsed": parsed, "prompts": prompts_used(messages)}
+    )
+
+
 class CachedLLMClient:
     """Wraps a client. Development only: the files hold the model's replies in plain text.
 
@@ -41,43 +80,18 @@ class CachedLLMClient:
         response_schema: type[BaseModel] | None = None,
         model: str | None = None,
     ) -> LLMResponse:
-        path = self._directory / f"{self._key(messages, tools, response_schema, model)}.json"
+        key = cache_key(self._client.identity, messages, tools, response_schema, model)
+        path = self._directory / f"{key}.json"
         if path.exists():
-            stored = LLMResponse.model_validate_json(path.read_text())
-            for _ in range(stored.llm_calls):
-                budget.charge_llm_call()
-            budget.add_tokens(stored.input_tokens, stored.output_tokens, stored.latency_ms)
             self.hits += 1
-            parsed = None
-            if response_schema is not None and not stored.tool_calls:
-                parsed = response_schema.model_validate_json(stored.text)
-            return stored.model_copy(
-                update={"cached": True, "parsed": parsed, "prompts": prompts_used(messages)}
-            )
+            stored = LLMResponse.model_validate_json(path.read_text())
+            return replay(stored, messages, budget, response_schema)
         self.misses += 1
         response = self._client.complete(
             messages, budget=budget, tools=tools, response_schema=response_schema, model=model
         )
         self._store(path, response)
         return response
-
-    def _key(
-        self,
-        messages: list[Message],
-        tools: list[ToolSpec] | None,
-        response_schema: type[BaseModel] | None,
-        model: str | None,
-    ) -> str:
-        identity = self._client.identity
-        parts = {
-            **identity,
-            "model": model or identity.get("model"),
-            "messages": [message.model_dump(exclude={"prompt"}) for message in messages],
-            "tools": [tool.model_dump() for tool in tools or []],
-            # The schema itself, not its name: an old reply may not fit a changed schema.
-            "schema": response_schema.model_json_schema() if response_schema else None,
-        }
-        return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
     def _store(self, path: Path, response: LLMResponse) -> None:
         self._directory.mkdir(parents=True, exist_ok=True, mode=0o700)

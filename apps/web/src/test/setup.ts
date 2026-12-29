@@ -11,3 +11,13 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+// jsdom has no matchMedia. Tests run as someone who asked for less motion, unless they stub it.
+Object.defineProperty(window, "matchMedia", {
+  configurable: true,
+  writable: true,
+  value: () => Object.assign(new EventTarget(), { matches: true, addListener: vi.fn() }),
+});
+
+// jsdom lays nothing out, so it has no scrolling either.
+Element.prototype.scrollIntoView = vi.fn();

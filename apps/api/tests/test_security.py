@@ -16,7 +16,8 @@ from pydantic import SecretStr
 from starlette.routing import BaseRoute
 
 # Public by design: health checks for the platform, the steps of signing in, signing out
-# (it only clears a cookie), and test sign-in, which answers 404 unless turned on.
+# (it only clears a cookie), test sign-in, which answers 404 unless turned on, and the
+# mode and suggested questions the web app shows before sign-in.
 PUBLIC = {
     ("GET", "/healthz"),
     ("GET", "/readyz"),
@@ -24,6 +25,7 @@ PUBLIC = {
     ("GET", "/v1/auth/github/callback"),
     ("POST", "/v1/auth/logout"),
     ("POST", "/v1/auth/test-login"),
+    ("GET", "/v1/info"),
 }
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 CSRF = {"x-requested-with": "dbsay"}

@@ -42,6 +42,21 @@ class Answer(Frozen):
     trace_id: str
 
 
+class SchemaAnswer(Frozen):
+    """An answer about the database itself, written from the stored schema. No query ran.
+
+    `tables` are the ones it is about, `follow_ups` questions to go on with.
+    """
+
+    kind: Literal["schema_answer"] = "schema_answer"
+    question: str
+    rewritten_question: str
+    text: str
+    tables: tuple[str, ...] = ()
+    follow_ups: tuple[str, ...] = ()
+    trace_id: str
+
+
 class Clarification(Frozen):
     """dbsay needs an answer from the user before it can go on.
 

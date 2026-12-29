@@ -1,11 +1,13 @@
 import { NavLink, Outlet, useParams } from "react-router";
 
 import { ErrorNote } from "@/components/ErrorNote";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useConnection } from "@/connections/queries";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { to: "", label: "Ask", end: true },
+  { to: "sql", label: "SQL", end: false },
   { to: "schema", label: "Schema", end: false },
   { to: "glossary", label: "Glossary", end: false },
 ] as const;
@@ -15,7 +17,7 @@ export function ConnectionLayout() {
   const { connectionId = "" } = useParams();
   const connection = useConnection(connectionId);
   if (connection.isPending) {
-    return <p className="text-sm text-muted-foreground">Loading…</p>;
+    return <Skeleton />;
   }
   if (connection.isError) {
     return <ErrorNote error={connection.error} />;
@@ -37,12 +39,12 @@ export function ConnectionLayout() {
             end={tab.end}
             className={({ isActive }) =>
               cn(
-                "-mb-px border-b-2 px-3 py-2 text-sm",
-                isActive ? "border-primary font-medium" : "border-transparent text-muted-foreground",
+                "-mb-px border-b-2 px-3 py-2 text-sm transition-colors duration-150",
+                isActive ? "border-primary font-medium" : "border-transparent text-muted-foreground hover:border-border-strong hover:text-foreground",
               )
             }
           >
-            {tab.label}
+            {tab.to === "sql" && connection.data.dialect === "mongodb" ? "Query" : tab.label}
           </NavLink>
         ))}
       </nav>

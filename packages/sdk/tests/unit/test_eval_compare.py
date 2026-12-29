@@ -141,6 +141,19 @@ def test_search_for_a_column_order_gives_up():
     assert result.reason == "no match found before the limit on column orders to try"
 
 
+def test_documents_match_whatever_the_order_of_their_keys():
+    gold = [({"city": "Leeds", "size": {"w": Decimal("1.50"), "h": 2}},)]
+    assert same(gold, [({"size": {"h": 2.0, "w": 1.5}, "city": "Leeds "},)]).matched
+    assert not same(gold, [({"size": {"h": 2.0, "w": 1.6}, "city": "Leeds"},)]).matched
+    assert not same(gold, [({"city": "Leeds"},)]).matched
+
+
+def test_a_list_inside_a_document_keeps_its_order():
+    gold = [({"tags": ["vip", "new"]},)]
+    assert same(gold, [({"tags": ["vip", "new"]},)]).matched
+    assert not same(gold, [({"tags": ["new", "vip"]},)]).matched
+
+
 def test_the_reason_never_holds_a_value():
     reasons = [
         same([("Canada", 5)], [("Norway", 5)]).reason,

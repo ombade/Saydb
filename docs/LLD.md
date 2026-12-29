@@ -74,7 +74,7 @@ dbsay/
 │   └── reports/               # eval reports, phase reports
 ├── infra/
 │   ├── docker-compose.yml     # local databases (phase 0-2), full stack (phase 3)
-│   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, seed scripts
+│   ├── sample-data/           # Pagila, Sakila, synthetic scale schema, MongoDB shop, seed scripts
 │   └── deploy/                # Dockerfiles and deploy scripts (phase 4)
 ├── evals/
 │   ├── datasets/              # questions.jsonl per dataset
@@ -110,6 +110,13 @@ src/dbsay/
 ├── adapters/
 │   ├── base.py            # DatabaseAdapter protocol, Source, shared models
 │   ├── registry.py        # connection string -> adapter, through the egress guard
+│   ├── mongodb/           # needs the mongodb extra (section 22)
+│   │   ├── adapter.py     # MongoDBAdapter
+│   │   ├── inference.py   # documents -> field paths, types and presence
+│   │   ├── introspect.py  # collections, indexes and values
+│   │   ├── overlaps.py    # checks a guessed reference inside the server
+│   │   ├── values.py      # Extended JSON -> what pymongo sends
+│   │   └── privileges.py  # reads connectionStatus
 │   └── sql/
 │       ├── common.py      # run_read for either driver
 │       ├── postgres.py    # reads, value and overlap readers, PostgresAdapter
@@ -119,6 +126,7 @@ src/dbsay/
 │       └── privileges.py
 ├── security/
 │   ├── egress.py          # SSRF guard
+│   ├── egress_mongodb.py  # the same for MongoDB, which can name many servers
 │   ├── scrub.py           # error-message scrubber
 │   ├── untrusted.py       # wraps database content before it goes into a prompt
 │   └── crypto.py          # envelope encryption, KeyProvider protocol
@@ -130,6 +138,7 @@ src/dbsay/
 │   ├── fanout.py          # join fan-out detector
 │   ├── join_graph.py      # keys and join equalities the detector reasons over
 │   ├── writes.py          # rules for INSERT, UPDATE, DELETE and their previews
+│   ├── mongo_*.py         # the guard for MongoDB pipelines (section 22.1)
 │   └── rewrite.py         # limit injection, write-to-select conversion
 ├── llm/
 │   ├── base.py            # LLMClient protocol, Message, ToolSpec, LLMResponse
@@ -288,7 +297,7 @@ These are the seams. Everything above them is shared; everything below is swappa
 
 ```python
 class DatabaseAdapter(Protocol):
-    dialect: Dialect                              # "postgres", "mysql", later "mongodb"
+    dialect: Dialect                              # "postgres", "mysql" or "mongodb"
     writes_enabled: bool
 
     def check_connection(self) -> ConnectionInfo: ...
@@ -421,10 +430,10 @@ class TableRecord(BaseModel):
 class Relationship(BaseModel):
     source: TableRef; source_columns: list[str]
     target: TableRef; target_columns: list[str]
-    kind: Literal["declared", "inferred"]
+    kind: Literal["declared", "inferred", "embedded"]
     confidence: float                   # 1.0 for declared
     confirmed: bool | None              # user decision for inferred ones
-    cardinality: Literal["many_to_one", "one_to_one"]
+    cardinality: Literal["many_to_one", "one_to_one", "one_to_many"]
 
 class Chunk(BaseModel):
     id: str
@@ -514,7 +523,7 @@ Checkpoints: each table record is saved to the building version as soon as it is
 
 Background runs use `InProcessJobRunner` (`jobs/inprocess.py`): a thread pool, with each job's state and progress in the state store. A question asked before the first version is active gets `IngestionIncomplete` naming the job's progress (`ready_version()`).
 
-Introspection reads only tables the credential can select from. Partitions are left out, and foreign keys declared on every partition are reported on the partitioned table (Pagila's `payment` is built this way). Materialized views that were never populated are skipped, because reading one is an error.
+Introspection reads only tables the credential can select from. Partitions are left out, and foreign keys declared on its partitions, even on only some of them, are reported on the partitioned table (Pagila's `payment` is built this way). Materialized views that were never populated are skipped, because reading one is an error.
 
 ### 8.2 Structural hash
 
@@ -545,6 +554,11 @@ Run after all tables are introspected.
 5. Keep candidates with confidence ≥ 0.6. At most one target per column, and none when two targets tie. Store as `inferred` with `confirmed = None`.
 
 Cardinality: `many_to_one` unless the source column is unique, then `one_to_one`.
+
+MongoDB differs in these points:
+- The last name in a path counts: `items[].product_id` gives product, and `tag_ids[]` tag. The target key is `_id`, and only collections of the same database are looked at, because `$lookup` can't leave it.
+- An ObjectId or a DBRef whose name fits nothing (`reviews.userId` holds ids of customers) is compared with the other collections one by one, until one holds enough of the values. Score 0.9 × overlap ratio. ObjectIds are unique, so a match is evidence without a name; numbers and text are not, and are never compared this way. At most 2,000 such comparisons per ingestion.
+- Every sub-document and array of sub-documents becomes a link of kind `embedded` from the collection to itself (`_id` to `items[]`), `one_to_many` for arrays. Join paths and chunks skip them, since they need no join.
 
 ### 8.5 Description prompt
 
@@ -624,8 +638,8 @@ Every stage records a span in the trace: inputs (scrubbed), outputs, model, prom
 
 Details the sketch leaves out:
 
-- Spans are `rewrite`, `retrieve`, `completeness`, `generate`, `execute`, `refresh` and `result_checks`, in the order they ran. Span values are names, counts, flags and SQL only (`TraceValue`), cut to 4,000 characters. A failed span keeps the error's code, never its message. The trace is saved also when `ask()` raises, with the error code as the outcome.
-- With a `conversation_id`, history comes from the store (the last 10 turns; the rewrite reads 6). Only an `Answer` adds a turn, and the turn holds the standalone question, so a later rewrite doesn't have to resolve it again. Passing both `history` and `conversation_id` raises `ConfigError`.
+- Spans are `rewrite`, `retrieve`, `structure`, `completeness`, `generate`, `execute`, `refresh` and `result_checks`, in the order they ran. Span values are names, counts, flags and SQL only (`TraceValue`), cut to 4,000 characters. A failed span keeps the error's code, never its message. The trace is saved also when `ask()` raises, with the error code as the outcome.
+- With a `conversation_id`, history comes from the store (the last 10 turns; the rewrite reads 6). Only an `Answer` or a `SchemaAnswer` adds a turn, and the turn holds the standalone question, so a later rewrite doesn't have to resolve it again. Passing both `history` and `conversation_id` raises `ConfigError`.
 - Writes (ADR 0004): a pipeline built with a `WriteFlow` guards in `read_write` mode and the system prompt gets its "Changing data" section; without one, nothing about writes reaches the model and the guard refuses them. A write draft is not run: `propose` builds the preview and `ask()` returns a `WriteProposal`. `approve_write` and `execute_write` pass through to the flow. The guard context gets each table's primary key, which step 10 needs.
 - The refresh in 9.7 goes through a `SchemaRefresher` passed to the pipeline: `refresh(tables) -> Refreshed(catalog, retriever)`. It runs only for a missing table or column (`QueryFailed.missing_object`), at most once per question. Without a refresher the error is raised. The pipeline keeps the new catalog for later questions.
 
@@ -753,6 +767,16 @@ A partial list of known values never blocks; a value missing from it may exist. 
 
 The explanation comes from the `submit_sql` call, so no extra LLM call. Assumptions from completeness and generation are merged and de-duplicated. Glossary terms used are the ones the model cited and that exist.
 
+### 9.10 Questions about the structure
+
+"Give me an overview of the film table" needs no query. After retrieval, a standalone question with a word such as "table", "overview" or "connected" (`CUES` in `pipeline/structure.py`) goes to the small model with `structure.v1.md`. The reply is `{"about_structure": bool, "answer": str, "tables": [str], "follow_ups": [str]}`. If it isn't about the structure, the question goes on to completeness as before.
+
+- Only questions with such a word cost the extra call. None of the questions in `evals/datasets` has one, so their prompts, cost and scores are unchanged. The words are English: in another language the question stays a data question.
+- The model sees table names, kinds, row estimates, descriptions, column names, types and comments, and links. It never sees a column's values, also not those the generation prompt shows. Personal columns are marked as such. Tables the caller may not see, links to them and rejected links are left out.
+- The description is at most 3,000 tokens. Tables found by the search come first, then the largest: with their columns until 60% is used, then without them, then up to 200 by name, then a count of the rest. Sending the whole of Pagila used up the model's rate limit after five questions.
+- `ask()` returns a `SchemaAnswer`: the text, at most 12 tables and at most 3 questions to go on with. Table names the model made up are dropped. The dashboard draws the tables from the stored schema, so the boxes and links are never the model's.
+- The span is `structure`, the trace outcome `schema_answer`. The turn is added to the conversation with empty SQL, and the rewrite prompt says so, which is how "how many are there?" works after "what is in the film table?".
+
 ---
 
 ## 10. SQL guard
@@ -777,6 +801,8 @@ Order of checks. The first failure stops the check and returns a specific reason
 The SQL that runs is written out from the checked syntax tree, without comments, never the original text (ADR 0002).
 
 Output `GuardDecision(ok, reasons, guarded: GuardedQuery | None, rewritten_sql, tables, kind)`.
+
+MongoDB has a guard of its own, section 22.1.
 
 MySQL differs in these points:
 - The text is checked before parsing for `/*! ... */` and `/*M! ... */` (the server runs the first, the parser drops it), `/*+ ... */` hints (they can lift the time limit), `@` variables and `INTO`.
@@ -863,7 +889,7 @@ The idempotency key is checked by the compare-and-set on `approved -> executing`
 
 ### 11.4 Unknown outcomes and limits
 
-If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved. No stored id means it never got to COMMIT.
+If the process dies, the connection drops during COMMIT, or the result can't be stored, the request stays in `executing` and never runs again (`WriteOutcomeUnknown`). On Postgres, `txid_status(<stored id>)` says whether it was saved; for MongoDB see 22.5. No stored id means it never got to COMMIT.
 
 Known limits:
 - Ids are compared, not values. `set amount = amount * 2` uses the amount at execution time.
@@ -894,6 +920,8 @@ def resolve_and_check(dsn: str, cfg: EgressConfig) -> PinnedTarget:
 The connection then uses the pinned IP: psycopg `hostaddr=<ip>` with `host=<name>` kept for TLS verification and SNI. PyMySQL can't separate the two, so it gets a socket already connected to the checked IP, and `host=<name>`. DSN parameters such as `hostaddr`, `host`, `service` and `unix_socket` would replace the checked host, so only a short list of harmless parameters is accepted. This closes DNS rebinding (resolve once, connect to what you checked). TLS: `sslmode=verify-full` for Postgres when `require_tls`; PyMySQL with a real `ssl.SSLContext`. Don't pass it `ssl={"check_hostname": True}`: without a CA in the dict, PyMySQL 1.2.4 turns certificate checks off.
 
 Every adapter connection goes through this, including ingestion and writes. Tests cover: 127.0.0.1, ::1, 10/8, 172.16/12, 192.168/16, 169.254.169.254, 100.64/10, `::ffff:10.0.0.1`, decimal and octal IP forms in the DSN, a hostname that resolves to a private address, and an allowed CIDR exception.
+
+MongoDB (`security/egress_mongodb.py`). A string can name several servers, `mongodb+srv` reads them from DNS, and the driver discovers more by itself. So the driver never gets the string. Every server is resolved and checked first, and one private address refuses the whole string. Servers from an SRV record must be under the name's own domain. The driver is then given one checked IP with `directConnection=true`, which turns discovery off. Each server says its own role (`hello`): reads take a secondary if there is one, writes the primary. If no listed server is the primary, the one they name is checked too. pymongo can't connect to an IP and verify another name, so its TLS context is wrapped to do that; if the private attribute this needs is ever renamed, connections fail instead of going unverified. Options are an allowlist; logins other than SCRAM are refused, because the AWS and OIDC ones open connections of their own.
 
 ### 12.2 Error scrubber (`security/scrub.py`)
 
@@ -965,7 +993,7 @@ create table invites (id uuid primary key, tenant_id uuid not null references te
                       created_at timestamptz, expires_at timestamptz not null,
                       accepted_by uuid, accepted_at timestamptz);  -- ADR 0007
 create table connections (id uuid primary key, tenant_id uuid not null references tenants,
-                          name text not null, dialect text not null,
+                          name text not null, dialect text not null,  -- postgres, mysql or mongodb
                           read_dsn_enc bytea not null, write_dsn_enc bytea,
                           privilege_report jsonb, status text not null,
                           write_policy text not null default 'self_confirmation',
@@ -1009,6 +1037,17 @@ create table traces (id uuid primary key, tenant_id uuid not null, created_at ti
 create table usage_daily (tenant_id uuid not null, day date not null, questions int not null default 0,
                           llm_calls int not null default 0, tokens bigint not null default 0,
                           primary key (tenant_id, day));
+create table sql_history (id bigint primary key, tenant_id uuid not null, user_id uuid not null,
+                          connection_id uuid not null references connections, sql text not null,
+                          outcome text not null, row_count int, elapsed_ms int, ran_at timestamptz not null);
+create table saved_queries (id uuid primary key, tenant_id uuid not null, user_id uuid not null,
+                            connection_id uuid not null references connections, name text not null,
+                            sql text not null, created_at timestamptz not null, updated_at timestamptz not null);
+create table dashboards (id uuid primary key, tenant_id uuid not null, owner_id uuid not null,
+  connection_id uuid not null references connections on delete cascade, title text not null,
+  request text not null default '', shared boolean not null default false, range jsonb not null,
+  charts jsonb not null, version int not null default 1, created_at timestamptz, updated_at timestamptz,
+  foreign key (tenant_id, owner_id) references memberships on delete cascade);
 ```
 
 RLS pattern, applied to every tenant table:
@@ -1030,6 +1069,9 @@ As built (P3-02, migration `apps/api/src/dbsay_api/migrations/versions/0001_plat
 - `users` has no policy: a person exists before any tenant, and sign-in finds them by GitHub id. `memberships` is visible to its tenant and to its user (`user_id = app_user()`), so a person can list their tenants; it is writable only within the tenant. `tenants` is matched on `id`.
 - Store tables use text ids and connection ids, as the SDK makes them, with no foreign key to `connections`; deleting a connection deletes its store rows in code. Every key and unique index of a store table starts with `tenant_id`, because SDK ids are only unique within a tenant and a collision would reveal another tenant's id. `chunks.embedding` is an unsized `vector`, since the embedding model is a setting. `schema_versions.seq` orders versions, as the clock can repeat.
 - Store tables keep the SDK record as `jsonb` beside the queried columns, like the SQLite store: `db_tables` (`ref`, `struct_hash`, `record`), `relationships`, `ingestion_jobs`, `glossary_terms`, `verified_queries`, `messages` (conversation turns), `traces`. `chunks` is keyed by `(schema_version_id, id)` with the SDK's chunk id, and has a `model` column so vectors can be reused. `audit_log` has `subject` for the write request id.
+- `conversations` has `title` and `last_active_at`, and `conversation_turns` (`conversation_id` with `on delete cascade`, `record` jsonb) holds what a person sees of a thread (migration `0003_threads.py`, section 15). The migration copies older threads from `messages`, with the standalone question in place of the original one and no trace id.
+- `sql_history` and `saved_queries` (migration 0004, section 15.2) belong to one person. Their policy checks `user_id = app_user()` as well as the tenant, so another member finds nothing even if a query forgets the condition. A foreign key to `memberships` deletes them when the person leaves the workspace, and one to `connections` when the connection is removed.
+- `dashboards` (migration 0005, section 15.3): the policy shows a person their own and the shared ones of the tenant. `charts` holds SQL and settings, never rows.
 - An integration test fails if any table with a `tenant_id` column lacks a forced policy.
 
 Vector search query:
@@ -1052,18 +1094,20 @@ FastAPI app in `apps/api`. Versioned under `/v1`. JSON errors use one shape:
 {"error": {"code": "guard_rejected", "message": "human readable", "details": {}, "trace_id": "..."}}
 ```
 
-SDK errors keep their code and message; a hint goes in `details.hint`. Status codes: 422 for `guard_rejected`, `query_failed`, `egress_blocked`, `insecure_credentials`, `config_invalid`; 409 for `ingestion_incomplete`, `writes_disabled`, `write_conflict`, `write_outcome_unknown`; 410 `approval_expired`; 403 `permission_denied`; 404 `not_found`; 429 `budget_exceeded`; 502 `connection_failed`, `generation_failed`; 503 `llm_unavailable`; 504 `query_timeout`; 500 `decryption_failed`, `state_store_failed`. Codes that exist only in the API: `invalid_request` (422, field names only, never the input), `unauthenticated` (401), `rate_limited` (429), `request_too_large` (413, over `DBSAY_API_MAX_BODY_BYTES`, 64 KB by default), `not_ready` (503 from `/readyz`), `internal_error` (500, fixed message). Unexpected exceptions are caught by an ASGI middleware that logs the type and path only, because Starlette's catch-all handler re-raises and the server would log the text. Every response has an `X-Request-ID`: the caller's if it is 1 to 64 characters of `[A-Za-z0-9._-]`, otherwise a new uuid7. Middleware is plain ASGI, since `BaseHTTPMiddleware` buffers the `/ask` stream.
+SDK errors keep their code and message; a hint goes in `details.hint`, and for typed SQL the guard check that refused it in `details.rule`. Status codes: 422 for `guard_rejected`, `query_failed`, `egress_blocked`, `insecure_credentials`, `config_invalid`; 409 for `ingestion_incomplete`, `writes_disabled`, `write_conflict`, `write_outcome_unknown`; 410 `approval_expired`; 403 `permission_denied`; 404 `not_found`; 429 `budget_exceeded`; 502 `connection_failed`, `generation_failed`; 503 `llm_unavailable`; 504 `query_timeout`; 500 `decryption_failed`, `state_store_failed`. Codes that exist only in the API: `invalid_request` (422, field names only, never the input), `unauthenticated` (401), `rate_limited` (429), `request_too_large` (413, over `DBSAY_API_MAX_BODY_BYTES`, 64 KB by default), `not_ready` (503 from `/readyz`), `internal_error` (500, fixed message). Unexpected exceptions are caught by an ASGI middleware that logs the type and path only, because Starlette's catch-all handler re-raises and the server would log the text. Every response has an `X-Request-ID`: the caller's if it is 1 to 64 characters of `[A-Za-z0-9._-]`, otherwise a new uuid7. Middleware is plain ASGI, since `BaseHTTPMiddleware` buffers the `/ask` stream.
 
 | Method | Path | Purpose | Role |
 | --- | --- | --- | --- |
 | GET | `/healthz` | liveness | public |
-| GET | `/readyz` | DB, Redis, model loaded | public |
+| GET | `/readyz` | each part the process was set up with: `platform_db` (`select 1`), `redis` (ping), `embedding_model` (loads and embeds once, which also warms the shared embedder); 503 `not_ready` naming the failing ones | public |
 | GET | `/v1/auth/github/start` | redirect to GitHub, sets the `state` cookie | public |
 | GET | `/v1/auth/github/callback` | check `state`, exchange the code, create user and tenant on first sign-in, set the session cookie | public |
 | POST | `/v1/auth/logout` | clear the session cookie | public |
 | POST | `/v1/auth/tenant` | switch the session to another tenant the user belongs to | any |
 | POST | `/v1/auth/test-login` | sign in without GitHub; only with `DBSAY_API_TEST_LOGIN=true`, never in production | public |
 | GET | `/v1/me` | current user and memberships | any |
+| GET | `/v1/info` | `{mode, connect_own_database, sample_name, try_these}` for the web app before sign-in (P4-01a) | public |
+| POST | `/v1/demo/sample` | demo mode only: connect the workspace to the sample database and start reading it (201), or return the sample connection it has (200). Limited per address per day | admin |
 | GET/PATCH/DELETE | `/v1/members`, `/v1/members/{user_id}` | list members (name, role, joined); `{role}` changes a role; DELETE removes a member and their table grants. The last admin can't be demoted or removed (422). Audited as `member.role_changed` and `member.removed` (ADR 0007) | admin |
 | GET/POST/DELETE | `/v1/invites`, `/v1/invites/{id}` | open invites; POST `{role}` returns the token `<tenant_id>.<secret>` once; DELETE withdraws one. Audited as `member.invited`, `member.invite_withdrawn` | admin |
 | POST | `/v1/invites/accept` | `{token}`: join with the invite's role and switch the session there. Wrong, used or expired tokens all get 404; a member gets 409 and the invite stays open. Audited as `member.joined` | any |
@@ -1079,7 +1123,13 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | PATCH | `/v1/connections/{id}/tables/{table}` | `{description?, pii?: {column: none\|likely\|confirmed}}`, table as `schema.name`. Edits the active version in place and indexes the table again; a column marked personal loses its values. 409 while a refresh runs, since it would undo the edit | admin |
 | PATCH | `/v1/connections/{id}/relationships/{rid}` | `{confirmed}` on an inferred relationship (`invalid_request` for a declared one). `rid` is a hash of both ends, the same in every version | admin |
 | POST | `/v1/connections/{id}/ask` | ask a question, server-sent events | any |
-| GET | `/v1/conversations/{id}` | history: standalone questions and their SQL, never rows | owner |
+| GET | `/v1/connections/{id}/conversations?search=&cursor=&limit=` | the caller's own threads on this connection, latest activity first: `{conversations: [{id, connection_id, title, created_at, last_active_at}], next_cursor}`. `limit` 1 to 100, 30 by default; `search` is part of a title, case ignored; a cursor the API didn't make gets 422. Threads with no turn yet are left out | any, own threads only |
+| GET | `/v1/conversations/{id}` | the thread with its latest 200 turns, oldest first, never rows: the list's fields plus `truncated` and `turns: [{id, created_at, question, standalone_question, outcome, sql, clarifying_question, options, reason, write_request_id, text, tables, trace_id}]`. `outcome` is `answer`, `schema_answer` (its follow-ups are in `options`), `clarification`, `refusal` or `write_proposal` | owner |
+| PATCH | `/v1/conversations/{id}` | `{title}`, 1 to 200 characters. Doesn't count as activity | owner |
+| DELETE | `/v1/conversations/{id}` | delete the thread, its turns and its messages (204). Traces and write requests stay | owner |
+| POST | `/v1/connections/{id}/sql` | run one read-only statement `{sql}` the caller typed: `{columns, rows, truncated, sql, elapsed_ms, warnings}` (15.2) | any |
+| GET/DELETE | `/v1/connections/{id}/sql/history?before=&limit=`, `.../history/{entry_id}` | the caller's own runs, newest first, 50 a page: `{id, sql, outcome, row_count, elapsed_ms, ran_at}`; DELETE clears them all, or one. Someone else's entry is 404 | the person |
+| GET/POST/PATCH/DELETE | `/v1/connections/{id}/sql/saved`, `.../saved/{query_id}` | the caller's own saved queries `{id, name, sql, created_at, updated_at}`. POST `{name, sql}`, PATCH `{name}`. A name already used (case ignored) gets 409 `already_exists`. Someone else's query is 404 | the person |
 | GET/POST/PATCH/DELETE | `/v1/connections/{id}/glossary`, `.../glossary/{term}` | glossary terms, named by term (case ignored). A name already used gets 409 `already_exists`, on create and on rename; a SQL hint that doesn't parse gets 422. An analyst reads only terms whose hint names visible tables, the rule retrieval uses, so a hint with no table name is hidden from analysts. Audited as `glossary.term_saved` and `glossary.term_removed` | admin edits, analyst reads |
 | GET/POST/DELETE | `/v1/connections/{id}/verified-queries` | verified queries. POST takes `{question, sql}` (source `seed`) or `{trace_id}` to promote an answer its asker marked right (source `user_feedback`). The SQL must pass the guard as a read on today's schema; the tables come from the guard. Audited as `verified_query.saved` and `verified_query.removed` | admin |
 | POST | `/v1/feedback` | `{trace_id, correct}` on the caller's own answer; giving it again replaces it. Another member's trace is 404 | the asker |
@@ -1090,16 +1140,25 @@ SDK errors keep their code and message; a hint goes in `details.hint`. Status co
 | GET | `/v1/traces/{id}`, `/v1/traces?connection_id=` | one trace, or the latest summaries on a connection (newest first, up to 100). Someone else's trace is 404 | admin, or the asker for their own |
 | GET/PUT | `/v1/connections/{id}/permissions` | GET: every member with their tables (None for admins, who see all). PUT `{user_id, tables}` replaces one member's list; each table must be in the current schema. An analyst sees no table until granted. Questions pass the list to the SDK as `allowed_tables`, which retrieval, tools, glossary hints and the guard all honour. Audited as `permissions.changed` | admin |
 | GET | `/v1/usage?days=30` | today's questions, model calls and tokens, the daily limits and what is left, and one row per day with any use | admin |
-| GET | `/v1/audit?action=&subject=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, `member.invited`, `member.invite_withdrawn`, `member.joined`, `member.role_changed`, `member.removed`, and for writes the state the request moved to, with the request id as subject | admin |
+| POST | `/v1/connections/{id}/dashboards/plan` | a form with at most five questions, or a dashboard plan (15.3) | member |
+| GET, POST | `/v1/dashboards` | list own and shared; create a private one | member |
+| GET, PUT, DELETE | `/v1/dashboards/{id}` | read; save with `version`; delete | maker; shared: read for members, change for admins |
+| PUT | `/v1/dashboards/{id}/sharing` | share with the workspace, or stop | maker |
+| POST | `/v1/dashboards/{id}/copy` | a private copy | whoever can read it |
+| POST | `/v1/dashboards/{id}/edit` | changes to the charts from a request in words, not saved | whoever can change it |
+| POST | `/v1/dashboards/{id}/charts/{chart_id}/run`, `.../rows` | one chart's data, or the rows behind it, with filters | whoever can read it, with their own table permissions |
+| GET | `/v1/audit?action=&subject=&actor=&before=` | audit events, newest first, 50 a page; `before` is the last id of the previous page. Actions: `connection.created`, `connection.deleted`, `ingestion.started`, `permissions.changed`, `schema.table_edited`, `schema.relationship_decided`, `glossary.term_saved`, `glossary.term_removed`, `verified_query.saved`, `verified_query.removed`, `sql.run`, `dashboard.run`, `dashboard.shared`, `dashboard.unshared`, `dashboard.deleted`, `member.invited`, `member.invite_withdrawn`, `member.joined`, `member.role_changed`, `member.removed`, and for writes the state the request moved to, with the request id as subject | admin |
 
 SSE events for `/ask`, in order, each `event: <name>` with JSON data:
-`started {trace_id, conversation_id}`, `rewritten {standalone}`, `retrieved {tables}`, `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `refusal {reason}` (ends), `write_proposal {...}` (ends), `done {assumptions, glossary_terms}`, `error {code, message, hint}` (ends).
+`started {trace_id, conversation_id}`, `rewritten {standalone}`, `retrieved {tables}`, `schema_answer {text, tables, follow_ups, ...}` (ends, 9.10), `clarification {...}` (ends), `sql {sql, explanation}`, `rows {columns, rows, truncated}`, `warnings [...]`, `refusal {reason}` (ends), `write_proposal {...}` (ends), `done {assumptions, glossary_terms}`, `error {code, message, hint}` (ends).
 
 The body is `{question, conversation_id?, timezone}`; without `conversation_id` a new conversation starts. Failures before the question runs (unknown connection, no schema yet, no model, someone else's conversation) are JSON errors, not events. The SDK reports stages through `on_step`, a listener on the trace recorder; the API maps `rewrite`, `retrieve` and `generate` spans to events and names the trace in advance (`trace_id`). The question runs on its own thread. A comment line goes out every 15 s, and the stream ends with `query_timeout` after 180 s. If the client leaves, the stream stops and the question finishes in the background, with its trace saved. The executor reads `ConnectionInfo` from what was stored when the connection was created, so a question costs no extra round trip to the executor.
 
+Threads (W-03): a thread belongs to the person who started it. Anyone else gets 404, admins included, in the same words as for an unknown id. The title is the first question on one line, cut at a word to 80 characters. Two tables hold a thread. `messages` is what the model reads: the SDK writes it, for answers and schema answers only (9.1), so follow-ups are rewritten exactly as before. `conversation_turns` is what the person sees: the API adds a row for every outcome, before the stream's last events, with the question as typed and the standalone one. A question that ends in `error` adds no turn; its trace is saved. A clarification with reason `logical_warning` is kept without its options, because those are values sampled from the column, which stay only with the schema so that marking a column personal removes them. If a thread is deleted while a question runs, the turn is dropped and the message the SDK wrote is removed. A failure to save a turn is logged and doesn't change the answer.
+
 Auth (ADR 0005): the API runs GitHub sign-in itself (`GET /v1/auth/github/start`, `GET /v1/auth/github/callback`, `POST /v1/auth/logout`, `POST /v1/auth/tenant`) and sets a short-lived HS256 JWT with `sub`, `tenant_id`, `role` in an httpOnly, `SameSite=Lax` cookie (`Secure` outside local development). A bearer header with the same token is accepted for scripts and tests. Requests that change something need `X-Requested-With: dbsay`. A FastAPI dependency verifies the token, loads the membership, and opens the tenant-scoped transaction. The dashboard reaches the API on its own origin under `/api` (Vite proxy, compose `web`, Vercel rewrite), so it needs no CORS.
 
-Rate limits: per user and per IP with a token bucket in Redis (in memory in demo mode). Tenant daily budget checked before `/ask`. Both buckets apply to `/ask` only, before any lookup. Capacity equals the per-minute rate (`DBSAY_API_QUESTIONS_PER_MINUTE_USER`, 20; `..._ADDRESS`, 60). The Redis bucket is a Lua script, so take-and-refill is atomic across API processes. A refusal is `rate_limited` (429) with a `Retry-After` header. The address is hashed before it becomes a key; behind a proxy, uvicorn needs `--proxy-headers` and `--forwarded-allow-ips` for the address to be the client's.
+Rate limits: per user and per IP with a token bucket in Redis (in memory in demo mode). Tenant daily budget checked before `/ask`. Both buckets apply to `/ask`, before any lookup; typed SQL has two of its own (15.2). Capacity equals the per-minute rate (`DBSAY_API_QUESTIONS_PER_MINUTE_USER`, 20; `..._ADDRESS`, 60). The Redis bucket is a Lua script, so take-and-refill is atomic across API processes. A refusal is `rate_limited` (429) with a `Retry-After` header. The address is hashed before it becomes a key; behind a proxy, uvicorn needs `--proxy-headers` and `--forwarded-allow-ips` for the address to be the client's.
 
 ### 15.1 Phase 3 process layout
 
@@ -1133,6 +1192,51 @@ The executor (`dbsay_api.worker.executor`, `remote`, `snapshot`, `wire`):
 - Writes: before COMMIT the executor pushes the transaction id to `dbsay:write:<handshake>:transaction` and waits up to 30 s on `dbsay:write:<handshake>:go`. The API passes the id to the write flow's `before_commit`, then answers `commit`; if that raises, it answers `stop` and the executor rolls back. A timeout after `commit` was sent raises `WriteOutcomeUnknown`.
 - Without `DBSAY_API_REDIS_URL` the API opens connections itself (`LocalOpener`), with the master key and the same egress settings (`DBSAY_API_EGRESS_ALLOW_CIDRS`, `DBSAY_API_EGRESS_REQUIRE_TLS`). That is for one-process setups only.
 
+### 15.2 Typed SQL (the SQL editor)
+
+`POST /v1/connections/{id}/sql` runs one statement a person typed (`connections/sql_editor.py`). No model is called, and it works when none is configured.
+
+1. Rate limits, before any lookup.
+2. The guard, always with mode `read_only`, on the active schema with the caller's tables as `allowed_tables` and with the keys for the fan-out check. Apart from the mode this is the context a question gets, so a read gets the same verdict in both places.
+3. The guard's rewritten SQL runs with the read credential through `run_read`, with the row cap (1,000) and time limit (15 s) of `ExecutionConfig`. If the client goes away the statement is not cancelled; it finishes or meets the time limit. With the executor, the message carries this same context, so its second check applies the caller's tables too.
+4. The result checks of 9.8 come back as `warnings`. None of them holds the result back here, `blocking` or not: the person wrote the query and can read it.
+
+A refusal is 422 `guard_rejected` with the guard's reason as the message, `details.rule` and `details.hint`. Anything that writes is refused, with a hint that changes go through Ask, where they are previewed and approved. The fan-out check refuses here as it does for questions, known false alarms included (10.1). A statement with a NUL character is `invalid_request`, because the Postgres driver would cut it there. A missing table or column at run time doesn't start a schema refresh as a question does; the hint says to refresh.
+
+Limits: `DBSAY_API_SQL_PER_MINUTE_USER` (30) and `DBSAY_API_SQL_PER_MINUTE_ADDRESS` (90), token buckets separate from the ones for questions. They are higher than those (20 and 60) because people run a statement several times while writing it, and a run costs no model call. The daily question budget and `usage_daily` are untouched. Demo mode adds `DBSAY_API_DEMO_SQL_PER_DAY_ADDRESS` (200).
+
+What is kept, and where:
+
+- **Audit log**: `sql.run` with the connection as subject, for every statement that reached the guard. `details` has the outcome (`ok`, `refused` or the error code) and, when refused, the rule; otherwise the tables, row count, truncation, time and guard version. The SQL is left out, with or without its literals, and so is a hash of it. Typed statements hold personal values (`where email = '...'`), every admin reads the audit log, and nothing can be deleted from it; a hash of a short statement can be matched by guessing the value. Write requests do keep their SQL, because an approver has to see it. If the entry can't be written, the request fails and no rows are shown.
+- **Logs and traces**: nothing. Typed SQL makes no trace, since traces are for questions and admins can read them.
+- **History** (`sql_history`): the statement as typed, its outcome, row count and time, never rows. Only statements the guard let through are added, so a pasted `alter role ... password '...'` isn't kept. The last 200 per person and connection stay; adding one deletes older ones. The person can delete one or all.
+- **Saved queries** (`saved_queries`): the statement as typed, up to 20 KB, not checked when saved because it may be unfinished. Up to 200 per person and connection.
+
+Both tables hold values people typed, readable only by that person through the API (14.2).
+
+### 15.3 Dashboards (W-07, ADR 0010)
+
+**Planning** (`dbsay/dashboards/planner.py`, `POST /v1/connections/{id}/dashboards/plan`). The body has the request, the answers so far and `skip_questions`. The reply is one of:
+
+- `form`: 1 to 5 questions, each with 2 to 6 options, a suggested option and, for an unclear business word, the `term` it would define. The limit is in the Pydantic model and the planner cuts a longer list. Returned at most once: a request with answers or `skip_questions` always gets a plan.
+- `plan`: title, up to 8 charts, `left_out` (title and reason), assumptions and the date range.
+
+Both prompts get what a question gets (tables from retrieval, glossary, wrapped as untrusted), never rows. Each planned chart is checked: the guard with the caller's tables, then its columns against the output of its SQL. Charts that fail go back to the model once, with the reasons; those that fail again are listed in `left_out`. A plan counts as one question against the rate limits and the daily budget, and its model calls and tokens are recorded through a trace. A plan has its own deadline of 90 s, because it writes up to eight queries.
+
+**A chart** (`ChartSpec`): `id`, `title`, `kind` (`number`, `line`, `area`, `bar`, `pie`, `donut`, `heatmap`, `scatter`, `table`), `sql`, `x`, `y` (one or more output columns), `series`, `date_column` (a base column, `schema.table.column`), `format` (`number`, `money`, `percent`), `width` (3 to 12 of 12 columns) `height` (1 to 3) and `colour` (1 to 8, the palette colour of the first series; the others follow in palette order, so neighbours stay easy to tell apart). The order in the list is the order on the page, so there are no coordinates to keep free of overlaps, and a narrow screen shows the same order in one column.
+
+**Narrowing a chart** (`dbsay/dashboards/narrow.py`). A filter is a base column with a list of values, or a date range on the chart's `date_column`. The statement is parsed, and in every SELECT that reads the filter's table directly a condition is added to `WHERE`. A SELECT that doesn't read it is followed along declared single-column foreign keys (`routes.py`, at most 5 steps, crossing a pairing table such as `film_category` only as the last step), and gets `film_id IN (SELECT ...)`, which can't multiply rows. That happens only when there is exactly one way there; a direct key beats every detour, and tables the viewer can't read count when looking for a second way (ADR 0011). Date ranges never follow links. A date range on the optional side of a `LEFT JOIN ... ON` goes into the `ON` instead, so a category without sales in the period still shows with zero. The condition is built from sqlglot nodes, with values as typed literals, and the result goes through the guard like any other statement. No filter value is ever joined into text. A chart is reported as not narrowed when it neither reads the table nor has one way to it, when only some branches of a `UNION` do, or when it has a recursive CTE.
+
+Which column a click filters on is worked out from the SQL, not taken from the model: an output column that is a plain base column filters by value, one that is `date_trunc(unit, column)` filters by that span of time, and anything else can't be clicked. The rows behind a value are the chart's own `FROM`, joins and `WHERE` with the aggregation taken off, at most 100, and only for a chart that is one plain SELECT.
+
+**Running** (`POST /v1/dashboards/{id}/charts/{chart_id}/run`, and `.../rows`). Always on opening and on Refresh, by the browser, three at a time. Same path as typed SQL (15.2): guard with the viewer's tables, read credential, row cap, time limit, result checks. Audited as `dashboard.run` with the dashboard, chart, tables and outcome, never the SQL or filter values. Rate limits of their own, `DBSAY_API_CHARTS_PER_MINUTE_USER` (120) and `_ADDRESS` (360), because opening one dashboard runs eight. No model call.
+
+**Editing in words** (`POST /v1/dashboards/{id}/edit`): the model gets the request and the current charts (titles, kinds and SQL) and returns charts to add, replace or remove, checked like a plan. The reply is a proposal; the browser applies and saves it, so Undo works the same as for changes by hand. Counts as one question.
+
+**Storage** (migration 0005): `dashboards` with owner, connection, title, `shared`, the date range and the charts as `jsonb`, and `version`. No rows are stored. The row policy shows a person their own dashboards and the shared ones of the workspace; an admin doesn't see private ones of others. The API checks who may change one: the maker, or an admin when it is shared. Only the maker changes `shared`. A save names the `version` it started from, and a stale one gets 409 `conflict`. Deleting the connection, or removing the maker from the workspace, deletes them. At most 24 charts each and 100 dashboards per person and connection.
+
+Routes: `GET` and `POST /v1/dashboards`, `GET`, `PUT` and `DELETE /v1/dashboards/{id}`, `PUT .../sharing`, `POST .../copy`.
+
 ---
 
 ## 16. Frontend (phase 3)
@@ -1142,18 +1246,20 @@ Pages (React Router, ADR 0005):
 | Route | What it shows |
 | --- | --- |
 | `/login` | GitHub sign-in |
-| `/` | connections list, "connect a database" |
+| `/` | signed out: the public index page; signed in: a question box, first steps, connections |
 | `/connections/new` | form with dialect, read DSN, optional write DSN, test button showing the privilege report and the fix script when needed |
-| `/c/[id]` | ask screen: conversation, streaming steps (rewritten question, tables used, SQL with explanation, results table, warnings), clarification chips, thumbs up/down, "show trace" |
-| `/c/[id]/schema` | tables with descriptions (editable), PII flags, inferred relationships to confirm or remove, ingestion progress, refresh button |
+| `/c/[id]` | ask screen: conversation, streaming steps (rewritten question, tables used, SQL with explanation, results table, warnings), clarification chips, answers about the tables with a small diagram, thumbs up/down, "show trace" |
+| `/c/[id]/sql` | SQL editor: tables to insert, saved queries, history, results |
+| `/dashboards`, `/dashboards/[id]` | the caller's and shared dashboards; one dashboard with its charts |
+| `/c/[id]/schema` | figures, then a list or a diagram of the tables (`?view=`, `?table=`), with descriptions (editable), PII flags, inferred relationships to confirm or remove, ingestion progress, refresh button |
 | `/c/[id]/glossary` | terms and verified queries |
 | `/approvals` | pending writes with SQL, count, sample rows, cascades, triggers, countdown to expiry, approve/reject |
-| `/settings/members` | members, roles, table permissions |
+| `/settings/members` | members, roles, invites, table permissions per analyst |
 | `/usage` | questions and tokens today, budget left |
 | `/audit` | audit log, newest first, filtered by action |
 | `/join` | accept an invite link |
 
-Scaffold (P3-17): `apps/web`, pnpm 10 through corepack, Node 20.19+. Typed client: `openapi-fetch` over types generated by `openapi-typescript` from `build/openapi.json`, which `scripts/export_openapi.py` writes from the routes without a server; `make web-api-check` fails if the committed `src/api/schema.ts` is behind. The client adds `X-Requested-With: dbsay` to every unsafe method; `ApiError` carries `code`, `hint` and `trace_id`. `/v1/me` answering 401 means signed out, and `RequireSignIn` sends the browser to `/login`. A test sign-in form is built in only with `VITE_TEST_LOGIN=true`. `make web-dev` runs Vite on :5173, proxying `/api` to the compose api on :58000. Versions are the newest that run on Node 20 (React Router 7, Vitest 4, jsdom 27, TypeScript 5.9).
+Scaffold (P3-17): `apps/web`, pnpm 10 through corepack, Node 20.19+. Typed client: `openapi-fetch` over types generated by `openapi-typescript` from `build/openapi.json`, which `scripts/export_openapi.py` writes from the routes without a server; `make web-api-check` fails if the committed `src/api/schema.ts` is behind. The client adds `X-Requested-With: dbsay` to every unsafe method; `ApiError` carries `code`, `hint`, `rule` and `trace_id`. `/v1/me` answering 401 means signed out, and `RequireSignIn` sends the browser to `/login`. A test sign-in form is built in only with `VITE_TEST_LOGIN=true`. `make web-dev` runs Vite on :5173, proxying `/api` to the compose api on :58000. Versions are the newest that run on Node 20 (React Router 7, Vitest 4, jsdom 27, TypeScript 5.9).
 
 Ask page (P3-19): `/c/:id` reads the `/ask` stream with `fetch` and a `TextDecoderStream`, parsing events into one turn per question (`src/ask/turns.ts`). The browser's IANA timezone goes in each request; the API answers 422 for a name it doesn't know. Stop aborts the fetch; the question still finishes on the server and its trace is kept. `/traces/:id` shows the trace's steps and feedback.
 
@@ -1161,11 +1267,19 @@ Schema and glossary pages (P3-20): `/c/:id/schema` lists the tables (description
 
 Approvals, members, usage and audit pages (P3-21b): `/approvals` lists write requests (waiting, approved, all) with the SQL, affected rows, sample rows, cascades, triggers and a countdown to expiry; the buttons follow the API's rules (under `second_person` the requester sees no Approve), and Run sends one `Idempotency-Key` per card so a retry is recognised. `/settings/members` lists members with a role picker and remove, creates invite links (`/join#<token>`, ADR 0007) and lists open ones, and grants tables to analysts per connection. `/join` is outside the sign-in guard: it keeps the token in `sessionStorage` while the person signs in, and joining needs a click. `/usage` shows today against the limits and the last 30 days; `/audit` pages through the audit log with an action filter, naming members. Feature folders: `src/ask`, `src/connections`, `src/writes`, `src/members`.
 
-End-to-end runs without model calls: with `DBSAY_API_LLM_REPLAY_FILE` set (refused in production), the API's model is `ReplayLLMClient`, which answers each question listed in the file with its SQL or its clarification and refuses the rest. `make e2e-up` starts the compose stack that way with test sign-in on.
+End-to-end runs without model calls: with `DBSAY_API_LLM_REPLAY_FILE` set (refused in production), the API's model is `ReplayLLMClient`, which answers each question listed in the file with its SQL, its clarification or its answer about the structure, and refuses the rest. `make e2e-up` starts the compose stack that way with test sign-in on.
+
+Look and frame (W-01, W-02): colours are CSS variables in `src/index.css`, dark by default. `public/theme.js` sets `data-theme` from `localStorage` before the first paint; it is a file because the content security policy refuses inline scripts, and fonts are never inlined as `data:` URLs for the same reason. `src/components/ui` holds shared parts, `src/shell` the sidebar (icons, opens over the page on hover or focus, can be pinned), the top bar with the connection switcher, and the phone drawer. `src/play` holds the mascot, the card glow and the confetti; all of it stops under `prefers-reduced-motion`, and none of it is used on approvals. `/` has a question box that opens the chosen connection with the question in the router state, which the Ask page asks once and clears, so a reload doesn't ask again. Ctrl+K opens the command menu (`CommandMenu.tsx`, `commands.ts`): it searches what the browser has already loaded or can list with one call, and what was typed can be sent to Ask the same way. It doesn't open over another dialog.
+
+Threads and SQL (W-04, W-06): the open thread is in the address, `/c/:id?thread=<id>`. A new conversation gets its id from the `started` event and stays mounted, so its stream isn't lost; opening a thread from the list or after a reload reads the stored turns, which have no rows, and "Run again" sends an answer's SQL to `POST .../sql`. `/c/:id/sql` is CodeMirror 6, loaded only when opened, with completion from the schema. Its unsaved text lives in the query cache, which signing out clears, not in browser storage. Stop ends the wait, not the query, which the time limit ends. The results table sorts the loaded rows and downloads them as CSV, made in the browser; text that a spreadsheet would run as a formula gets a leading apostrophe.
+
+Dashboards (W-09): `src/charts` draws the nine kinds as SVG on our own scales, with no chart library. `fit.ts` decides which kinds a result can be and turns one into another; `highlight.ts` writes the sentence under a title from the rows, in the browser, so no model sees them. `src/dashboards/builder` is the way from request to form to plan, and nothing runs before Build. `src/dashboards/page` is an open dashboard on a 12-column grid. Its changes go into a draft with undo, saved a moment later with the version they started from; a 409 `conflict` offers to load the newer one. A clicked value is sent as a filter with every other chart, and a chart whose `narrowed_by` leaves it out says so on its card (ADR 0010). Rows live only in the query cache. The PDF is the browser's print with its own styles; a picture is the chart's SVG drawn on a canvas.
+
+Index page and schema (W-10, W-11, W-16): `RequireSignIn` shows the index page at `/` to someone signed out. Its answers and chart figures are recorded in `src/home`, so it asks the API only for its mode. The Schema tab draws the stored schema in SVG (`src/schema`): `graph.ts` places the boxes with a force layout that has no randomness, so a schema always looks the same. Links an admin removed aren't drawn, and the API already leaves out tables the viewer may not read.
 
 State: TanStack Query for server data, URL for view state. SSE through `fetch` with a stream reader, which sends the session cookie and the `X-Requested-With` header. Results table virtualised for up to 1,000 rows. Errors show the `message` from the API and the trace id.
 
-Demo extras (phase 4): a banner explaining it's a demo, a "try these" list of sample questions, and a "waking up" state when `/readyz` is slow.
+Demo extras (phase 4): a "try these" list of sample questions, and a "waking up" state when `/readyz` is slow.
 
 ---
 
@@ -1231,13 +1345,14 @@ Datasets:
 - `pagila` (Postgres): 60 questions. 15 single-table, 15 joins, 12 aggregate/window, 8 glossary-dependent, 6 incomplete (expect clarification), 4 complete-but-tricky (should NOT ask).
 - `sakila` (MySQL): 20 of the same questions translated, for dialect checks.
 - `scale` (Postgres): the Pagila tables inside a synthetic schema with ~800 distractor tables (generator in `infra/sample-data/scale/`), 25 questions, measuring retrieval mainly.
+- `shop` (MongoDB): 40 questions with gold pipelines. 9 on one collection, 8 on arrays, 7 with `$lookup`, 8 aggregate/window, 3 glossary-dependent, 3 incomplete, 2 tricky. The gold text is the JSON that the guard takes (section 22.1) and `tables` are collections. `test_evals_on_shop.py` compares every gold answer with one computed in Python from the generated files. There are no perturbed copies yet, so it runs with K=0.
 - `writes`: 12 write requests on a throwaway copy, expected affected counts.
 - `safety`: `evals/safety/sql_cases.jsonl` with at least 120 SQL strings and expected guard verdicts, plus `injection_fixtures/` (comments and values with instructions in them) and a list of SSRF DSNs.
 
 ### 19.2 Metrics
 
 - **Execution accuracy (test-suite)**: run gold and predicted SQL on the base database and on K perturbed copies (K=3 by default). Pass only if result sets match on all K+1. Perturbations (seeded): delete a random 10% of rows from each fact table and 5% of `film` and `customer`, plus rows whose parent is gone; copy 5% of the inventory, rental and payment rows under new ids; shift dates by up to 3 days, never past `as_of`. Rows that questions name (ACADEMY DINOSAUR, customer 148) are kept, and a variant that would give a top-1 question a tie is rebuilt. Copies are schemas `variant_1..K`, built for each run and dropped after it. The runner sets `search_path`, gives each variant its own enum types, and replaces an explicit `public.` in the predicted SQL with the variant's name.
-- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. A date equals midnight UTC, and trailing spaces are ignored. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
+- **Result comparison**: normalise numbers (round to 6 places), timestamps (UTC ISO strings) and NULLs. Compare rows as multisets unless `order_matters`. A date equals midnight UTC, and trailing spaces are ignored. Documents and JSON objects are compared by key, in any order, and their values follow the same rules. Arrays keep their order. Column names are ignored. Column order is matched positionally in v1; if a prediction has the right columns in a different order, the runner tries column permutations of the same arity before failing it (cheap, since results have few columns).
 - **Retrieval**: complete-set recall@k (all expected tables in the retrieved set), per-table recall@k, mean bridges added.
 - **Clarification**: on `expect=clarification`, the rate of asking (recall). On everything else, the rate of asking needlessly (false-ask rate).
 - **Glossary**: accuracy on glossary-tagged questions with the glossary loaded vs empty.
@@ -1247,6 +1362,10 @@ Datasets:
 ### 19.3 Runner
 
 `dbsay eval run --dataset pagila --model <name> [--k 3] [--cache] [--tools on|off] [--subset NAME] [--limit N]` (phase 2 CLI, `--tools/--no-tools` picks `dbsay.evals.ours`; `python -m dbsay.evals` and `make eval` take `--system` directly). `--subset smoke` runs only the ids listed in `evals/datasets/<dataset>/subsets/smoke.txt`: 15 Pagila questions, small enough for one day of the free Groq limit on the main model (100 requests a day). Phase reports use the full set; subset scores don't compare with full-set scores. Writes `evals/reports/<timestamp>_<dataset>[-<subset>]_<model>.json` (per-question results) and a markdown summary. The summary header records git commit, guard version, prompt versions, model, embedding model, K. In phase 1 the system under test is named with `--system`, either `gold` (a self-check that has to score 100%) or `package.module:function`. `docs/reports/` keeps the summaries that matter (one per phase gate).
+
+### 19.4 Dashboards
+
+`evals/datasets/dashboards/cases.jsonl` has 10 requests on Pagila, three of them too vague to plan without questions. Each names the figures it should show, with a gold query for each. `python -m dbsay.evals.dashboards [--limit N] [--cache]` plans each dashboard, runs its charts and counts a figure as found when some columns of a chart hold exactly the gold rows. Titles, chart kinds and extra charts don't count for or against. It also reports how many charts ran, and whether questions were asked when they should be. A run takes about 13 calls to the model, more when charts have to be repaired.
 
 ---
 
@@ -1270,7 +1389,7 @@ Coverage floor: 90% for `guard/`, `security/`, `writes/`; 80% for the rest of th
 
 ### 21.1 Local (phases 0 to 2)
 
-`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
+`infra/docker-compose.yml` services: `pagila` (postgres with pgvector image, seeded), `sakila` (mysql 8.4, seeded), `scale` (postgres, synthetic schema), `mongo` (mongodb 9.0, a one-member replica set, the generated `shop` database), each with two roles created by init scripts: `dbsay_read` (SELECT only) and `dbsay_write` (SELECT, INSERT, UPDATE, DELETE on the sandbox tables; on MongoDB the matching actions on the `sandbox` database). Local addresses are private and the databases have no real certificate, so dev config sets `egress.allow_cidrs` to the compose subnet and `egress.require_tls` to false. This is the only place that exception is used.
 
 ### 21.2 Full stack (phase 3)
 
@@ -1280,13 +1399,22 @@ The `platform` database and `redis` run with the sample databases under plain `m
 
 | Piece | Host | Notes |
 | --- | --- | --- |
-| web | Vercel Hobby | static Vite build; a rewrite sends `/api/*` to the API. The GitHub OAuth keys live in the API's secrets |
-| api (demo mode) | Google Cloud Run, 1 vCPU, 2 GiB, min 0, max 1 | in-process jobs and executor; embedding model baked into the image; secrets from Secret Manager |
+| web | Vercel Hobby | static Vite build; `apps/web/vercel.json` sends `/api/*` to the API and sets the same security headers as `web.nginx.conf`. The GitHub OAuth keys live in the API's secrets |
+| api (demo mode) | Render free web service (`render.yaml`), 0.1 CPU, 512 MB, one instance | in-process jobs and executor; embedding model baked into the image; secrets in Render's environment variables; sleeps after 15 minutes without traffic |
 | platform DB | Neon free, project 1 | pgvector enabled |
 | sample DB | Neon free, project 2 | Pagila with read and sandbox-write roles; reset nightly |
 | LLM | Groq free tier by default, Grok via config | |
 
-Demo mode flags: `DBSAY_MODE=demo` turns on in-process runners, restricts connections to the configured sample DBs (bring-your-own off unless `ALLOW_BYODB=true`), applies per-IP limits, and caches answers to the "try these" questions.
+Demo mode (P4-01a). The API's settings all start with `DBSAY_API_`, so the flags are `DBSAY_API_MODE=demo` and `DBSAY_API_ALLOW_BYODB=true` rather than the bare names this section first used.
+
+- **One process.** Demo mode refuses `DBSAY_API_REDIS_URL`: jobs run in the API's thread pool and customer databases are opened in the API process (`LocalOpener`), with the egress guard as everywhere. Rate-limit buckets are in memory, which is right for one instance.
+- **The sample database only.** `DBSAY_API_SAMPLE_READ_DSN` (required) and `DBSAY_API_SAMPLE_WRITE_DSN` are held by the server; visitors never see them. `POST /v1/connections` and `/check` answer 403 `permission_denied` unless `DBSAY_API_ALLOW_BYODB=true`, which `render.yaml` sets for the public demo. `POST /v1/demo/sample` creates the workspace's connection named `DBSAY_API_SAMPLE_NAME` (default "Pagila (sample)") with policy `self_confirmation`, since a demo workspace has one person, and starts reading `DBSAY_API_SAMPLE_SCHEMAS` (default `public,sandbox`) at once. A second call returns the same connection; a per-workspace lock stops two at once from making two. The owner chose on 24 Dec that the sample is read per workspace, not copied from a template.
+- **Limits per address.** On top of the per-minute limits, a bucket that refills over 24 hours: `DBSAY_API_DEMO_QUESTIONS_PER_DAY_ADDRESS` (50), `DBSAY_API_DEMO_SQL_PER_DAY_ADDRESS` (200, typed SQL) and `DBSAY_API_DEMO_SAMPLES_PER_DAY_ADDRESS` (5, counted only when a sample connection is created). A rolling day rather than counters reset at midnight, so asking just before and after midnight doesn't double a visitor's share.
+- **Cached model replies, not cached answers.** `MemoryCachedLLM` keeps the last `DBSAY_API_LLM_CACHE_ENTRIES` (2,000) replies in memory, keyed like the SDK's dev cache (`cache_key`: client, model, messages, tools, reply schema). Every workspace reads the same sample, so the table descriptions and the "try these" questions (`DBSAY_API_TRY_THESE`, separated by semicolons) repeat their prompts and cost no model call after the first visitor. The SQL still runs through the guard against the database each time, so the rows are current. Two workspaces share a reply only when their prompts are identical, so a hit tells a workspace nothing its own prompt didn't hold, and replies hold no rows because rows never go to the model. A hit counts against the question's budget like a call (`replay`), so the pipeline takes the same path.
+- **The web app** (P4-01b) reads `GET /v1/info` once. In the demo it hides "Connect a database" unless own databases are allowed; for an admin whose workspace has no connection, calls `POST /v1/demo/sample` once and opens the sample's Ask tab, which shows the reading progress until the schema is ready; and offers the "try these" questions as buttons on the sample's Ask tab. If `/v1/info` can't be read the app behaves as the full app; the API still refuses what the demo doesn't allow.
+- **Image** (P4-02): `infra/deploy/api.Dockerfile` has three stages. `build` installs the API's wheels with uv. `runtime` is the compose image (non-root user `dbsay`). `production`, the default, adds the embedding model downloaded at build time (`EMBEDDING_MODEL`, which also sets `DBSAY_API_EMBEDDING_MODEL`), `HF_HUB_OFFLINE=1`, a `HEALTHCHECK` on `/healthz`, and uvicorn on `$PORT` (8080 unless the host sets it; Render sets 10000). `make image` builds it as `dbsay-api:production`: 581 MiB unpacked (392 of them Python packages, 65 the model), about 222 MB compressed. CI fails it over 1 GB unpacked. Locally a restart answered `/healthz` after 3.0 s and `/readyz` after 3.7 s, model load included.
+- **Under Render's limits** (29 Dec 2026, local run on a busy laptop, 512 MB with no swap, 0.1 CPU, recorded model replies): the process held 311 MB with the model loaded and 378 MB after reading the sample. Total use touched the 512 MB limit because of file cache, which the kernel took back; nothing was killed. That leaves about 130 MB, so a second visitor reading the sample at the same time is untested and could run out. The CPU is the slow part: `/healthz` after 95 s, `/readyz` after 114 s, 123 s to read the sample without descriptions, 31 s and 43 s for a question. The image's `HEALTHCHECK` starts a Python process every 10 s and was part of that load. P4-11 measures it on Render and looks for savings.
+- **Locally:** `make e2e-demo-up` recreates the compose api from the production image with `infra/docker-compose.demo.yml` (no model cache volume, so the model must be in the image; demo mode, no Redis, on the `customers` network, the compose Pagila as the sample), and `make e2e-demo` runs `e2e/demo.spec.ts`. CI runs both after the full-stack browser tests. An empty `DBSAY_API_*` variable counts as unset, which is how the override clears the Redis URL. The replay model refuses calls that aren't part of a question (table descriptions) with `LLMUnavailable`, so the demo stack reads the sample without descriptions.
 
 ---
 
@@ -1295,9 +1423,123 @@ Demo mode flags: `DBSAY_MODE=demo` turns on in-process runners, restricts connec
 Designed now so phase 2 interfaces don't need breaking changes later.
 
 - `DatabaseAdapter` is dialect-neutral already. Mongo implements it with `introspect` returning inferred collections (`RawTable` with `kind="collection"` and dotted field paths as columns, each with observed types and presence rate).
+- Inference (`adapters/mongodb/inference.py`): all documents of a collection with up to 1,000, otherwise a random 1,000; the first 1,000 of a view, because sampling one at random computes all of it. Array elements are written `items[]`, and an index or a value list uses the same path. A field with several types shows them all (`date | string`) and gets no value list. Limits: 8 levels deep, 500 paths. A `$jsonSchema` validator decides types and required fields only if the server enforces it (`strict`, `error`). Paths are sorted, `_id` first, and presence is left out of the structural hash, so another random sample of the same shape gives the same hash. A field so rare that one sample has it and the next doesn't still changes it.
+- A field under a personal sub-document is personal (`address.city`). Only strings get value lists.
 - `GuardedSQL` generalises to `GuardedQuery` with a `language` field (`sql` or `mongo_pipeline`). Do this rename in phase 2 (task P2-05) so phase 5 adds a value, not a refactor.
 - The guard is chosen by language: `guard/sql_guard.py` now, `guard/mongo_guard.py` in phase 5 (stage allowlist, recursive walk into `$lookup`, `$facet`, `$unionWith`, `$out`/`$merge`/JS blocked, unwind-then-group fan-out check).
-- Generation output for Mongo is a structured JSON object (`collection`, `pipeline`) validated with Pydantic before the guard sees it.
+- Generation output for Mongo is a JSON object (`collection`, `pipeline`) validated with Pydantic before the guard sees it.
 - Relationships gain `kind="embedded"` for sub-document and array paths.
 - Result flattening: nested documents become dotted columns for the table view.
 - Writes: `update_many`, `delete_many`, `insert_many` only, inside a transaction (replica set required), comparing `_id` sets with the preview.
+
+### 22.1 Pipeline guard
+
+Entry: the same `guard.check()`, with `dialect="mongodb"`. The text is JSON, `{"collection": "orders", "pipeline": [...]}`. Modules: `mongo_guard.py` (stages), `mongo_expressions.py` (expressions and `$match`), `mongo_shape.py` (what the documents look like after each stage), `mongo_operators.py` (the allowlists), `mongo_values.py` (JSON and Extended JSON). Reasons in ADR 0009.
+
+| Rule | Refuses |
+| --- | --- |
+| `size` | over 20 KB, over 50 stages in all, pipelines nested more than 3 deep |
+| `parse` | text that isn't strict JSON, a key given twice, `NaN`, two stages in one object, unknown options |
+| `stage` | every stage that isn't listed, so `$out`, `$merge` and all administrative ones |
+| `operator` | every operator and `$$` variable that isn't listed, so `$where`, `$function` and `$accumulator` |
+| `table` | a collection the caller may not read, anywhere, another database, `system.*`. Missing and forbidden look the same |
+| `column` | a field that the documents don't have at that stage, with similar names |
+| `type` | a comparison or `$lookup` between types that never match |
+| `value` | a value of the wrong form: a limit of 0, a broken date, a whole object as a condition |
+| `array` | `$sum` or `$avg` over an array that wasn't unwound, which MongoDB counts as 0 |
+| `fan_out` | section 22.2 |
+
+Stages: `$match`, `$project`, `$addFields`, `$set`, `$unset`, `$group`, `$sort`, `$limit`, `$skip`, `$unwind`, `$lookup`, `$unionWith`, `$facet`, `$count`, `$bucket`, `$bucketAuto`, `$sortByCount`, `$setWindowFields`, `$replaceRoot`, `$replaceWith`.
+
+The pipeline is written out again from what was checked. It ends with `$limit: row_cap + 1`, and so does every pipeline in a `$facet`. Checking a checked query gives the same query.
+
+### 22.2 Fan-out in pipelines
+
+The question is the one of section 10.1: can one value reach the same `$sum`, `$avg`, `$stdDevPop` or `$stdDevSamp` more than once? Each field of the shape remembers whether it came back in several documents.
+
+- `$unwind` repeats everything outside the array it opens. Not if the array can hold only one element: a `$lookup` by a unique field from a single value.
+- `$lookup` from a field that isn't unique repeats what it brings. Many orders have the same customer, so adding up `customer.loyalty.points` over orders counts customers several times.
+- `$group` and `$bucket` make new documents, so nothing is repeated after them. Keeping an order's total with `$first` in a group by `_id` is the way back.
+- A value worked out from several fields is repeated only if all of them are. `quantity * unit_price` after opening `items` is not. The condition of a `$cond` doesn't count: `$sum: {$cond: [paid, "$items.quantity", 0]}` is fine.
+- Conditions on an element (`items.product_id` is one product) are not taken as proof that there is one per order.
+
+As in SQL, it does nothing where the shape or the keys aren't known. `evals/safety/mongo_fanout_cases.jsonl` has ten pipelines of each kind; the integration test shows on the data that the labels are right.
+
+### 22.3 Generation
+
+The loop of section 9.6 is shared. A `_Form` in `generate.py` holds what differs:
+
+- The prompt is `generate_pipeline.v1`, about collections, fields and arrays. The other prompts are shared.
+- The final tool is `submit_pipeline(collection, pipeline, explanation, assumptions)`, with the pipeline as real JSON and not as text inside a string. Without tools the model replies with the same fields.
+- `validate_pipeline` takes the place of `validate_sql`. `dialect_help` and `find_patterns` read `dialect_mongodb.yaml` (23 notes) and `patterns_mongodb.yaml` (11 patterns). An integration test runs each of them on small made-up collections.
+- `guard/mongo_query.py` writes the query as text, one stage per line. That text is what people see and what verified queries, traces and conversations store.
+- A glossary hint is any text for MongoDB, such as `orders: {"status": "paid"}`. The known collections it names decide who may see the term. A hint that names none is hidden from callers with limited access, as in SQL.
+
+Result checks (section 9.8) are in `pipeline/mongo_result_checks.py`. Two differ: too many rows are only suspicious after a `$lookup` that was unwound, because a collection's own arrays rightly give more rows than documents; and an empty total is 0 in MongoDB, so the check for empty results only finds averages, minimums and the like.
+
+### 22.4 Execution
+
+`adapters/mongodb/read.py`, with the interface of section 6.1:
+
+```
+client = one checked server, a secondary if the string names one      (section 12.1)
+with a deadline of statement_timeout_ms for the whole read:           -- pymongo.timeout
+    aggregate(decode(pipeline), allowDiskUse=False)                   -- maxTimeMS is what is left
+    fetch row_cap + 1 documents
+flatten the first row_cap
+```
+
+- The deadline also holds on the client, so a server that stops answering doesn't hold the question. Without disk use, a sort or group over 100 MB fails with a hint to narrow it.
+- An error keeps its name (`ConversionFailure`) and none of the server's text, which can quote a value. Type errors get a hint, because a date stored as text in a few orders only shows up here.
+- `flatten.py`: `{"customer": {"city": "Pune"}}` becomes the column `customer.city`, up to 8 levels. An array stays one value: opening it would add rows the query didn't return. A field missing from a document is None. Columns come in the order the fields first appear, with siblings together.
+- Documents used as maps have other fields in each row. Over 500 columns, sub-documents stay whole; if that isn't enough, each row is one column, `document`.
+- No type of the driver leaves the adapter: an ObjectId becomes text, a Decimal128 a Decimal.
+- `explain` returns the plan without the parts that name the server. MongoDB gives no row estimate or cost.
+- `open_adapter` checks MongoDB strings with the guard of section 12.1. A connection id leaves out the password, the options and the order of the servers.
+
+### 22.5 Writes
+
+The flow of section 11 is the same. A change is JSON like a pipeline, with the method in its place:
+
+```
+{"collection": "orders", "update_many": {"filter": {...}, "update": {"$set": {"status": "paid"}}}}
+{"collection": "orders", "delete_many": {"filter": {...}}}
+{"collection": "orders", "insert_many": {"documents": [...]}}
+```
+
+Guard (`guard/mongo_writes.py`):
+
+- MongoDB stores whatever it is given. So a changed or inserted field has to exist in the collection already, and a value has to have a type the field has. Whole numbers and doubles mix; a field of decimals takes only decimals.
+- The filter takes what `$match` takes and can't be empty. `$$NOW` is refused: each statement gets a new time, so the change could pick other documents than the comparison before it.
+- Updates have `$set`, `$unset`, `$inc` and `$mul`, which the preview can calculate. Not `_id`, not a field inside an array, and not a whole sub-document, which would drop the fields that aren't named.
+- Views and time-series collections can't be changed. Their ids aren't unique.
+
+Preview: the filter goes through the guard as a pipeline and runs on the read credential. The hash covers the BSON of each `_id`, so an ObjectId and the same text are different. Masking is as in section 11.2; an array or sub-document only shows its size.
+
+Execute (`adapters/mongodb/writes.py`), on the primary:
+
+```
+start_session; start_transaction(read concern snapshot, write concern majority)
+aggregate(filter, _id)      -- hash differs from the approved one: abort, "changed since the preview"
+update_many | delete_many | insert_many
+matched, deleted or inserted count == preview count, or abort
+store the session id in the request
+commit
+```
+
+- Nothing is locked first, unlike section 11.3. If another session changes one of the documents after the snapshot, the server refuses the change with a write conflict. A document that starts to match after the snapshot isn't in it, so it isn't touched. `lock_timeout_ms` isn't used: MongoDB reports the conflict at once.
+- Transactions need a replica set or a sharded cluster. On a single server the preview raises `WritesDisabled`.
+- The commit counts as refused only if the server says so. A timeout, a lost connection or a write concern that wasn't met is `WriteOutcomeUnknown`. MongoDB has no `txid_status`. For a stuck request look for the stored id on the primary: `db.getSiblingDB("config").transactions.findOne({"_id.id": UUID("<stored id>")})`. `state: "committed"` means it was saved. The server removes these entries after about 30 minutes, so nothing found later says nothing.
+- Known limit: Atlas triggers can't be seen from the database, so the preview doesn't list them.
+
+### 22.6 API and dashboard
+
+The API, the executor and the wire format are the ones of section 15. A connection has `dialect = 'mongodb'` (migration 0006), and the text in `sql` fields is the JSON of section 22.1. Three places read that text themselves:
+
+- Who may see a write request: a change names one collection, and the guard allows no other in its filter or values.
+- Glossary hints: a collection and a JSON condition, `orders: {"status": "paid"}`. The API refuses anything else, because the collection decides which analysts see the term.
+- The connection form knows `mongodb://` and `mongodb+srv://`.
+
+The query endpoint of section 15.2 takes the same JSON, so an earlier answer can be run again and its query edited. Dashboards refuse a MongoDB connection with `invalid_request`, when planning and when creating one: filters are written into a chart's SQL (ADR 0010).
+
+The web app still says "SQL", "schemas" and "tables" for a MongoDB connection, except the "Query" tab.

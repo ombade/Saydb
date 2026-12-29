@@ -16,7 +16,7 @@ from dbsay.security.crypto import LocalKeyProvider
 from dbsay_api.app import create_app
 from dbsay_api.databases import LocalOpener
 from dbsay_api.migrate import upgrade
-from dbsay_api.platform_db import engine_for
+from dbsay_api.platform_db import engine_for, tenant_transaction
 from dbsay_api.services import Services
 from dbsay_api.settings import ApiSettings
 from dbsay_api.worker.ingestion import INGEST, Ingestion
@@ -24,7 +24,7 @@ from dbsay_api.worker.jobs import JobRunners
 from fastapi.testclient import TestClient
 from platform_urls import PlatformUrls
 from pydantic import SecretStr
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from worker_support import local_egress, pagila_dsn
 
 pytestmark = pytest.mark.integration
@@ -164,10 +164,70 @@ def test_a_follow_up_uses_the_conversation(services: Services, pagila: Signed):
     assert events[1] == ("rewritten", {"standalone": "How many films are in the Action category?"})
     assert events[4][1]["rows"] == [["Action", 149]]
     history = second.get(f"/v1/conversations/{conversation}").json()
-    assert [turn["question"] for turn in history["turns"]] == [
-        "How many films are in each category?",
-        "How many films are in the Action category?",
+    assert [(turn["question"], turn["standalone_question"]) for turn in history["turns"]] == [
+        ("How many films are in each category?", "How many films are in each category?"),
+        ("and only Action?", "How many films are in the Action category?"),
     ]
+
+
+def test_a_thread_keeps_every_outcome_and_the_model_only_answers(
+    services: Services, engine: Engine, pagila: Signed
+):
+    asks_back = json.dumps(
+        {
+            "status": "needs_clarification",
+            "clarifying_question": "Which store do you mean?",
+            "options": ["Store 1", "Store 2"],
+        }
+    )
+    reason = json.dumps({"reason": "There is no table with the weather."})
+    refuses = LLMResponse(tool_calls=(ToolCall(id="c1", name="cannot_answer", arguments=reason),))
+    answers = with_model(services, pagila, asks_back, complete(), refuses)
+    first = ask(answers, pagila.connection, question="How many rentals did the store have?")
+    conversation = first[0][1]["conversation_id"]
+    # Neither outcome gives the model any history, so these two aren't rewritten.
+    second = ask(answers, pagila.connection, question="Did it rain?", conversation_id=conversation)
+    last = with_model(services, pagila, complete(), submit(FILMS_PER_CATEGORY))
+    third = ask(
+        last,
+        pagila.connection,
+        question="How many films are in each category?",
+        conversation_id=conversation,
+    )
+
+    shown = last.get(f"/v1/conversations/{conversation}").json()
+
+    assert shown["title"] == "How many rentals did the store have?"
+    asked, refused, answered = shown["turns"]
+    assert [turn["outcome"] for turn in shown["turns"]] == ["clarification", "refusal", "answer"]
+    assert asked["clarifying_question"] == "Which store do you mean?"
+    assert asked["options"] == ["Store 1", "Store 2"]
+    assert (refused["question"], refused["sql"]) == ("Did it rain?", None)
+    assert refused["reason"] == "There is no table with the weather."
+    assert answered["sql"] == next(data for name, data in third if name == "sql")["sql"]
+    assert [turn["trace_id"] for turn in shown["turns"]] == [
+        events[0][1]["trace_id"] for events in (first, second, third)
+    ]
+    assert last.get(f"/v1/traces/{answered['trace_id']}").status_code == 200
+
+    tenant = last.get("/v1/me").json()["tenant_id"]
+    with tenant_transaction(engine, tenant) as connection:
+        kept = (
+            connection.execute(
+                text(
+                    "select record::text from conversation_turns"
+                    " where conversation_id::text = :id"
+                    " union all select record::text from messages where conversation_id = :id"
+                ),
+                {"id": conversation},
+            )
+            .scalars()
+            .all()
+        )
+    assert len(kept) == 4  # three turns for the person, one answer for the model
+    rows = next(data for name, data in third if name == "rows")["rows"]
+    assert any(row[0] == "Animation" for row in rows)
+    assert not any("Animation" in record for record in kept)
 
 
 def test_someone_else_can_not_continue_or_read_a_conversation(services: Services, pagila: Signed):

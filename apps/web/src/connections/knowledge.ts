@@ -75,6 +75,21 @@ export function useAddTerm(connectionId: string) {
   });
 }
 
+/** `name` is what the term is called now; `body.term` may rename it. */
+export function useEditTerm(connectionId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ name, body }: { name: string; body: TermIn }) =>
+      unwrap(
+        await api.PATCH("/v1/connections/{connection_id}/glossary/{term}", {
+          params: { path: { connection_id: connectionId, term: name } },
+          body,
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["glossary", connectionId] }),
+  });
+}
+
 export function useRemoveTerm(connectionId: string) {
   const queryClient = useQueryClient();
   return useMutation({

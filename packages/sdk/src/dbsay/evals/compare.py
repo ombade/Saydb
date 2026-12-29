@@ -1,6 +1,5 @@
 """Decide whether two query results are the same answer (LLD 19.2)."""
 
-import json
 from collections import Counter
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
@@ -30,6 +29,7 @@ def normalise(value: object) -> Hashable:
     - Timestamps become UTC ISO strings; one without a zone is taken as UTC. A date counts as
       midnight, so `date_trunc('day', t)` equals `t::date`.
     - Trailing spaces go, because char(n) columns are padded and a cast to text drops the padding.
+    - The keys of an object can come in any order, and its values follow these rules too.
     - NULL equals NULL and nothing else, not even an empty string.
     """
     if value is None:
@@ -52,7 +52,8 @@ def normalise(value: object) -> Hashable:
     if isinstance(value, list | tuple):
         return ("array", tuple(normalise(item) for item in value))
     if isinstance(value, Mapping):
-        return ("json", json.dumps(value, sort_keys=True, default=str))
+        pairs = [(str(name), normalise(inner)) for name, inner in value.items()]
+        return ("json", tuple(sorted(pairs, key=lambda pair: pair[0])))
     if isinstance(value, bytes | bytearray | memoryview):
         return ("bytes", bytes(value))
     return (type(value).__name__, str(value))

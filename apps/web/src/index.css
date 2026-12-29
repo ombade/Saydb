@@ -1,38 +1,317 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
 
-/* shadcn/ui's neutral theme, as CSS variables so components added later pick it up. */
+/* `dark:` follows the switch, not the system setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* shadcn/ui's variable names, so components added later pick the theme up. Three surfaces:
+ * background (page), card (panel), popover (menus, dialogs, tooltips). */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --radius: 0.5rem;
+  color-scheme: light;
+  --background: oklch(0.985 0.002 250);
+  --foreground: oklch(0.21 0.015 260);
+  --card: oklch(1 0 0);
+  --popover: oklch(1 0 0);
+  --muted: oklch(0.955 0.004 250);
+  --muted-foreground: oklch(0.48 0.015 260);
+  --primary: oklch(0.5 0.15 250);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.945 0.005 250);
+  --secondary-foreground: oklch(0.25 0.015 260);
+  --success: oklch(0.47 0.12 155);
+  --warning: oklch(0.5 0.11 70);
+  --destructive: oklch(0.52 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.91 0.005 250);
+  --border-strong: oklch(0.76 0.015 250);
+  --input: oklch(0.85 0.008 250);
+  --ring: oklch(0.6 0.15 250);
+  --radius: 0.625rem;
+  /* Decoration only: never the colour of text or of a state. */
+  --fun-pink: oklch(0.72 0.17 350);
+  --fun-yellow: oklch(0.82 0.16 85);
+  --fun-violet: oklch(0.65 0.19 295);
+  --mascot-top: oklch(0.68 0.14 240);
+  --mascot-face: oklch(0.27 0.05 260);
+  --mascot-line: white;
+  --sql-type: oklch(0.48 0.17 300);
+  /* Chart series, always in this order: neighbours stay apart for colour-blind readers too.
+   * Checked in both themes; a ninth series is folded into "Other", never given a new colour. */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
+  /* Heat map: near zero to the most. */
+  --chart-low: #cce3fd;
+  --chart-high: #0e3d7e;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: oklch(0.17 0.006 260);
+  --foreground: oklch(0.95 0.004 250);
+  --card: oklch(0.205 0.007 260);
+  --popover: oklch(0.24 0.009 260);
+  --muted: oklch(0.25 0.008 260);
+  --muted-foreground: oklch(0.73 0.012 255);
+  --primary: oklch(0.78 0.125 230);
+  --primary-foreground: oklch(0.19 0.03 250);
+  --secondary: oklch(0.275 0.009 260);
+  --secondary-foreground: oklch(0.95 0.004 250);
+  --success: oklch(0.79 0.14 158);
+  --warning: oklch(0.82 0.13 80);
+  --destructive: oklch(0.74 0.16 22);
+  --destructive-foreground: oklch(0.18 0.03 22);
+  --border: oklch(0.29 0.009 260);
+  --border-strong: oklch(0.45 0.015 260);
+  --input: oklch(0.36 0.011 260);
+  --ring: oklch(0.72 0.12 230);
+  --mascot-top: oklch(0.9 0.08 225);
+  --mascot-face: oklch(0.22 0.03 260);
+  --mascot-line: oklch(0.22 0.03 260);
+  --sql-type: oklch(0.8 0.1 300);
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+  --chart-low: #1b2c42;
+  --chart-high: #84b9f3;
 }
 
 @theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --radius-md: var(--radius);
+  --animate-enter: enter 160ms ease-out;
 }
 
-body {
-  @apply bg-background text-foreground antialiased;
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@layer components {
+  .sql-keyword {
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .sql-string {
+    color: var(--success);
+  }
+  .sql-number {
+    color: var(--warning);
+  }
+  .sql-type {
+    color: var(--sql-type);
+  }
+  .sql-comment {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
+  .mascot-eyes {
+    transform: translate(var(--look-x, 0), var(--look-y, 0));
+    transform-origin: 50px 55px;
+    transition: transform 90ms ease-out;
+    animation: blink 5s infinite;
+  }
+  .mascot-body {
+    transform-origin: 50px 96px;
+    animation: breathe 4s ease-in-out infinite;
+  }
+  .mascot[data-mood="thinking"] .mascot-body {
+    animation: wobble 900ms ease-in-out infinite;
+  }
+  .mascot[data-mood="happy"] .mascot-body {
+    animation: hop 600ms ease-out 2;
+  }
+  .mascot[data-mood="puzzled"] .mascot-body {
+    transform: rotate(-6deg);
+    animation: none;
+  }
+
+  .spotlight {
+    position: relative;
+    overflow: hidden;
+    transition:
+      transform 160ms ease-out,
+      border-color 150ms,
+      box-shadow 160ms;
+  }
+  .spotlight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 200ms;
+    background: radial-gradient(
+      260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      oklch(0.72 0.15 var(--hue, 230) / 0.16),
+      transparent 70%
+    );
+  }
+  .spotlight:hover {
+    transform: translateY(-3px);
+    border-color: oklch(0.72 0.15 var(--hue, 230) / 0.6);
+    box-shadow: 0 10px 30px -14px oklch(0.6 0.15 var(--hue, 230) / 0.5);
+  }
+  .spotlight:hover::before {
+    opacity: 1;
+  }
+
+  /* Soft colour behind the first thing on a page. */
+  .glow {
+    background:
+      radial-gradient(50% 90% at 15% 0%, oklch(0.72 0.15 230 / 0.16), transparent),
+      radial-gradient(45% 80% at 85% 10%, oklch(0.65 0.19 295 / 0.14), transparent),
+      radial-gradient(40% 60% at 55% 110%, oklch(0.72 0.17 350 / 0.1), transparent);
+  }
+
+  /* Children appear one after the other. */
+  .cascade > * {
+    animation: enter 280ms ease-out backwards;
+  }
+  .cascade > :nth-child(2) {
+    animation-delay: 50ms;
+  }
+  .cascade > :nth-child(3) {
+    animation-delay: 100ms;
+  }
+  .cascade > :nth-child(4) {
+    animation-delay: 150ms;
+  }
+  .cascade > :nth-child(n + 5) {
+    animation-delay: 200ms;
+  }
+}
+
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    scale: 1 1;
+  }
+  97% {
+    scale: 1 0.1;
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.02, 0.98);
+  }
+}
+@keyframes wobble {
+  25% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes hop {
+  30% {
+    transform: translateY(-12px) scale(0.97, 1.05);
+  }
+  60% {
+    transform: scale(1.05, 0.94);
+  }
+}
+
+/* Changing theme spreads the new one from the switch as a circle. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: reveal 420ms ease-in-out;
+}
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0));
+  }
+  to {
+    clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 0));
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* The code font draws >= and != as one sign; SQL has to show what was typed. */
+  code,
+  pre,
+  .font-mono,
+  .cm-content {
+    font-variant-ligatures: none;
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  a,
+  summary {
+    @apply rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  /* Every table and form control reacts to the mouse without each page asking for it. */
+  tbody tr,
+  summary {
+    @apply transition-colors duration-100 hover:bg-muted/60;
+  }
+  input,
+  select,
+  textarea {
+    @apply transition-colors duration-100 not-disabled:hover:border-border-strong;
+  }
+  select,
+  textarea {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::view-transition-new(root) {
+    animation-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -15,6 +15,7 @@ const DIALECTS: Record<string, string> = {
   postgresql: "PostgreSQL",
   postgres: "PostgreSQL",
   mysql: "MySQL",
+  mongodb: "MongoDB",
 };
 
 /** The database kind the connection string names, or null while it names none we know. */
@@ -74,7 +75,7 @@ export function NewConnectionPage() {
           note={
             dialect
               ? `${dialect}. Questions use this one; it should only be able to read.`
-              : "postgresql://user:password@host:5432/database or mysql://…"
+              : "postgresql://user:password@host:5432/database, mysql://… or mongodb+srv://…"
           }
         >
           <Input
@@ -111,7 +112,7 @@ export function NewConnectionPage() {
               onChange={(event) => {
                 setPolicy(event.target.value as NewConnection["write_policy"]);
               }}
-              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
             >
               <option value="second_person">Someone other than the person who asked</option>
               <option value="self_confirmation">The person who asked, or an admin</option>

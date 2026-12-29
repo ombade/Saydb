@@ -1,0 +1,126 @@
+# Pipeline patterns for find_patterns. The made-up collections are described in dialect_mongodb.yaml.
+
+- name: top n per group
+  when: "The best, largest or first few documents within each group, like the three most expensive products in every category."
+  sql: |
+    {"collection": "products", "pipeline": [
+      {"$group": {"_id": "$category", "top": {"$topN": {"n": 3, "sortBy": {"price": -1, "_id": 1}, "output": {"name": "$name", "price": "$price"}}}}},
+      {"$unwind": "$top"},
+      {"$sort": {"_id": 1, "top.price": -1}},
+      {"$project": {"_id": 0, "category": "$_id", "name": "$top.name", "price": "$top.price"}}
+    ]}
+  pitfalls:
+    - "A plain $limit cuts the whole result, not each group."
+    - "If ties for the last place should all appear, use $setWindowFields with $rank and then $match. $rank takes a sortBy with one field."
+
+- name: latest document per group
+  when: "The most recent, last or current document of each customer or item, with other fields of that same document."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": "$customer_id", "last": {"$top": {"sortBy": {"placed_at": -1, "_id": -1}, "output": {"placed_at": "$placed_at", "status": "$status"}}}}},
+      {"$project": {"_id": 0, "customer": "$_id", "placed_at": "$last.placed_at", "status": "$last.status"}}
+    ]}
+  pitfalls:
+    - "$max of the date next to $max of the status mixes values of different documents."
+    - "End the sort with _id, or the result changes between runs."
+
+- name: total of array elements and of the document
+  when: "Totals of a field of the document and of its array elements together, like fees and item amounts per customer. Avoids double counting after $unwind."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$addFields": {"amount": {"$sum": {"$map": {"input": "$items", "as": "item", "in": {"$multiply": ["$$item.quantity", "$$item.unit_price"]}}}}}},
+      {"$group": {"_id": "$customer_id", "fees": {"$sum": "$shipping_fee"}, "items": {"$sum": "$amount"}}},
+      {"$project": {"_id": 0, "customer": "$_id", "fees": 1, "items": 1}}
+    ]}
+  pitfalls:
+    - "Adding up shipping_fee after $unwind counts it once per item."
+    - "The inner $sum adds up one document's own array, so no $unwind is needed."
+
+- name: filter by an element without double counting
+  when: "Sum or average of a field of the document, limited to documents that have a certain element, like fees of orders that contain a given product."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$match": {"items": {"$elemMatch": {"unit_price": {"$gt": 3}}}}},
+      {"$group": {"_id": null, "fees": {"$sum": "$shipping_fee"}}},
+      {"$project": {"_id": 0, "fees": 1}}
+    ]}
+  pitfalls:
+    - "$unwind and then $match repeats an order for each element that fits."
+
+- name: share of total
+  when: "Percentage or part of the whole for each group."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": "$status", "orders": {"$sum": 1}}},
+      {"$setWindowFields": {"output": {"all": {"$sum": "$orders"}}}},
+      {"$project": {"_id": 0, "status": "$_id", "share": {"$round": [{"$multiply": [100, {"$divide": ["$orders", "$all"]}]}, 1]}}}
+    ]}
+  pitfalls:
+    - "$setWindowFields without partitionBy covers all groups."
+
+- name: growth from period to period
+  when: "Change against the previous month, week or year, in numbers or percent."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": {"$dateTrunc": {"date": "$placed_at", "unit": "month"}}, "orders": {"$sum": 1}}},
+      {"$setWindowFields": {"sortBy": {"_id": 1}, "output": {"before": {"$shift": {"output": "$orders", "by": -1, "default": null}}}}},
+      {"$project": {"_id": 0, "month": "$_id", "orders": 1, "change": {"$subtract": ["$orders", "$before"]}}}
+    ]}
+  pitfalls:
+    - "A month without documents has no group, so the one before it may be older than a month."
+
+- name: two groups in one result
+  when: "Compare two periods or two sets side by side, as columns."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": null, "march": {"$sum": {"$cond": [{"$and": [{"$gte": ["$placed_at", {"$date": "2022-03-01T00:00:00Z"}]}, {"$lt": ["$placed_at", {"$date": "2022-04-01T00:00:00Z"}]}]}, 1, 0]}}, "april": {"$sum": {"$cond": [{"$and": [{"$gte": ["$placed_at", {"$date": "2022-04-01T00:00:00Z"}]}, {"$lt": ["$placed_at", {"$date": "2022-05-01T00:00:00Z"}]}]}, 1, 0]}}}},
+      {"$project": {"_id": 0, "march": 1, "april": 1}}
+    ]}
+  pitfalls:
+    - "Two $match stages one after the other keep only what is in both."
+
+- name: groups with a condition
+  when: "Groups that have more or less than some number, like customers with at least five orders."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$group": {"_id": "$customer_id", "orders": {"$sum": 1}}},
+      {"$match": {"orders": {"$gte": 5}}},
+      {"$lookup": {"from": "customers", "localField": "_id", "foreignField": "_id", "as": "customer"}},
+      {"$unwind": "$customer"},
+      {"$project": {"_id": 0, "name": "$customer.name", "orders": 1}}
+    ]}
+  pitfalls:
+    - "The $match on the count comes after the $group."
+
+- name: compare with the average
+  when: "Documents or groups above or below the overall average."
+  sql: |
+    {"collection": "products", "pipeline": [
+      {"$setWindowFields": {"output": {"average": {"$avg": "$price"}}}},
+      {"$match": {"$expr": {"$gt": ["$price", "$average"]}}},
+      {"$project": {"_id": 0, "name": 1, "price": 1}}
+    ]}
+  pitfalls:
+    - "Two fields can only be compared inside $expr."
+
+- name: first time and coming back
+  when: "New and returning customers, retention, first order, cohorts."
+  sql: |
+    {"collection": "orders", "pipeline": [
+      {"$setWindowFields": {"partitionBy": "$customer_id", "output": {"first": {"$min": "$placed_at"}}}},
+      {"$group": {"_id": {"cohort": {"$dateTrunc": {"date": "$first", "unit": "month"}}, "month": {"$dateTrunc": {"date": "$placed_at", "unit": "month"}}}, "customers": {"$addToSet": "$customer_id"}}},
+      {"$sort": {"_id.cohort": 1, "_id.month": 1}},
+      {"$project": {"_id": 0, "cohort": "$_id.cohort", "month": "$_id.month", "customers": {"$size": "$customers"}}}
+    ]}
+  pitfalls:
+    - "$addToSet counts a customer with two orders in a month once."
+
+- name: hierarchy
+  when: "Someone's manager or a parent item in the same collection, one level up."
+  sql: |
+    {"collection": "employees", "pipeline": [
+      {"$lookup": {"from": "employees", "localField": "manager_id", "foreignField": "_id", "as": "manager"}},
+      {"$project": {"_id": 0, "name": 1, "manager": {"$first": "$manager.name"}}}
+    ]}
+  pitfalls:
+    - "The top one has no manager and stays, because nothing is unwound."

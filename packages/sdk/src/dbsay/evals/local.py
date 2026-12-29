@@ -7,8 +7,9 @@ connects without the egress guard, as the admin where a test needs it (CLAUDE.md
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import psycopg
 import pymysql
@@ -18,13 +19,25 @@ from pydantic import SecretStr
 from dbsay.config import LLMConfig
 from dbsay.errors import ConfigError
 
+if TYPE_CHECKING:
+    from pymongo import MongoClient
+
+    from dbsay.adapters.mongodb.adapter import MongoDBAdapter
+
 Role = Literal["read", "write", "admin"]
-Database = Literal["pagila", "scale", "sakila"]
+SqlDatabase = Literal["pagila", "scale", "sakila"]
+Database = Literal["pagila", "scale", "sakila", "shop"]  # shop is on MongoDB
+Server = Literal["pagila", "scale", "sakila", "mongo"]
 
 # packages/sdk/src/dbsay/evals/local.py -> the repo; DBSAY_REPO_ROOT for a checkout elsewhere
 REPO_ROOT = Path(os.environ.get("DBSAY_REPO_ROOT") or Path(__file__).parents[5])
 LLM_CACHE = REPO_ROOT / ".cache" / "llm"
-DEFAULT_PORTS: dict[Database, int] = {"pagila": 55432, "scale": 55433, "sakila": 53306}
+DEFAULT_PORTS: dict[Server, int] = {
+    "pagila": 55432,
+    "scale": 55433,
+    "sakila": 53306,
+    "mongo": 57017,
+}
 USERS: dict[Role, str] = {"read": "dbsay_read", "write": "dbsay_write", "admin": "postgres"}
 
 
@@ -32,7 +45,7 @@ USERS: dict[Role, str] = {"read": "dbsay_read", "write": "dbsay_write", "admin":
 class Settings:
     """Ports and passwords. Passwords are left out of repr so they can't end up in a notebook."""
 
-    ports: Mapping[Database, int]
+    ports: Mapping[Server, int]
     passwords: Mapping[Role, str] = field(repr=False)
 
 
@@ -89,11 +102,32 @@ def connect_mysql(settings: Settings, role: Role = "read") -> pymysql.Connection
 
 
 def connect(
-    settings: Settings, database: Database, role: Role = "read"
+    settings: Settings, database: SqlDatabase, role: Role = "read"
 ) -> psycopg.Connection | pymysql.Connection:
     if database == "sakila":
         return connect_mysql(settings, role)
     return connect_postgres(settings, database, role)
+
+
+def connect_mongodb(settings: Settings, role: Role = "read") -> "MongoClient[dict[str, Any]]":
+    # Imported here, because pymongo is an extra.
+    from pymongo import MongoClient
+
+    return MongoClient(
+        "127.0.0.1",
+        settings.ports["mongo"],
+        directConnection=True,  # the member calls itself mongo:27017
+        username="admin" if role == "admin" else USERS[role],
+        password=settings.passwords[role],
+        tz_aware=True,
+    )
+
+
+def shop_adapter(settings: Settings) -> "MongoDBAdapter":
+    """The MongoDB shop, with the read credential."""
+    from dbsay.adapters.mongodb.adapter import MongoDBAdapter
+
+    return MongoDBAdapter("shop", partial(connect_mongodb, settings))
 
 
 def load_columns(connection: psycopg.Connection, schemas: list[str]) -> list[tuple[str, ...]]:

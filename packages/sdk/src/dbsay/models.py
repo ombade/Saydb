@@ -5,8 +5,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-Dialect = Literal["postgres", "mysql"]
+SqlDialect = Literal["postgres", "mysql"]
+Dialect = Literal["postgres", "mysql", "mongodb"]
 Pii = Literal["none", "likely", "confirmed"]
+# On MongoDB a schema is a database, a table a collection, and a column a path like `items[].sku`.
+TableKind = Literal["table", "view", "materialized_view", "collection", "timeseries"]
 
 
 class Frozen(BaseModel):
@@ -27,6 +30,7 @@ class RawColumn(Frozen):
     nullable: bool
     default: str | None = None
     comment: str | None = None
+    presence: float | None = None  # MongoDB: the share of sampled documents that have the field
 
 
 class ForeignKey(Frozen):
@@ -45,7 +49,7 @@ class IndexRecord(Frozen):
 
 class RawTable(Frozen):
     ref: TableRef
-    kind: Literal["table", "view", "materialized_view"]
+    kind: TableKind
     columns: tuple[RawColumn, ...]  # in table order
     primary_key: tuple[str, ...] = ()
     foreign_keys: tuple[ForeignKey, ...] = ()
@@ -67,6 +71,9 @@ class RawTable(Frozen):
 class Relationship(Frozen):
     """A foreign key, declared in the database or inferred from names and values.
 
+    On MongoDB also "embedded": a sub-document or an array inside its own collection, which needs
+    no join. Source and target are the same.
+
     `confirmed` is the user's decision on an inferred one: None until they make it.
     """
 
@@ -74,10 +81,10 @@ class Relationship(Frozen):
     source_columns: tuple[str, ...]
     target: TableRef
     target_columns: tuple[str, ...]
-    kind: Literal["declared", "inferred"]
+    kind: Literal["declared", "inferred", "embedded"]
     confidence: float = Field(default=1.0, ge=0, le=1)
     confirmed: bool | None = None
-    cardinality: Literal["many_to_one", "one_to_one"] = "many_to_one"
+    cardinality: Literal["many_to_one", "one_to_one", "one_to_many"] = "many_to_one"
 
 
 class ColumnRecord(Frozen):
@@ -88,6 +95,7 @@ class ColumnRecord(Frozen):
     nullable: bool
     default: str | None = None
     comment: str | None = None
+    presence: float | None = None
     pii: Pii = "none"
     distinct_values: tuple[str, ...] | None = Field(default=None, repr=False)
     values_complete: bool = False
@@ -107,7 +115,7 @@ class ColumnProfile(Frozen):
 
 class TableRecord(Frozen):
     ref: TableRef
-    kind: Literal["table", "view", "materialized_view"]
+    kind: TableKind
     columns: tuple[ColumnRecord, ...]
     primary_key: tuple[str, ...] = ()
     comment: str | None = None
@@ -133,6 +141,7 @@ class TableRecord(Frozen):
                     nullable=column.nullable,
                     default=column.default,
                     comment=column.comment,
+                    presence=column.presence,
                 )
                 for column in self.columns
             ),
@@ -182,7 +191,8 @@ class VerifiedQuery(Frozen):
 
 
 class Turn(Frozen):
-    """An earlier question and its SQL. Result rows are never kept for the model."""
+    """An earlier question and its SQL, which is empty if it was about the tables themselves.
+    Result rows are never kept for the model."""
 
     question: str
     sql: str

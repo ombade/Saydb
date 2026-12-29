@@ -24,7 +24,7 @@ export function IngestionPanel({ connection }: { connection: ConnectionDetail })
   });
   const running = isActive(job.data);
   return (
-    <section aria-labelledby="ingestion" className="rounded-md border border-border p-4">
+    <section aria-labelledby="ingestion" className="rounded-md border border-border bg-card p-4">
       <h2 id="ingestion" className="font-medium">
         Schema
       </h2>
