@@ -1431,7 +1431,7 @@ Goal: MongoDB support behind the same interfaces, as designed in PRD section 11.
 - **Notes:** 29 Dec 2026. Commit 42cdd7f. 40 questions, 4 verified queries and 3 glossary terms in `evals/datasets/shop/`, scored by the same runner. Accuracy is not measured: evals are paused, so no real model has seen a question. A full run needs at least 77 requests and 156,000 prompt tokens. All 37 gold pipelines give the answer that `test_evals_on_shop.py` computes in Python from the generated files. With a scripted model that gives the gold pipelines the whole path scores 40/40. Search finds every collection for 37 of 37 questions, out of 9. Documents are now compared by key, with the rules for numbers and dates applied inside them. No perturbed copies yet, so K=0. 2,258 unit and 1,093 integration tests pass; coverage of guard 97.4%, security 97.3%, writes 98.3%. Mistake on the way: a unit test that expected "shop" to be unknown started a real ingestion and made one call to `gpt-oss-20b` on the free plan (1,276 tokens in, 1,550 out) while evals were paused. It can't reach a model now.
 
 ### P5-11 · API, UI and demo
-- **Status:** todo
+- **Status:** doing
 - **Size:** M
 - **Depends on:** P5-10
 - **Steps:** MongoDB connections in the API and UI; sample data on an Atlas free cluster for the demo.
