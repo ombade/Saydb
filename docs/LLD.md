@@ -983,7 +983,7 @@ create table invites (id uuid primary key, tenant_id uuid not null references te
                       created_at timestamptz, expires_at timestamptz not null,
                       accepted_by uuid, accepted_at timestamptz);  -- ADR 0007
 create table connections (id uuid primary key, tenant_id uuid not null references tenants,
-                          name text not null, dialect text not null,
+                          name text not null, dialect text not null,  -- postgres, mysql or mongodb
                           read_dsn_enc bytea not null, write_dsn_enc bytea,
                           privilege_report jsonb, status text not null,
                           write_policy text not null default 'self_confirmation',
@@ -1432,3 +1432,13 @@ commit
 - Transactions need a replica set or a sharded cluster. On a single server the preview raises `WritesDisabled`.
 - The commit counts as refused only if the server says so. A timeout, a lost connection or a write concern that wasn't met is `WriteOutcomeUnknown`. MongoDB has no `txid_status`. For a stuck request look for the stored id on the primary: `db.getSiblingDB("config").transactions.findOne({"_id.id": UUID("<stored id>")})`. `state: "committed"` means it was saved. The server removes these entries after about 30 minutes, so nothing found later says nothing.
 - Known limit: Atlas triggers can't be seen from the database, so the preview doesn't list them.
+
+### 22.6 API and dashboard
+
+The API, the executor and the wire format are the ones of section 15. A connection has `dialect = 'mongodb'` (migration 0006), and the text in `sql` fields is the JSON of section 22.1. Three places read that text themselves:
+
+- Who may see a write request: a change names one collection, and the guard allows no other in its filter or values.
+- Glossary hints: a collection and a JSON condition, `orders: {"status": "paid"}`. The API refuses anything else, because the collection decides which analysts see the term.
+- The connection form knows `mongodb://` and `mongodb+srv://`.
+
+The dashboard still says "SQL", "schemas" and "tables" for a MongoDB connection.

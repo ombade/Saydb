@@ -2,7 +2,7 @@
 
 Ask questions about your own database in plain English and get answers you can check. dbsay finds the relevant tables, has a model draft the SQL with a few lookup tools, runs it through a syntax-tree guard on a select-only role, and returns the SQL, the rows and a short explanation. Writes run only after a preview and an explicit approval.
 
-PostgreSQL and MySQL. Any model with an OpenAI-compatible chat API. Python 3.12 and later. Apache-2.0.
+PostgreSQL and MySQL, and MongoDB from the release after 0.1.0. Any model with an OpenAI-compatible chat API. Python 3.12 and later. Apache-2.0.
 
 Status: 0.1.0 is an alpha. The accuracy of the full pipeline has not been measured yet, so check the SQL before you rely on an answer. Install with `pip install "dbsay[cli]"`.
 

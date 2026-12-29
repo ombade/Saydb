@@ -12,6 +12,8 @@ Who does what:
   promote an answer marked right to a verified query.
 """
 
+import json
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
@@ -234,7 +236,9 @@ def _connection(engine: Engine, principal: Principal, connection_id: str) -> tup
 
 def _checked(term: GlossaryTerm, dialect: str) -> GlossaryTerm:
     """A hint that doesn't parse would be left out for every analyst, so refuse it now."""
-    if term.sql_hint:
+    if term.sql_hint and dialect == "mongodb":
+        _check_mongodb_hint(term.sql_hint)
+    elif term.sql_hint:
         try:
             sqlglot.parse_one(term.sql_hint, read="mysql" if dialect == "mysql" else "postgres")
         except sqlglot.errors.SqlglotError as error:
@@ -243,6 +247,20 @@ def _checked(term: GlossaryTerm, dialect: str) -> GlossaryTerm:
             ) from error
     synonyms = tuple(dict.fromkeys(name.strip() for name in term.synonyms if name.strip()))
     return term.model_copy(update={"term": term.term.strip(), "synonyms": synonyms})
+
+
+def _check_mongodb_hint(hint: str) -> None:
+    """The collection comes first, because it decides which analysts see the term."""
+    collection, separator, condition = hint.partition(": ")
+    try:
+        readable = isinstance(json.loads(condition), dict)
+    except ValueError:
+        readable = False
+    if not (separator and re.fullmatch(r"[\w.-]+", collection.strip()) and readable):
+        raise InvalidRequest(
+            "the hint must be a collection and a condition in JSON",
+            hint='Write it like orders: {"status": "paid"}.',
+        )
 
 
 def _find_term(terms: list[GlossaryTerm], name: str) -> GlossaryTerm | None:

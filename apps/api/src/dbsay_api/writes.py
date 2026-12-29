@@ -14,6 +14,7 @@ Everyone must be able to see every table the statement touches. An analyst doesn
 on tables hidden from them, even in the list, because the preview holds rows of those tables.
 """
 
+import json
 from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Any, cast
@@ -163,7 +164,10 @@ def write_limits(execution: ExecutionConfig) -> WriteLimits:
 
 
 def tables_of(sql: str, info: ConnectionInfo) -> set[str]:
-    """Every table the statement names, as `schema.name`."""
+    """Every table the statement names, as `schema.name`. A MongoDB change names one collection:
+    the guard allows no other in its filter or its values."""
+    if info.dialect == "mongodb":
+        return {f"{info.default_schema}.{json.loads(sql)['collection']}"}
     dialect = "mysql" if info.dialect == "mysql" else "postgres"
     tree = sqlglot.parse_one(sql, read=dialect)
     return {f"{table.db or info.default_schema}.{table.name}" for table in tree.find_all(exp.Table)}

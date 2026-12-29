@@ -145,6 +145,8 @@ test("reading the schema shows the estimate, then the job's progress to the end"
 test("helpers read connection strings and schema lists", () => {
   expect(dialectOf("postgresql+psycopg://u:p@h/d")).toBe("PostgreSQL");
   expect(dialectOf("mysql://u:p@h/d")).toBe("MySQL");
+  expect(dialectOf("mongodb://u:p@a:27017,b:27017/shop")).toBe("MongoDB");
+  expect(dialectOf("mongodb+srv://u:p@cluster.example.net/shop")).toBe("MongoDB");
   expect(dialectOf("sqlite:///x")).toBeNull();
   expect(schemaList(" public, sales ,")).toEqual(["public", "sales"]);
   expect(schemaList("  ")).toBeNull();
